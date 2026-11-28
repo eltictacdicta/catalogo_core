@@ -156,9 +156,10 @@ procedimientos de SAP, que se encadenan.
 ```
 catalogo_configuradores            id, codigo(20) UQ, nombre(100), descripcion text,
                                    codigo_externo(30) NULL UQ, activo bool
-catalogo_configurador_grupos       id, id_configurador, id_grupo, obligatorio, orden   UQ(id_configurador,id_grupo)
+catalogo_configurador_grupos       id, id_configurador, id_grupo, obligatorio, orden,
+                                   cantidad_min NULL, cantidad_max NULL                UQ(id_configurador,id_grupo)
 catalogo_configurador_opcionales   id, id_configurador, id_opcional, obligatorio,
-                                   cantidad_max (≥1, def 1)                            UQ(id_configurador,id_opcional)
+                                   cantidad_min NULL, cantidad_max NULL                UQ(id_configurador,id_opcional)
 catalogo_configurador_flujos       id, id_configurador, id_flujo                       UQ(id_configurador,id_flujo)
 catalogo_articulo_configurador     referencia PK, id_configurador
 ```
@@ -245,3 +246,26 @@ destino no tiene (CFG-20); el array de cuenta gana la clave `configurador`.
 - Rendimiento de la celda de tarifario: lectura en lote obligatoria (AD-12).
 - `codigo_externo` del configurador ≈ clase SAP: misma validación que en
   grupos, sin sincronización.
+
+## AD-14 — Rangos de cantidad (CFG-23..26, OPG-14)
+
+- **Una sola regla, fácil de mantener**: cada nivel guarda solo lo que cambia;
+  nulo = se hereda; se resuelve campo a campo artículo → configurador → base.
+  Helper puro `ConfiguradorLoader::resolver_rango(array ...$niveles): array{0:?int,1:?int}`
+  reutilizado para grupos y sueltos.
+- Columnas nuevas en tablas existentes (`catalogo_opcional_grupos`,
+  `catalogo_articulo_opcional_grupo`, `catalogo_articulo_opcional`) vía
+  `CatalogLegacyTableMigration` + invalidación de `fs_checked_tables`, como
+  `codigo_externo`.
+- Evaluador: suma de cantidades por grupo; con rango, la cantidad máxima de cada
+  valor del grupo pasa a ser `max(cantidad_max del opcional, max del grupo)`
+  para un grupo exclusivo (las 3 baldas van en un solo valor). Error nuevo
+  `cantidad_grupo_fuera_de_rango`; `min ≥ 1` hace el grupo obligatorio.
+- Pares: grupo exclusivo con `codigo_externo_cantidad` ⇒ par extra
+  `BALDA_CANT = total`.
+- tpvmod: el modal pide cantidad cuando el máximo resuelto > 1. Hoy la línea de
+  opcional sigue la cantidad de la línea padre; con cantidad propia, la línea de
+  opcional guarda `cantidad_opcional × cantidad_padre`, y la validación al
+  guardar pasa a comprobar también rangos (se quita la exclusión de
+  `cantidad_fuera_de_rango` de CFG-13 para estos casos). **Punto de mayor
+  riesgo de WU-11**: se prueba a mano en el TPV antes de cerrar.

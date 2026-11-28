@@ -248,13 +248,16 @@ Un configurador (≈ clase de variantes de SAP) MUST tener `codigo` único
 (mismas reglas que OPG-12, único entre configuradores) y `activo`. Contiene:
 
 - grupos (`catalogo_configurador_grupos`: `id_grupo`, `obligatorio`, `orden`,
-  único por configurador);
+  `cantidad_min`, `cantidad_max`, único por configurador);
 - opcionales sueltos (`catalogo_configurador_opcionales`: `id_opcional`,
-  `obligatorio`, `cantidad_max ≥ 1`, único por configurador); un opcional que
-  pertenece a algún grupo MUST rechazarse como suelto (misma regla que OPG-08);
+  `obligatorio`, `cantidad_min`, `cantidad_max`, único por configurador); un
+  opcional que pertenece a algún grupo MUST rechazarse como suelto (misma regla
+  que OPG-08);
 - reglas (`catalogo_configurador_flujos`: `id_flujo`, único por configurador).
 
-Las tablas son nuevas y aditivas; sin FK en BD, cascada en la aplicación.
+Los rangos (`cantidad_min`, `cantidad_max`) son **nulos = se hereda** (CFG-23);
+si se informan, MUST cumplir `0 ≤ min ≤ max` y `max ≥ 1`. Las tablas son nuevas
+y aditivas; sin FK en BD, cascada en la aplicación.
 
 #### Scenario: Código único y opcional agrupado rechazado
 - **GIVEN** un configurador `TOALLEROS`
@@ -299,8 +302,8 @@ consultas (CFG-01 sigue valiendo). Unión:
 
 - Grupos: los del configurador (en su `orden`) seguidos de los directos que no
   estén ya; si un grupo está en ambos, `obligatorio` es el **directo**.
-- Sueltos: igual; si está en ambos, `obligatorio` y `cantidad_max` son los
-  **directos**.
+- Sueltos: igual; si está en ambos, `obligatorio` es el **directo**.
+- Rangos de cantidad (grupo y suelto): se resuelven campo a campo con CFG-23.
 - Un configurador inactivo MUST ignorarse por completo.
 
 Cada grupo y suelto del resultado MUST llevar `origen` ∈ {`configurador`,
@@ -360,3 +363,70 @@ nombre del configurador del artículo y cuántos grupos y opcionales aporta, con
 enlace a la ficha. Sigue editando solo lo directo.
 
 - Test: `plugins/tarifario/tests/Controller/CatalogoOpcionalesCeldaTest.php`
+
+### Requirement: CFG-23 — Rango de cantidad con herencia única
+
+Toda cantidad tiene un rango `[min, max]` que se resuelve **campo a campo**: el
+primer valor informado en el orden **artículo → configurador → base**, donde
+base es el grupo (OPG-14) para el total de un grupo y el opcional (OVE-01) para
+un suelto. Un valor nulo significa «se hereda». La excepción es el
+`cantidad_max` directo de un suelto (`catalogo_articulo_opcional`), que ya
+existe como `NOT NULL` (máximo por producto, v1.24.0) y por tanto siempre se
+aplica. Un rango que, ya resuelto, quede con `min > max` MUST tomar `min = max`
+y no romper la evaluación.
+
+#### Scenario: Estrechar en el artículo
+- **GIVEN** el grupo Baldas con unidades 1–6, su configurador sin rango y el artículo con máximo 4
+- **WHEN** se resuelve el rango del grupo para ese artículo
+- **THEN** es 1–4
+- Test: `plugins/catalogo_core/tests/ConfiguradorLoaderTest.php`
+
+### Requirement: CFG-24 — Unidades de un grupo
+
+El total de un grupo es la **suma de las cantidades** elegidas en él. Si el
+grupo tiene rango (resuelto con CFG-23) y es visible, el motor MUST añadir el
+error `cantidad_grupo_fuera_de_rango` cuando hay algo elegido y el total queda
+fuera de `[max(1, min), max]`; si `min ≥ 1` y no hay nada elegido, el error es
+`obligatorio_sin_elegir` (el grupo pasa a obligatorio). Cubre los dos patrones
+de SAP:
+
+- grupo **exclusivo** con rango = característica de tipo + característica
+  numérica de cantidad («3 baldas tipo A»); la cantidad del valor elegido puede
+  llegar hasta el máximo del grupo aunque el opcional diga menos;
+- grupo **no exclusivo** con rango = una numérica por valor + restricción
+  sobre la suma («2 × A + 1 × B, entre 1 y 4»).
+
+Cada grupo del resultado MUST exponer `cantidad_min`, `cantidad_max` (nulos si
+no tiene rango) y `cantidad_total`. Añadir el código de error y las claves es
+compatible con CFG-08.
+
+#### Scenario: Baldas mezcladas fuera de rango
+- **GIVEN** el grupo Baldas no exclusivo con unidades 1–4
+- **WHEN** se eligen 3 de A y 2 de B
+- **THEN** hay un error `cantidad_grupo_fuera_de_rango` para Baldas
+- Test: `plugins/catalogo_core/tests/ConfiguradorEvaluadorTest.php`
+
+### Requirement: CFG-25 — La cantidad como par característica = valor
+
+Si un grupo **exclusivo** tiene `codigo_externo_cantidad` (OPG-14), los pares
+(CFG-07) MUST incluir, además de `tipo = valor`, el par
+`codigo_externo_cantidad = total` con `sin_equivalente_externo = false`, y el
+par del valor deja de marcarse sin equivalente por su cantidad. Sin ese código,
+o en grupos no exclusivos, el comportamiento es el actual (cantidad > 1 ⇒
+`sin_equivalente_externo = true`).
+
+#### Scenario: Tres baldas tipo A
+- **GIVEN** Baldas exclusivo, `codigo_externo = BALDA_TIPO`, `codigo_externo_cantidad = BALDA_CANT`, y A con código externo `A`
+- **WHEN** se eligen 3 de A
+- **THEN** los pares son `BALDA_TIPO = A` y `BALDA_CANT = 3`, ambos con equivalente
+- Test: `plugins/catalogo_core/tests/ConfiguradorEvaluadorTest.php`
+
+### Requirement: CFG-26 — Rangos en la interfaz
+
+La pestaña Configurador, la página del configurador y el editor del grupo MUST
+permitir informar o vaciar los rangos de su nivel (vacío = se hereda) y mostrar
+el valor efectivo. El simulador y el modal del TPV MUST pedir la cantidad
+cuando el máximo resuelto sea mayor que 1 (por opcional o por grupo) y mostrar
+el rango del grupo.
+
+- Test: `plugins/catalogo_core/tests/VentasArticuloConfiguradorTabTest.php`, `plugins/tpvmod/tests/TpvmodConfiguradorTest.php`

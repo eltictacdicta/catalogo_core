@@ -43,3 +43,23 @@ code of each member. Additive column; existing rows untouched.
 - **WHEN** the membership set is saved as {X, Z}
 - **THEN** X keeps `RED`, Y is removed and Z has no code
 - Test (both): `plugins/catalogo_core/tests/CatalogoOpcionalGrupoRelModelTest.php`
+
+### Requirement: OPG-14 — Unit range and quantity code on the group
+
+`catalogo_opcional_grupos` MUST gain nullable `cantidad_min integer`,
+`cantidad_max integer` (the base unit range of the group, configurador-opcionales
+CFG-23/24; null = no range) and nullable `codigo_externo_cantidad character
+varying(30)` (≈ SAP numeric characteristic `ATNAM`, same normalization as
+OPG-12, unique among groups together with `codigo_externo`). When set, the
+range MUST satisfy `0 ≤ min ≤ max` and `max ≥ 1`. The article assignments MUST
+gain the same override columns, nullable: `catalogo_articulo_opcional_grupo`
+(`cantidad_min`, `cantidad_max`) and `catalogo_articulo_opcional`
+(`cantidad_min`; its existing `cantidad_max` keeps its meaning). All additive,
+added through `CatalogLegacyTableMigration` (the `fs_checked_tables` cache does
+not adopt new columns of existing tables).
+
+#### Scenario: Invalid range rejected
+- **GIVEN** a group saved with `cantidad_min = 5` and `cantidad_max = 2`
+- **WHEN** `test()` runs
+- **THEN** it fails and nothing is persisted
+- Test: `plugins/catalogo_core/tests/CatalogoCodigoExternoTest.php`

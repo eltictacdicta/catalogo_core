@@ -160,11 +160,17 @@ que no siguen al original. Hace falta el objeto **Configurador**.
 - Sin «quitar herencia»: si un producto no debe ver un grupo del configurador,
   se le pone una regla propia «ocultar».
 
-### Decisión propuesta (a confirmar en la revisión del plan)
+### Decisiones confirmadas
 
 - **Un configurador por artículo**, como en SAP (un material configurable
-  tiene una clase de variantes). Lo que sea propio del producto va en sus
-  asignaciones directas.
+  tiene una clase de variantes). Lo propio del producto va en sus asignaciones
+  directas.
+- **Rango de unidades por grupo** (p. ej. «Baldas» entre 1 y 6), simétrico a
+  SAP: grupo exclusivo + rango = característica de tipo + numérica de cantidad;
+  grupo no exclusivo + rango = numéricas por valor + restricción de suma. Código
+  externo de la cantidad en el grupo para exportar `BALDA_CANT = 3`.
+- **Una regla de herencia para mantenerlo fácil**: cada nivel guarda solo lo
+  que cambia (vacío = se hereda), orden artículo → configurador → base.
 
 ### Alcance de WU-11
 
@@ -197,5 +203,5 @@ que no siguen al original. Hace falta el objeto **Configurador**.
 ## Próximo paso
 
 Hecho: specs, design y tasks de WU-1..WU-10 (aplicados). WU-11 (configuradores):
-specs CFG-14..CFG-22 y FLC-04/06/10 modificados, design AD-9..AD-13 y tasks
+specs CFG-14..CFG-26, OPG-14 y FLC-04/06/10 modificados, design AD-9..AD-14 y tasks
 WU-11; aplicar tras la revisión del plan. Después, WU-10.2 (archive).
