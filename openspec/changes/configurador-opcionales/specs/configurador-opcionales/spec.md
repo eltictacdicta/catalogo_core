@@ -238,3 +238,125 @@ actual (carga vacía) MUST mantenerse. Se mantiene la deduplicación por id
 (OPG-09).
 
 - Test: `plugins/tpvmod/tests/TpvmodOpcionalesTest.php`, `plugins/tpvmod/tests/TpvmodConfiguradorTest.php`
+
+## ADDED Requirements — configuradores reutilizables (WU-11)
+
+### Requirement: CFG-14 — Entidad Configurador
+
+Un configurador (≈ clase de variantes de SAP) MUST tener `codigo` único
+(1–20), `nombre` (1–100), `descripcion` opcional, `codigo_externo` opcional
+(mismas reglas que OPG-12, único entre configuradores) y `activo`. Contiene:
+
+- grupos (`catalogo_configurador_grupos`: `id_grupo`, `obligatorio`, `orden`,
+  único por configurador);
+- opcionales sueltos (`catalogo_configurador_opcionales`: `id_opcional`,
+  `obligatorio`, `cantidad_max ≥ 1`, único por configurador); un opcional que
+  pertenece a algún grupo MUST rechazarse como suelto (misma regla que OPG-08);
+- reglas (`catalogo_configurador_flujos`: `id_flujo`, único por configurador).
+
+Las tablas son nuevas y aditivas; sin FK en BD, cascada en la aplicación.
+
+#### Scenario: Código único y opcional agrupado rechazado
+- **GIVEN** un configurador `TOALLEROS`
+- **WHEN** se guarda otro con el mismo código, o se añade como suelto un opcional que pertenece a un grupo
+- **THEN** se rechaza sin guardar nada
+- Test: `plugins/catalogo_core/tests/CatalogoConfiguradorModelTest.php`
+
+### Requirement: CFG-15 — Un configurador por artículo, asignado explícitamente
+
+Un artículo MUST tener como mucho un configurador
+(`catalogo_articulo_configurador`, PK `referencia`). La asignación MUST ser
+explícita por artículo: ningún configurador se aplica por familia ni por otro
+criterio implícito. Asignar uno nuevo a un artículo que ya tiene otro MUST
+sustituirlo solo si se pide de forma individual desde la ficha del artículo.
+
+#### Scenario: Sin herencia por familia
+- **GIVEN** el configurador C asignado en bloque a los artículos de la familia F
+- **WHEN** se crea después un artículo nuevo en F
+- **THEN** el artículo nuevo no tiene configurador
+- Test: `plugins/catalogo_core/tests/CatalogoConfiguradorAsignacionTest.php`
+
+### Requirement: CFG-16 — Asignación en bloque como acción puntual
+
+La página del configurador MUST permitir asignarlo a una lista de referencias
+y a los artículos actuales de una familia. Los artículos que ya tienen **otro**
+configurador MUST saltarse y contarse en el resultado (nunca se sustituyen en
+bloque); los que ya tienen este, no cuentan como cambio. MUST permitir también
+quitar el configurador de un artículo. El resultado informa de asignados,
+ya asignados y saltados.
+
+#### Scenario: No pisa otro configurador
+- **GIVEN** A sin configurador, B con C1 y D con C2
+- **WHEN** se asigna C1 en bloque a A, B y D
+- **THEN** A queda con C1, B no cambia (ya asignado) y D sigue con C2 (saltado)
+- Test: `plugins/catalogo_core/tests/CatalogoConfiguradorAsignacionTest.php`
+
+### Requirement: CFG-17 — El motor une configurador y asignaciones directas
+
+`ConfiguradorLoader` MUST cargar, además de lo directo, los grupos, sueltos y
+reglas del configurador **activo** del artículo, con un número fijo de
+consultas (CFG-01 sigue valiendo). Unión:
+
+- Grupos: los del configurador (en su `orden`) seguidos de los directos que no
+  estén ya; si un grupo está en ambos, `obligatorio` es el **directo**.
+- Sueltos: igual; si está en ambos, `obligatorio` y `cantidad_max` son los
+  **directos**.
+- Un configurador inactivo MUST ignorarse por completo.
+
+Cada grupo y suelto del resultado MUST llevar `origen` ∈ {`configurador`,
+`articulo`} (`articulo` cuando hay asignación directa). Añadir esta clave es
+compatible con el contrato CFG-08.
+
+#### Scenario: Lo directo gana
+- **GIVEN** el configurador con el grupo G no obligatorio y el artículo con G asignado directamente como obligatorio
+- **WHEN** se evalúa sin selección
+- **THEN** G aparece una vez, `obligatorio = true`, `origen = articulo`, y hay error `obligatorio_sin_elegir`
+- Test: `plugins/catalogo_core/tests/ConfiguradorLoaderTest.php`
+
+### Requirement: CFG-18 — Página del configurador
+
+`catalogo_core` MUST ofrecer `ventas_configuradores` (lista, en el menú
+Catálogo) y `ventas_configurador` (edición): cabecera; grupos (añadir, quitar,
+obligatorio, orden); sueltos (añadir, quitar, obligatorio, máximo); reglas
+(asignar una existente por código, quitar, crear una nueva ya asignada, enlace
+a `ventas_flujos`); artículos (lista, añadir por referencia, quitar) y
+asignación en bloque (CFG-16). Toda mutación MUST exigir POST y token CSRF;
+borrar el configurador MUST exigir permiso de borrado y MUST quitarlo de todos
+sus artículos.
+
+- Test: `plugins/catalogo_core/tests/VentasConfiguradorControllerTest.php`
+
+### Requirement: CFG-19 — Ficha del artículo
+
+La pestaña Configurador (CFG-11) MUST mostrar un selector del configurador del
+artículo (asignar, cambiar, quitar; POST + permiso de edición + CSRF). Lo que
+viene del configurador MUST verse en **solo lectura** con enlace a
+`ventas_configurador`; lo directo sigue editable como hasta ahora. El simulador
+MUST reflejar la unión (CFG-17).
+
+- Test: `plugins/catalogo_core/tests/VentasArticuloConfiguradorTabTest.php`
+
+### Requirement: CFG-20 — Copiar incluye el configurador
+
+`copiar()` (CFG-10) MUST copiar también la asignación de configurador de A a B
+cuando B no tiene ninguno, y contarla en el resultado (`configurador: 0|1`).
+Si B ya tiene uno, MUST conservarlo.
+
+- Test: `plugins/catalogo_core/tests/ArticuloOpcionalAsignacionServiceTest.php`
+
+### Requirement: CFG-21 — Cascadas
+
+Borrar un grupo, un opcional, una regla o un artículo MUST quitar sus filas de
+las tablas del configurador y de `catalogo_articulo_configurador`. Borrar un
+configurador MUST borrar sus filas y sus asignaciones a artículos, pero NO sus
+grupos, opcionales ni reglas (son compartidos).
+
+- Test: `plugins/catalogo_core/tests/CatalogoConfiguradorCascadeTest.php`
+
+### Requirement: CFG-22 — tarifario muestra lo heredado
+
+La celda de opcionales de `tarif_catalogo_view` MUST mostrar en solo lectura el
+nombre del configurador del artículo y cuántos grupos y opcionales aporta, con
+enlace a la ficha. Sigue editando solo lo directo.
+
+- Test: `plugins/tarifario/tests/Controller/CatalogoOpcionalesCeldaTest.php`

@@ -146,3 +146,102 @@ procedimientos de SAP, que se encadenan.
   decide si AD-1 usa el método tal cual o la fórmula precargada con test de paridad.
 - Q2: ¿El TPV recalcula ya en el cliente al elegir, o solo valida en el POST?
   Esto decide si hace falta el endpoint de evaluación de AD-7.
+
+---
+
+# WU-11 — Configuradores reutilizables
+
+## AD-9 — Modelo
+
+```
+catalogo_configuradores            id, codigo(20) UQ, nombre(100), descripcion text,
+                                   codigo_externo(30) NULL UQ, activo bool
+catalogo_configurador_grupos       id, id_configurador, id_grupo, obligatorio, orden   UQ(id_configurador,id_grupo)
+catalogo_configurador_opcionales   id, id_configurador, id_opcional, obligatorio,
+                                   cantidad_max (≥1, def 1)                            UQ(id_configurador,id_opcional)
+catalogo_configurador_flujos       id, id_configurador, id_flujo                       UQ(id_configurador,id_flujo)
+catalogo_articulo_configurador     referencia PK, id_configurador
+```
+
+- Tablas **nuevas**: `fs_model::check_table()` las crea desde el XML al
+  instanciar el modelo (el problema de `fs_checked_tables` solo afecta a
+  columnas nuevas en tablas existentes). Se añaden a
+  `Init::ensureCatalogTables()` como el resto.
+- Un modelo por tabla en `model/core/` (`catalogo_configurador`,
+  `catalogo_configurador_grupo`, `catalogo_configurador_opcional`,
+  `catalogo_configurador_flujo`, `catalogo_articulo_configurador`), con el
+  mismo estilo que `catalogo_articulo_opcional_grupo` (add/remove/exists/
+  lecturas en lote). `catalogo_configurador` reutiliza
+  `catalogo_opcional_grupo::normalizar_codigo_externo()` / `validar_codigo_externo()`.
+- Un suelto agrupado se rechaza con la misma comprobación que
+  `catalogo_articulo_opcional::validate_opcional_for_articulo()`.
+
+## AD-10 — Motor
+
+- `ConfiguradorLoader::cargar()` lee primero `catalogo_articulo_configurador`
+  junto a `codfamilia` (misma consulta: `LEFT JOIN` sobre `articulos`) y, si el
+  configurador está activo, 3 consultas más (grupos, sueltos, ids de reglas).
+  Siguen siendo fijas.
+- Unión en el loader (el evaluador no cambia salvo la clave `origen`, que pasa
+  de los datos al nodo):
+  1. grupos del configurador por `orden`, luego los directos que falten
+     (por `orden`, `nombre` como hoy); `obligatorio` y `origen` del directo si
+     existe;
+  2. sueltos igual, con `cantidad_max` del directo si existe.
+- `FlujoResolver::get_aplicables(string $referencia, string $codfamilia, int $idConfigurador = 0)`:
+  añade `SCOPE_CONFIGURADOR` (rango 1; artículo pasa a 2). Un flujo en varios
+  ámbitos toma el más específico. Parámetro con valor por defecto: los
+  llamantes actuales no cambian.
+- Se sustituye cada `(array) $this->db()->select(...)` del resolver por una
+  función `rows()` que devuelve `[]` ante `false` (mismo arreglo que en el loader).
+
+## AD-11 — Servicio de configuradores
+
+`Services/ConfiguradorAsignacionService`:
+- `asignar(int $id, list<string> $refs): array{asignados, ya, saltados}` —
+  nunca pisa otro configurador (CFG-16).
+- `asignar_familia(int $id, string $codfamilia)` — resuelve las referencias
+  actuales de la familia (una consulta) y llama a `asignar()`.
+- `fijar(string $ref, ?int $id): string` — asignación individual desde la ficha
+  (sí sustituye; `null` quita).
+- `quitar(int $id, string $ref): string`.
+Mismas costuras de test que `ArticuloOpcionalAsignacionService`.
+
+`ArticuloOpcionalAsignacionService::copiar()` añade el configurador si el
+destino no tiene (CFG-20); el array de cuenta gana la clave `configurador`.
+
+## AD-12 — UI
+
+- `ventas_configuradores` (menú Catálogo, `showonmenu`) y `ventas_configurador`
+  (sin menú): mismo patrón que `ventas_flujos` (formularios POST + CSRF, sin
+  htmx). Datalist de grupos, opcionales y reglas por código; asignación en
+  bloque por referencias (una por línea) o por familia (select de familias).
+- Ficha del artículo: en la pestaña, bloque «Configurador» arriba con un
+  select + botón (hx-post `set_configurador`, mismo guard `referenciaEditable`).
+  Grupos y sueltos con `origen = configurador` se pintan en una tabla aparte de
+  solo lectura con enlace al configurador; las tablas editables actuales no
+  cambian.
+- `ventas_flujos`: panel «Familias» → «Configuradores» (añadir por código,
+  quitar). Las filas de familia que existan se listan con botón de quitar.
+  «Nueva regla» acepta `configurador=<id>` igual que `referencia`.
+- tarifario: la celda pinta una línea de solo lectura «Configurador X: n grupos,
+  m opcionales» con enlace a la ficha. Datos: una lectura en lote por página
+  de celdas (mapa referencia → configurador con recuentos), no una por fila.
+
+## AD-13 — Cascadas
+
+- `catalogo_opcional_grupo::delete()`, `catalogo_opcional::delete()`,
+  `catalogo_flujo::delete()` y `articulo::delete()` llaman a un
+  `delete_all_from_*` de las tablas nuevas, con el mismo patrón y guardas
+  `class_exists` que ya usan para las tablas de flujos.
+- `catalogo_configurador::delete()` borra sus tres tablas hijas y sus filas en
+  `catalogo_articulo_configurador`, nunca grupos, opcionales ni reglas.
+
+## Riesgos de WU-11
+
+- Mezcla de orígenes en la pestaña: si el usuario no ve qué viene del
+  configurador, querrá editarlo en el artículo. Mitigación: tabla aparte y
+  enlace.
+- Rendimiento de la celda de tarifario: lectura en lote obligatoria (AD-12).
+- `codigo_externo` del configurador ≈ clase SAP: misma validación que en
+  grupos, sin sincronización.

@@ -62,6 +62,20 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 9.3 `tpvmod_opcionales_for_articulo` / `tpvmod_validate_obligatorios_post` sobre el motor; endpoint de evaluación si Q2 lo pide; JS del TPV aplicando visible/deshabilitado.
 - [~] 9.4 Smoke del endpoint del TPV con una regla activa (preseleccionado, obligatorio, válido con selección). Pendiente: probar el modal del TPV a mano. Nota de release incluida en el commit de tpvmod.
 
+## WU-11 — Configuradores reutilizables (CFG-14..22, FLC-04/06/10) · catalogo_core (+ tarifario)
+
+Orden: 11.1 → 11.2 → 11.3 → (11.4, 11.5, 11.6 en paralelo) → 11.7 → 11.8 → 11.9.
+
+- [ ] 11.1 Modelo (AD-9): tests de `catalogo_configurador` (código único, `codigo_externo`, suelto agrupado rechazado) y de las cuatro tablas de relación; XML + modelos; alta en `Init::ensureCatalogTables()`; comprobar en ddev que se crean.
+- [ ] 11.2 Cascadas (CFG-21, AD-13): tests de borrado de grupo, opcional, regla, artículo y configurador; ganchos en los `delete()`.
+- [ ] 11.3 Motor (CFG-17, FLC-06, AD-10): tests de `FlujoResolver` (ámbito configurador, precedencia, `select()` → false) y del loader (unión, lo directo gana, configurador inactivo, `origen`, consultas fijas); implementación.
+- [ ] 11.4 Servicio (CFG-15/16/20, AD-11): tests de asignar en bloque (asignados/ya/saltados), por familia sin herencia, fijar/quitar, `copiar()` con configurador; implementación.
+- [ ] 11.5 Páginas `ventas_configuradores` / `ventas_configurador` (CFG-18): tests de contrato (token antes de mutar, permiso de borrado, CSRF en cada form, sin `|raw`); controladores, vistas, traducciones; `ControllerModelImportsTest` en verde.
+- [ ] 11.6 Editor de reglas (FLC-04/10): panel Configuradores en vez de Familias; filas de familia heredadas solo con «quitar»; «Nueva regla» con `configurador=`; tests.
+- [ ] 11.7 Ficha del artículo (CFG-19): selector de configurador (hx-post `set_configurador`, guard común), tabla de solo lectura de lo heredado, simulador con la unión; tests + smoke en navegador.
+- [ ] 11.8 tarifario (CFG-22): línea de solo lectura en la celda con lectura en lote; tests; suite tarifario.
+- [ ] 11.9 Cierre: suites catalogo_core, tarifario, tpvmod y raíz Plugins; phpstan; smoke completo en ddev (crear configurador, asignar en bloque a una familia, regla del configurador anulada por una del artículo, simulador y endpoint del TPV); actualizar `verify-report.md`. Versiones: catalogo_core y tarifario siguen sin publicar (1.26.0 / 3.12.0), no se vuelven a subir salvo que se publique antes.
+
 ## WU-10 — Verify y archive
 - [x] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).
-- [ ] 10.2 Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).
+- [ ] 10.2 (tras WU-11) Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).

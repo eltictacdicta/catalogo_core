@@ -44,6 +44,39 @@ Exposing or evaluating applicable flows MUST NOT issue a query per opcional.
 - **THEN** it is not returned
 - Test: `plugins/catalogo_core/tests/FlujoResolverTest.php`
 
+### Requirement: FLC-04 — Assignment to artículos and configuradores
+
+A flow MUST be assignable to zero or more artículos and zero or more
+configuradores (`catalogo_configurador_flujos`, configurador-opcionales
+CFG-14). A flow with no assignment MUST be inert. Family assignment is
+**deprecated**: existing `catalogo_flujo_familias` rows keep being applied by
+the resolver, but no editor MUST offer creating new ones (the user decided that
+family-based inheritance removes versatility; SAP assigns configuration per
+material).
+
+#### Scenario: Flow applies only to its assigned scope
+- **GIVEN** a flow assigned to article `A` only
+- **WHEN** applicable flows are requested for article `B`
+- **THEN** the flow is not returned
+- Test: `plugins/catalogo_core/tests/FlujoResolverTest.php`
+
+### Requirement: FLC-06 — Deterministic order and conflict precedence
+
+Exposed flows MUST be ordered: family-scoped (legacy) flows, then
+configurador-scoped, then article-scoped; within a scope by `prioridad`
+ascending, then `id` ascending. A flow assigned at several scopes takes the
+most specific one (artículo > configurador > familia). When two flows act on
+the same subject the later one wins, so an article flow overrides its
+configurador's. Only the article's **active** configurador contributes flows.
+`get_aplicables()` MUST receive the configurador id (or 0) from the caller and
+MUST NOT turn a `false` result from `select()` into a row.
+
+#### Scenario: Article scope overrides configurador scope
+- **GIVEN** a configurador flow that hides X and an article flow that shows X, both true
+- **WHEN** the article is evaluated
+- **THEN** X is visible
+- Test: `plugins/catalogo_core/tests/FlujoResolverTest.php`
+
 ## ADDED Requirements
 
 ### Requirement: FLC-10 — Flow editor page
@@ -57,6 +90,8 @@ Configurador tab can link to "this article's flows". Saving MUST go through the
 existing model validation (closed vocabularies FLC-02/03, cycle detection
 FLC-07) and show its errors without persisting. Every mutation MUST require
 POST, edit permission and a valid CSRF token; delete MUST require delete
-permission.
+permission. Assignments offered by the editor: artículos and configuradores
+(FLC-04); legacy family assignments, if any, are listed with a remove button
+only.
 
 - Test: `plugins/catalogo_core/tests/VentasFlujosControllerTest.php`

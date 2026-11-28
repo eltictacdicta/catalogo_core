@@ -134,7 +134,68 @@ toques a `tarifario` y `tpvmod` van como unidades de trabajo propias en
 - Regresión de precio `%`: cubrir con los tests existentes de unificación de
   precios + casos nuevos del motor.
 
+## Ampliación (2026-11-28): configuradores reutilizables (WU-11)
+
+### Por qué
+
+En SAP un configurador (la *clase* de variantes) se define una vez y lo usan
+muchos productos: si le añades una característica, todos la tienen. Aquí la
+configuración se monta artículo a artículo, y «copiar» o «propagar» hacen copias
+que no siguen al original. Hace falta el objeto **Configurador**.
+
+### Decisiones del usuario
+
+- Las **reglas varían por producto**: el configurador lleva las reglas de la
+  gama y cada artículo puede tener las suyas, que **ganan** (orden
+  configurador → artículo).
+- **Nada se asigna por familia.** SAP asigna la configuración material a
+  material; la herencia por familia resta versatilidad (mismo motivo por el que
+  hoy se quitó la relación opcional–familia).
+  - El configurador se asigna **solo a artículos**, de forma explícita.
+  - Para no ir uno a uno, la página del configurador permite **asignarlo en
+    bloque** (p. ej. a los artículos actuales de una familia) como **acción
+    puntual**, no como herencia: los artículos que entren después no lo reciben.
+  - El editor de reglas **deja de ofrecer la asignación a familias**. El motor
+    sigue leyendo las que existan (hoy ninguna) para no romper nada.
+- Sin «quitar herencia»: si un producto no debe ver un grupo del configurador,
+  se le pone una regla propia «ocultar».
+
+### Decisión propuesta (a confirmar en la revisión del plan)
+
+- **Un configurador por artículo**, como en SAP (un material configurable
+  tiene una clase de variantes). Lo que sea propio del producto va en sus
+  asignaciones directas.
+
+### Alcance de WU-11
+
+- Modelo: `catalogo_configuradores` (código, nombre, descripción,
+  `codigo_externo` ≈ clase SAP, activo) con sus grupos (obligatorio, orden),
+  sus opcionales sueltos (obligatorio, máximo) y sus reglas; asignación
+  `catalogo_articulo_configurador` (una fila por artículo).
+- Motor: el cargador une configurador + asignaciones directas; lo directo gana
+  (obligatorio, máximo). Reglas en orden familia (heredadas) → configurador →
+  artículo.
+- Páginas `ventas_configuradores` / `ventas_configurador` (cabecera, grupos,
+  sueltos, reglas, artículos, asignación en bloque).
+- Ficha del artículo: selector de configurador; lo heredado se ve en solo
+  lectura con enlace al configurador; lo propio sigue editable.
+- `ventas_flujos`: el panel «Familias» se sustituye por «Configuradores».
+- Copiar configuración (CFG-10) copia también el configurador si el destino no
+  tiene uno.
+- tarifario: la celda de opcionales muestra en solo lectura lo que viene del
+  configurador (sigue editando solo lo directo). tpvmod: sin cambios (usa el
+  motor).
+- Corrección: `FlujoResolver` no debe convertir con `(array)` un `select()` que
+  devuelve false.
+
+### Fuera de alcance de WU-11
+
+- Configurador en exportaciones/importaciones Excel/CSV de opcionales.
+- Varios configuradores por artículo y configuradores anidados.
+- Asignación automática por familia o por cualquier otro criterio.
+
 ## Próximo paso
 
-Specs delta (`configurador-opcionales` nuevo; `flujos-condicionales` FLC-03 y
-FLC-05 modificados), design y tasks.
+Hecho: specs, design y tasks de WU-1..WU-10 (aplicados). WU-11 (configuradores):
+specs CFG-14..CFG-22 y FLC-04/06/10 modificados, design AD-9..AD-13 y tasks
+WU-11; aplicar tras la revisión del plan. Después, WU-10.2 (archive).
