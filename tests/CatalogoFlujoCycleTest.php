@@ -382,6 +382,20 @@ final class CatalogoFlujoCycleTest extends TestCase
         );
     }
 
+    public function test_preseleccionar_never_closes_a_cycle(): void
+    {
+        $this->assertNull(\FSFramework\model\catalogo_flujo::detect_cycle(
+            [
+                ['id_flujo' => 1, 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'A'],
+                ['id_flujo' => 2, 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'B'],
+            ],
+            [
+                ['id_flujo' => 1, 'accion' => 'preseleccionar', 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'B'],
+                ['id_flujo' => 2, 'accion' => 'mostrar', 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'A'],
+            ]
+        ));
+    }
+
     public function test_direct_cycle_is_rejected_when_saving_the_condition(): void
     {
         // F1: condition A -> action B. F2: action A stored; saving its condition

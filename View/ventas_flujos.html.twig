@@ -1,0 +1,264 @@
+{{ include('header.html.twig') }}
+
+{#- Editor de reglas (flujos) de opcionales: configurador-opcionales FLC-10.
+    Formularios POST con CSRF; la validación es la de los modelos. -#}
+{% set ref_q = fsc.referencia ? '&referencia=' ~ fsc.referencia|url_encode : '' %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-sm-12">
+            <div class="page-header">
+                <h1>
+                    <span class="glyphicon glyphicon-random" aria-hidden="true"></span>&nbsp; {{ 'catalogo-flujos-titulo'|trans }}
+                    {% if fsc.referencia %}<small>{{ 'reference'|trans }} {{ fsc.referencia }}</small>{% endif %}
+                    {% if fsc.flujo %}
+                        <a class="btn btn-xs btn-default" href="index.php?page=ventas_flujos{{ ref_q }}" title="{{ 'catalogo-flujos-volver'|trans }}">
+                            <span class="glyphicon glyphicon-arrow-left"></span>
+                        </a>
+                    {% endif %}
+                    {% if fsc.referencia %}
+                        <a class="btn btn-xs btn-default" href="index.php?page=ventas_articulo&amp;ref={{ fsc.referencia|url_encode }}#opcionales">
+                            <span class="glyphicon glyphicon-tag"></span>&nbsp;{{ 'catalogo-configurador'|trans }}
+                        </a>
+                    {% endif %}
+                </h1>
+                <p class="help-block">{{ 'catalogo-flujos-ayuda'|trans }}</p>
+            </div>
+
+{% if not fsc.flujo %}
+            <form class="form-inline" method="post" action="index.php?page=ventas_flujos{{ ref_q }}" style="margin-bottom: 15px;">
+                {{ csrf_field() }}
+                <input type="hidden" name="nuevo_flujo" value="1"/>
+                <input type="hidden" name="referencia" value="{{ fsc.referencia }}"/>
+                <input type="text" class="form-control" name="codigo" maxlength="20" required placeholder="{{ 'catalogo-flujos-codigo'|trans }}" aria-label="{{ 'catalogo-flujos-codigo'|trans }}"/>
+                <input type="text" class="form-control" name="nombre" maxlength="100" required placeholder="{{ 'catalogo-flujos-nombre'|trans }}" aria-label="{{ 'catalogo-flujos-nombre'|trans }}"/>
+                <button type="submit" class="btn btn-success">
+                    <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ fsc.referencia ? 'catalogo-flujos-nuevo-articulo'|trans : 'catalogo-flujos-nuevo'|trans }}
+                </button>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>{{ 'catalogo-flujos-codigo'|trans }}</th>
+                            <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
+                            <th class="text-right">{{ 'catalogo-flujos-prioridad'|trans }}</th>
+                            <th class="text-center">{{ 'catalogo-flujos-activo'|trans }}</th>
+                            <th class="text-right">{{ 'actions'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in fsc.flujos %}
+                        <tr{% if not f.activo %} class="text-muted"{% endif %}>
+                            <td><a href="index.php?page=ventas_flujos&amp;id={{ f.id }}{{ ref_q }}">{{ f.codigo }}</a></td>
+                            <td>{{ f.nombre }}</td>
+                            <td class="text-right">{{ f.prioridad }}</td>
+                            <td class="text-center">{{ f.activo ? 'yes'|trans : 'no'|trans }}</td>
+                            <td class="text-right">
+                                {% if fsc.allow_delete %}
+                                <form method="post" action="index.php?page=ventas_flujos{{ ref_q }}" style="display:inline;">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="delete" value="{{ f.id }}"/>
+                                    <button type="submit" class="btn btn-xs btn-danger" title="{{ 'delete'|trans }}"
+                                            onclick="return confirm('{{ 'catalogo-flujos-confirmar-borrado'|trans|e('js') }}');">
+                                        <span class="glyphicon glyphicon-trash"></span>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr class="warning"><td colspan="5">{{ 'catalogo-flujos-vacio'|trans }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+{% else %}
+    {% set f = fsc.flujo %}
+    {% set accion_url = 'index.php?page=ventas_flujos&id=' ~ f.id ~ ref_q %}
+            <datalist id="sujetos_grupo">
+                {% for s in fsc.sujetos %}{% if s.tipo == 'grupo' %}<option value="{{ s.codigo }}">{{ s.nombre }}</option>{% endif %}{% endfor %}
+            </datalist>
+            <datalist id="sujetos_opcional">
+                {% for s in fsc.sujetos %}{% if s.tipo == 'opcional' %}<option value="{{ s.codigo }}">{{ s.nombre }}</option>{% endif %}{% endfor %}
+            </datalist>
+
+            <form method="post" action="{{ accion_url }}" class="panel panel-default">
+                {{ csrf_field() }}
+                <input type="hidden" name="save_flujo" value="1"/>
+                <div class="panel-body">
+                    <div class="row">
+                        <div class="col-sm-2 form-group">
+                            <label for="f_codigo">{{ 'catalogo-flujos-codigo'|trans }}</label>
+                            <input class="form-control" id="f_codigo" name="codigo" value="{{ f.codigo }}" maxlength="20" required/>
+                        </div>
+                        <div class="col-sm-4 form-group">
+                            <label for="f_nombre">{{ 'catalogo-flujos-nombre'|trans }}</label>
+                            <input class="form-control" id="f_nombre" name="nombre" value="{{ f.nombre }}" maxlength="100" required/>
+                        </div>
+                        <div class="col-sm-2 form-group">
+                            <label for="f_prioridad">{{ 'catalogo-flujos-prioridad'|trans }}</label>
+                            <input class="form-control" type="number" id="f_prioridad" name="prioridad" value="{{ f.prioridad }}"/>
+                        </div>
+                        <div class="col-sm-2 form-group">
+                            <div class="checkbox" style="margin-top: 25px;">
+                                <label><input type="checkbox" name="activo" value="1"{% if f.activo %} checked{% endif %}/> {{ 'catalogo-flujos-activo'|trans }}</label>
+                            </div>
+                        </div>
+                        <div class="col-sm-2 text-right" style="margin-top: 25px;">
+                            <button type="submit" class="btn btn-primary"><span class="glyphicon glyphicon-floppy-disk"></span>&nbsp;{{ 'save'|trans }}</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="f_descripcion">{{ 'description'|trans }}</label>
+                        <textarea class="form-control" id="f_descripcion" name="descripcion" rows="2">{{ f.descripcion }}</textarea>
+                    </div>
+                    <p class="help-block">{{ 'catalogo-flujos-prioridad-ayuda'|trans }}</p>
+                </div>
+            </form>
+
+            {#- Condiciones -#}
+            <div class="panel panel-default">
+                <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-flujos-condiciones'|trans }}</h3></div>
+                <div class="panel-body">
+                    <p class="help-block">{{ 'catalogo-flujos-condiciones-ayuda'|trans }}</p>
+                    <table class="table table-condensed">
+                        <tbody>
+                        {% for c in fsc.condiciones %}
+                            <tr>
+                                <td><span class="label label-default">{{ c.grupo_and_or }}</span></td>
+                                <td>{{ ('catalogo-flujos-sujeto-' ~ c.sujeto_tipo)|trans }} <strong>{{ c.sujeto_codigo }}</strong></td>
+                                <td>{{ ('catalogo-flujos-op-' ~ c.operador)|trans }}</td>
+                                <td>{{ c.valor }}</td>
+                                <td class="text-right">
+                                    <form method="post" action="{{ accion_url }}" style="display:inline;">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="del_condicion" value="{{ c.id }}"/>
+                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'delete'|trans }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td class="text-muted">{{ 'catalogo-flujos-sin-condiciones'|trans }}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    <form method="post" action="{{ accion_url }}" class="form-inline">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="add_condicion" value="1"/>
+                        <select class="form-control" name="grupo_and_or" aria-label="AND / OR">
+                            <option value="AND">AND</option>
+                            <option value="OR">OR</option>
+                        </select>
+                        <select class="form-control" name="sujeto_tipo" aria-label="{{ 'catalogo-flujos-sujeto'|trans }}"
+                                onchange="this.form.sujeto_codigo.setAttribute('list', 'sujetos_' + this.value)">
+                            <option value="grupo">{{ 'catalogo-flujos-sujeto-grupo'|trans }}</option>
+                            <option value="opcional">{{ 'catalogo-flujos-sujeto-opcional'|trans }}</option>
+                        </select>
+                        <input type="text" class="form-control" name="sujeto_codigo" list="sujetos_grupo" maxlength="20" required
+                               placeholder="{{ 'catalogo-flujos-codigo'|trans }}" aria-label="{{ 'catalogo-flujos-codigo'|trans }}"/>
+                        <select class="form-control" name="operador" aria-label="{{ 'catalogo-flujos-operador'|trans }}">
+                            {% for op in ['is', 'isnot', 'isempty', 'isnotempty', 'startswith', 'endswith', 'greaterthan', 'lessthan', 'greaterthanequal', 'lessthanequal'] %}
+                                <option value="{{ op }}">{{ ('catalogo-flujos-op-' ~ op)|trans }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" class="form-control" name="valor" maxlength="255" placeholder="{{ 'catalogo-flujos-valor'|trans }}" aria-label="{{ 'catalogo-flujos-valor'|trans }}"/>
+                        <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
+                    </form>
+                </div>
+            </div>
+
+            {#- Acciones -#}
+            <div class="panel panel-default">
+                <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-flujos-acciones'|trans }}</h3></div>
+                <div class="panel-body">
+                    <table class="table table-condensed">
+                        <tbody>
+                        {% for a in fsc.acciones %}
+                            <tr>
+                                <td><strong>{{ ('catalogo-flujos-accion-' ~ a.accion)|trans }}</strong></td>
+                                <td>{{ ('catalogo-flujos-sujeto-' ~ a.sujeto_tipo)|trans }} <strong>{{ a.sujeto_codigo }}</strong></td>
+                                <td class="text-right">
+                                    <form method="post" action="{{ accion_url }}" style="display:inline;">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="del_accion" value="{{ a.id }}"/>
+                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'delete'|trans }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td class="text-muted">{{ 'catalogo-flujos-sin-acciones'|trans }}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    <form method="post" action="{{ accion_url }}" class="form-inline">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="add_accion" value="1"/>
+                        <select class="form-control" name="accion" aria-label="{{ 'catalogo-flujos-acciones'|trans }}">
+                            {% for ac in ['mostrar', 'ocultar', 'requerir', 'deshabilitar', 'preseleccionar'] %}
+                                <option value="{{ ac }}">{{ ('catalogo-flujos-accion-' ~ ac)|trans }}</option>
+                            {% endfor %}
+                        </select>
+                        <select class="form-control" name="sujeto_tipo" aria-label="{{ 'catalogo-flujos-sujeto'|trans }}"
+                                onchange="this.form.sujeto_codigo.setAttribute('list', 'sujetos_' + this.value)">
+                            <option value="opcional">{{ 'catalogo-flujos-sujeto-opcional'|trans }}</option>
+                            <option value="grupo">{{ 'catalogo-flujos-sujeto-grupo'|trans }}</option>
+                        </select>
+                        <input type="text" class="form-control" name="sujeto_codigo" list="sujetos_opcional" maxlength="20" required
+                               placeholder="{{ 'catalogo-flujos-codigo'|trans }}" aria-label="{{ 'catalogo-flujos-codigo'|trans }}"/>
+                        <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
+                    </form>
+                </div>
+            </div>
+
+            {#- Asignaciones -#}
+            <div class="row">
+                <div class="col-sm-6">
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-flujos-articulos'|trans }}</h3></div>
+                        <div class="panel-body">
+                            {% for ref in fsc.articulos %}
+                                <form method="post" action="{{ accion_url }}" style="display:inline-block; margin: 0 5px 5px 0;">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="del_articulo" value="{{ ref }}"/>
+                                    <a href="index.php?page=ventas_articulo&amp;ref={{ ref|url_encode }}#opcionales" class="label label-primary">{{ ref }}</a>
+                                    <button type="submit" class="btn btn-xs btn-link" title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ ref }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                </form>
+                            {% endfor %}
+                            <form method="post" action="{{ accion_url }}" class="form-inline" style="margin-top: 5px;">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="add_articulo" value="1"/>
+                                <input type="text" class="form-control input-sm" name="referencia_asignar" maxlength="18" required placeholder="{{ 'reference'|trans }}" aria-label="{{ 'reference'|trans }}"/>
+                                <button type="submit" class="btn btn-sm btn-default"><span class="glyphicon glyphicon-plus"></span></button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-flujos-familias'|trans }}</h3></div>
+                        <div class="panel-body">
+                            {% for cod in fsc.familias %}
+                                <form method="post" action="{{ accion_url }}" style="display:inline-block; margin: 0 5px 5px 0;">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="del_familia" value="{{ cod }}"/>
+                                    <span class="label label-info">{{ cod }}</span>
+                                    <button type="submit" class="btn btn-xs btn-link" title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ cod }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                </form>
+                            {% endfor %}
+                            <form method="post" action="{{ accion_url }}" class="form-inline" style="margin-top: 5px;">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="add_familia" value="1"/>
+                                <input type="text" class="form-control input-sm" name="codfamilia" maxlength="8" required placeholder="{{ 'family'|trans }}" aria-label="{{ 'family'|trans }}"/>
+                                <button type="submit" class="btn btn-sm btn-default"><span class="glyphicon glyphicon-plus"></span></button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+{% endif %}
+        </div>
+    </div>
+</div>
+
+{{ include('footer.html.twig') }}

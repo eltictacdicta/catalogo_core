@@ -40,13 +40,13 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 5.2 Endpoints `set_cantidad_max_opcional`, `crear_opcional_rapido`, `copiar_configuracion` (POST + permiso + CSRF) con tests de rechazo sin token o sin permiso.
 - [x] 5.3 `partial=configurador_simulador` (GET, de lectura) + plantilla del simulador; test de render con errores y precio.
 - [x] 5.4 Renombrar la pestaña a "Configurador" (traducción), enlace a `ventas_flujos?referencia=`.
-- [~] 5.5 Smoke en el navegador (ddev, artículo 0021): pestaña, simulador (error de obligatorio → válido al elegir, precio), copiar con referencia inexistente. Pendiente: simular con un flujo (no hay editor hasta WU-6).
+- [x] 5.5 Smoke en el navegador (ddev, artículo 0021): pestaña, simulador (error de obligatorio → válido al elegir, precio), copiar con referencia inexistente. Con WU-6: regla «preseleccionar Roble» creada desde el artículo → el simulador abre con Roble, válido, total 48,44, `Colores = Roble`.
 - [x] 5.6 Corregido al hacer el smoke: la columna `catalogo_articulo_opcional.cantidad_max` (v1.24.0) no existía en instalaciones previas → añadida a la migración; y la pestaña se ocultaba tras cualquier acción htmx (fragmento sin `active`) → `opcionales_pane_activo`.
 
 ## WU-6 — Editor de flujos (FLC-10) · catalogo_core
-- [ ] 6.1 Tests del controlador: lista, filtro `referencia`, crear/editar con errores de validación y de ciclo, borrar con permiso, CSRF.
-- [ ] 6.2 `controller/ventas_flujos.php` + `Controller/VentasFlujos.php` + vistas htmx (condiciones, acciones, asignaciones).
-- [ ] 6.3 Smoke manual.
+- [x] 6.1 Tests del controlador: lista, filtro `referencia`, crear/editar con errores de validación y de ciclo, borrar con permiso, CSRF.
+- [x] 6.2 `controller/ventas_flujos.php` + `Controller/VentasFlujos.php` + vistas htmx (condiciones, acciones, asignaciones).
+- [x] 6.3 Smoke manual (crear regla desde artículo, añadir acción, asignación automática). `preseleccionar` no cuenta como arista de ciclo (no dispara reglas).
 
 ## WU-7 — Release catalogo_core
 - [ ] 7.1 phpstan plugins + suite completa; subir versión menor en `fsframework.ini`; changelog.

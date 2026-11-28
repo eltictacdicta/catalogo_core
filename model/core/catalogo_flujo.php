@@ -253,6 +253,10 @@ class catalogo_flujo extends \fs_model
             }
         }
         foreach ($actions as $row) {
+            // preseleccionar is only a UI hint and never triggers another flow.
+            if (strtolower(trim((string) ($row['accion'] ?? ''))) === self::ACTION_PRESELECCIONAR) {
+                continue;
+            }
             $flow = (int) ($row['id_flujo'] ?? 0);
             $node = self::subject_node($row);
             if ($flow > 0 && $node !== null) {
