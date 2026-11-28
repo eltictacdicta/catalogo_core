@@ -19,6 +19,7 @@
 namespace FSFramework\model;
 
 use FSFramework\Plugins\catalogo_core\Services\ArticuloSearchQueryBuilder;
+use FSFramework\Plugins\catalogo_core\Services\ReferenciaRenombrado;
 
 /**
  * Almacena los datos de un artículos.
@@ -690,9 +691,9 @@ class articulo extends \fs_model
             return false;
         }
 
-        $sql = self::SQL_UPDATE . $this->table_name . " SET referencia = " . $this->var2str($ref)
-            . self::PK_REFERENCIA . $this->var2str($this->referencia) . ";";
-        if ($this->db->exec($sql)) {
+        /// Unicidad, claves foráneas y tablas sin clave foránea: todo en una transacción (REF-02).
+        $error = (new ReferenciaRenombrado($this->db))->renombrar((string) $this->referencia, $ref);
+        if ($error === null) {
             /// renombramos la imagen, si la hay
             $img_path = FS_MYDOCS . self::IMAGES_PATH;
             if (file_exists($img_path . $this->image_ref() . self::IMG_SUFFIX_PNG)) {
@@ -706,7 +707,7 @@ class articulo extends \fs_model
             return true;
         }
 
-        $this->new_error_msg('Imposible modificar la referencia.');
+        $this->new_error_msg($error);
         return false;
     }
 

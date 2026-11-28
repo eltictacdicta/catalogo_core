@@ -7,11 +7,11 @@ Fecha: 2026-11-28. Documento para retomar el trabajo en otra sesión o máquina.
 | Trabajo | Dónde | Estado |
 |---|---|---|
 | Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y commiteado. **Sin push** ni archivar (SDD `configurador-opcionales`). |
-| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0 hecho; WU-1 casi (ver §2); WU-2..6 pendientes. |
+| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0, WU-1 y WU-2 hechos; WU-3..6 pendientes. |
 | Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/openspec/` | Solo SDD (exploración, propuesta, spec XIO-01..07, design, tasks). **Sin código y sin repositorio git** (los plugins están ignorados por el core): crear repo antes de cambiar de máquina. |
 | Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/openspec/` | `config.yaml` + propuesta y tareas (`changes/exportar-importar-json/`). **Sin código y sin git.** |
 
-Commits sin push: catalogo_core (~29), tarifario (4), tpvmod (4).
+Commits sin push: catalogo_core (~32), tarifario (5), tpvmod (4).
 
 Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore antes-referencias-40`.
 
@@ -49,7 +49,7 @@ Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore ante
   FKs activas (15 tablas); sin FK: `articulosprov`, `catalogo_articulo_configurador`,
   `catalogo_articulo_opcional_grupo`, `tarif_articulo_precios` + 4 `lineas*cli`.
   Límite ya ajustado a 18.
-- **WU-1** (commiteado como WIP, suite completa **no pasada**):
+- **WU-1** (hecho; suite de catalogo_core verde, 1931 tests):
   - `Services/ReferenciasMigration.php`: añade `articulos.id` (MySQL:
     `ADD id INT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY articulos_id_unique (id)`
     en una sola sentencia; PG: SERIAL + UNIQUE). Idempotente. Llamada desde
@@ -60,20 +60,19 @@ Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore ante
   - `tests/Services/ReferenciasMigrationTest.php` (4 tests OK).
   - Verificado en ddev: 326 ids únicos 1..326; un artículo nuevo recibe id y lo
     conserva al renombrar.
-  - **Pendiente**: pasar la suite completa de catalogo_core (algún test con BD
-    simulada podría fijar el SQL de lectura del modelo).
+- **WU-2** (hecho, 2026-11-28): `Services/ReferenciaRenombrado.php` (transacción:
+  unicidad, 1..18, FKs `ON UPDATE CASCADE` activas, UPDATE manual de
+  `TABLAS_MANUALES`, rollback si algo falla) y `articulo::set_referencia()` delega
+  en él. Los demás plugins declaran sus tablas sin FK con
+  `ReferenciaRenombrado::registrarTablaManual()` (tarifario lo hace en
+  `Init::registerReferenciaTables()`: catalogo_core no puede nombrarlas, lo vigilan
+  `CaracteristicaBoundariesTest` y `CatalogoCoreHookMarkersTest`). Tests:
+  `ReferenciaRenombradoTest`, `ReferenciaCoberturaTest` (recorre los XML),
+  `ReferenciaRenombradoMariaDbTest` (contra la MariaDB de ddev, limpia sus filas
+  `ZZREF-*`; se omite sin BD) y `tarifario/tests/ReferenciaTablesRegistrationTest`.
 
 ### Queda
-- **WU-2 — Renombrado seguro (REF-02)**
-  - `ReferenciaCoberturaTest`: recorre el esquema (information_schema) y exige que
-    cada columna `referencia` tenga FK con `ON UPDATE CASCADE`, o esté en la lista
-    explícita de `set_referencia()`, o en la de históricos (`lineas*cli`).
-  - `articulo::set_referencia()`: validar unicidad y longitud (18) con mensaje;
-    rechazar si las FKs no están activas (comprobar en information_schema que
-    existe al menos la FK de `stocks` o `catalogo_articulo_opcional`); tras el
-    UPDATE de `articulos`, actualizar a mano `catalogo_articulo_opcional_grupo`,
-    `catalogo_articulo_configurador`, `tarif_articulo_precios`, `articulosprov`
-    (las que existan). Prueba contra MariaDB con grupos, configurador y precios.
+(WU-2 ya hecho, ver arriba.)
 - **WU-3 — Ref SAP única (REF-03)**: `tarif_articulos.ref` deja de editarse
   (tarifario muestra la referencia como «Ref SAP»); migrar con la auditoría donde
   exista la tabla (staging). Excel de tarifario: «Codigo (No editar)» → `id`,

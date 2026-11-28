@@ -14,8 +14,8 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [x] 1.4 Ensayo en ddev.
 
 ## WU-2 — Renombrado seguro (REF-02)
-- [ ] 2.1 `ReferenciaCoberturaTest`: recorre el esquema y exige cobertura de cada columna `referencia`.
-- [ ] 2.2 `set_referencia()`: comprobación de unicidad y longitud, rechazo sin claves foráneas activas, actualización explicita de las tablas sin clave foránea; prueba contra MariaDB con grupos, configurador y precios.
+- [x] 2.1 `ReferenciaCoberturaTest`: recorre el esquema y exige cobertura de cada columna `referencia`.
+- [x] 2.2 `set_referencia()`: comprobación de unicidad y longitud, rechazo sin claves foráneas activas, actualización explicita de las tablas sin clave foránea; prueba contra MariaDB con grupos, configurador y precios.
 
 ## WU-3 — Ref SAP única (REF-03)
 - [ ] 3.1 Migrar `tarif_articulos.ref` según lo decidido en WU-0; dejar de editarla (tarifario: columna «Ref SAP» = referencia).
