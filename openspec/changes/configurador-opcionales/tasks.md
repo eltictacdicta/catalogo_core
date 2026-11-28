@@ -49,7 +49,7 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 6.3 Smoke manual (crear regla desde artículo, añadir acción, asignación automática). `preseleccionar` no cuenta como arista de ciclo (no dispara reglas).
 
 ## WU-7 — Release catalogo_core
-- [ ] 7.1 phpstan plugins + suite completa; subir versión menor en `fsframework.ini`; changelog.
+- [x] 7.1 Suites completas + phpstan; versiones catalogo_core 1.26.0, tarifario 3.12.0, tpvmod 2.4.0 (sin push).
 
 ## WU-8 — tarifario delega (CFG-12)
 - [x] 8.1 `CatalogoOpcionalesCeldaTest` en verde antes del cambio (red de seguridad).
@@ -63,5 +63,5 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [~] 9.4 Smoke del endpoint del TPV con una regla activa (preseleccionado, obligatorio, válido con selección). Pendiente: probar el modal del TPV a mano. Nota de release incluida en el commit de tpvmod.
 
 ## WU-10 — Verify y archive
-- [ ] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).
+- [x] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).
 - [ ] 10.2 Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).
