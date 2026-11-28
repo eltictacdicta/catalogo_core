@@ -20,8 +20,7 @@ require_once __DIR__ . '/fixtures/opcional_visibility_fakes.php';
  *
  *  - article-attached (direct `catalogo_articulo_opcional` or via
  *    `catalogo_articulo_opcional_grupo`) → the parent article's effective value;
- *  - family-assigned (`catalogo_opcional_familias`) → the family's effective
- *    value (family walk with `madre`);
+ *  - the retired optional-family relation is never a parent;
  *  - unassigned → the global scope value only;
  *  - several parents → visible when **any** parent is visible.
  *
@@ -219,23 +218,21 @@ final class OpcionalVisibilityDerivationTest extends TestCase
         $this->assertFalse($resolver->resolve_opcional_visibility(7, 'T1', 'en_catalogo'));
     }
 
-    public function test_family_assigned_opcional_uses_the_family_value(): void
+    public function test_a_legacy_family_row_is_not_a_parent(): void
     {
         $db = new OpcionalVisibilitySpyDb(families: [7 => ['F1']]);
         $this->rows = [
             'familia' => ['T1' => ['F1' => [self::CARACTERISTICA_ID => $this->boolRow(false)]]],
-            'global' => ['T2' => [self::CARACTERISTICA_ID => $this->boolRow(true)]],
+            'global' => ['T1' => [self::CARACTERISTICA_ID => $this->boolRow(true)]],
         ];
-        $resolver = $this->buildResolver($db);
 
-        $this->assertFalse(
-            $resolver->resolve_opcional_visibility(7, 'T1', 'en_catalogo'),
-            'the assigned family value drives the opcional for T1'
-        );
         $this->assertTrue(
-            $resolver->resolve_opcional_visibility(7, 'T2', 'en_catalogo'),
-            'another tarifa is unaffected by the T1 family row'
+            $this->buildResolver($db)->resolve_opcional_visibility(7, 'T1', 'en_catalogo'),
+            'an opcional without articles follows the global value, not a retired family row'
         );
+        foreach ($db->selectStatements as $sql) {
+            $this->assertStringNotContainsString('catalogo_opcional_familias', $sql);
+        }
     }
 
     public function test_unassigned_opcional_follows_the_global_value(): void
@@ -332,9 +329,9 @@ final class OpcionalVisibilityDerivationTest extends TestCase
             'the union must merge the article parents of every group the opcional belongs to'
         );
         $this->assertSame(
-            4,
+            3,
             count($db->selectStatements),
-            'two memberships keep the resolver at exactly four batched queries'
+            'two memberships keep the resolver at exactly three batched queries'
         );
     }
 
@@ -411,7 +408,7 @@ final class OpcionalVisibilityDerivationTest extends TestCase
             count($page->selectStatements),
             'the parent discovery query count must not depend on the number of opcionales'
         );
-        $this->assertLessThanOrEqual(4, count($page->selectStatements));
+        $this->assertLessThanOrEqual(3, count($page->selectStatements));
     }
 
     // =====================================================================

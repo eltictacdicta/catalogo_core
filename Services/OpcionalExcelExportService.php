@@ -168,7 +168,9 @@ class OpcionalExcelExportService
             'cantidad_max' => (int) ($opcional->cantidad_max ?? 1),
             'imagen' => (string) ($opcional->imagen ?? ''),
             'grupos' => $this->read_grupos($opcional),
-            'familias' => $this->read_familias($opcional),
+            // Kept empty: optionals are no longer assigned to families. On import
+            // the column assigns the optional to the articles of those families.
+            'familias' => [],
         ];
 
         foreach ($this->idioma_codes_of($opcional) as $codidioma) {
@@ -260,29 +262,6 @@ class OpcionalExcelExportService
         }
 
         return [];
-    }
-
-    /**
-     * @param object $opcional
-     * @return list<string>
-     */
-    private function read_familias($opcional): array
-    {
-        if (!method_exists($opcional, 'get_familias')) {
-            return [];
-        }
-
-        $list = [];
-        foreach ((array) $opcional->get_familias() as $familia) {
-            $codigo = is_object($familia)
-                ? (string) ($familia->codfamilia ?? '')
-                : (string) $familia;
-            if ($codigo !== '') {
-                $list[] = $codigo;
-            }
-        }
-
-        return $list;
     }
 
     /**

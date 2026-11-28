@@ -1177,7 +1177,9 @@ trait VentasOpcionalesListTrait
 
     /**
      * Exporta los opcionales a Excel.
-     * Columnas: Codigo (No editar), Ref SAP:, Descripción, Precio, Familia, Subfamilia
+     * Columnas: Codigo (No editar), Ref SAP:, Descripción, Precio, Familia, Subfamilia.
+     * Familia y Subfamilia quedan vacías (los opcionales ya no se asignan a
+     * familias) pero se conservan para no cambiar el formato del fichero.
      */
     protected function export_excel_opcionales(): void
     {
@@ -1222,85 +1224,23 @@ trait VentasOpcionalesListTrait
             $sheet->getColumnDimension('E')->setWidth(25);  // Familia
             $sheet->getColumnDimension('F')->setWidth(25);  // Subfamilia
 
-            // Obtener todas las familias para construir el mapa de jerarquía
-            $familia_model = new tarif_familia();
-            $todas_familias = $familia_model->all();
-            $familias_map = [];
-            foreach ($todas_familias as $fam) {
-                $familias_map[$fam->codfamilia] = $fam;
-            }
-
-            // Función para obtener familia y subfamilia separadas
-            $getFamilyInfo = function ($codfamilia) use ($familias_map) {
-                if (empty($codfamilia) || !isset($familias_map[$codfamilia])) {
-                    return ['familia' => '', 'subfamilia' => ''];
-                }
-
-                $current = $familias_map[$codfamilia];
-                $subfamilia = $current->descripcion;
-                $familia = '';
-
-                // Si tiene madre, buscar la familia raíz
-                if (!empty($current->madre) && isset($familias_map[$current->madre])) {
-                    $parent = $familias_map[$current->madre];
-                    while (!empty($parent->madre) && isset($familias_map[$parent->madre])) {
-                        $parent = $familias_map[$parent->madre];
-                    }
-                    $familia = $parent->descripcion;
-                } else {
-                    // Es una familia raíz, no tiene subfamilia
-                    $familia = $subfamilia;
-                    $subfamilia = '';
-                }
-
-                return ['familia' => $familia, 'subfamilia' => $subfamilia];
-            };
-
             // Obtener los opcionales que cumplen los filtros activos
             $opcionales = $this->load_opcionales_for_export();
 
             $row = 2;
             foreach ($opcionales as $opc) {
-                // Obtener familias del opcional
-                $familias_opcional = $opc->get_familias();
-
                 // Valor en la tarifa seleccionada en el modo del opcional:
                 // importe fijo, o porcentaje con formato porcentual (AD-9/OUM-07).
                 $valor_precio = $this->valor_precio_export($opc);
 
-                if (count($familias_opcional) > 0) {
-                    // Exportar una fila por cada familia asociada
-                    foreach ($familias_opcional as $fam) {
-                        $familyInfo = $getFamilyInfo($fam->codfamilia);
+                $sheet->setCellValue('A' . $row, $opc->codigo);
+                $sheet->setCellValue('B' . $row, $opc->ref_sap ?? '');
+                $sheet->setCellValue('C' . $row, $opc->nombre);
+                $sheet->setCellValue('D' . $row, $valor_precio['value']);
+                $sheet->getStyle('D' . $row)->getNumberFormat()
+                    ->setFormatCode($valor_precio['format']);
 
-                        $sheet->setCellValue('A' . $row, $opc->codigo);
-                        $sheet->setCellValue('B' . $row, $opc->ref_sap ?? '');
-                        $sheet->setCellValue('C' . $row, $opc->nombre);
-                        $sheet->setCellValue('D' . $row, $valor_precio['value']);
-                        $sheet->setCellValue('E' . $row, $familyInfo['familia']);
-                        $sheet->setCellValue('F' . $row, $familyInfo['subfamilia']);
-
-                        // Formato del valor (importe o porcentaje según el modo)
-                        $sheet->getStyle('D' . $row)->getNumberFormat()
-                            ->setFormatCode($valor_precio['format']);
-
-                        $row++;
-                    }
-                } else {
-                    // Opcional sin familias - exportar una fila sin familia
-                    $sheet->setCellValue('A' . $row, $opc->codigo);
-                    $sheet->setCellValue('B' . $row, $opc->ref_sap ?? '');
-                    $sheet->setCellValue('C' . $row, $opc->nombre);
-                    $sheet->setCellValue('D' . $row, $valor_precio['value']);
-                    $sheet->setCellValue('E' . $row, '');
-                    $sheet->setCellValue('F' . $row, '');
-
-                    // Formato del valor (importe o porcentaje según el modo)
-                    $sheet->getStyle('D' . $row)->getNumberFormat()
-                        ->setFormatCode($valor_precio['format']);
-
-                    $row++;
-                }
+                $row++;
             }
 
             // Estilo de datos

@@ -22,9 +22,7 @@ require_once 'plugins/catalogo_core/model/tarif_tarifa_familia.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_articulo.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_articulo_etiqueta.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_etiqueta_familia.php';
-require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional_familia.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_articulo_opcional.php';
-require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional_etiqueta.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional.php';
 require_once 'plugins/catalogo_core/model/core/caracteristica_scope_value.php';
 require_once 'plugins/catalogo_core/model/core/catalogo_caracteristica_articulo.php';
@@ -43,9 +41,7 @@ use FSFramework\model\tarif_articulo_precio;
 use FSFramework\model\tarif_opcional_precio;
 use FSFramework\model\tarif_tarifa_articulo_etiqueta;
 use FSFramework\model\tarif_tarifa_etiqueta_familia;
-use FSFramework\model\tarif_tarifa_opcional_familia;
 use FSFramework\model\tarif_tarifa_articulo_opcional;
-use FSFramework\model\tarif_tarifa_opcional_etiqueta;
 use FSFramework\model\tarif_tarifa_opcional;
 
 /**
@@ -468,7 +464,7 @@ class tarif_tarifas extends fbase_controller
     /**
      * Hereda la estructura completa de una tarifa a otra.
      * Copia: familias, artículos, precios, grupos, etiquetas,
-     * relaciones opcional-familia, artículo-opcional, estados "En SAP", etc.
+     * relaciones artículo-opcional, estados "En SAP", etc.
      *
      * Decisión de producto (Q4=A en design §11 de tarifario-tarifa-coddivisa):
      * la moneda del destino se respeta; los precios copiados heredan el valor
@@ -501,19 +497,13 @@ class tarif_tarifas extends fbase_controller
         // 7. Copiar etiquetas de familias por tarifa
         $this->copy_etiquetas_familias($origen, $destino);
 
-        // 8. Copiar relaciones opcional-familia por tarifa
-        $this->copy_opcional_familias($origen, $destino);
-
-        // 9. Copiar relaciones artículo-opcional por tarifa
+        // 8. Copiar relaciones artículo-opcional por tarifa
         $this->copy_articulo_opcionales($origen, $destino);
 
-        // 10. Copiar etiquetas de opcionales por tarifa
-        $this->copy_opcional_etiquetas($origen, $destino);
-
-        // 11. Copiar el estado master opcional por tarifa
+        // 9. Copiar el estado master opcional por tarifa
         $this->copy_tarifa_opcionales($origen, $destino);
 
-        // 12. Copiar los valores de características (articulo, familia, global)
+        // 10. Copiar los valores de características (articulo, familia, global)
         //     por tarifa. La moneda del destino se respeta (R-TAR-CUR-008).
         $this->copy_caracteristicas($origen, $destino);
     }
@@ -642,17 +632,6 @@ class tarif_tarifas extends fbase_controller
     }
 
     /**
-     * Copia las relaciones opcional-familia por tarifa de una tarifa a otra.
-     * @param string $origen
-     * @param string $destino
-     */
-    private function copy_opcional_familias($origen, $destino)
-    {
-        $model = new tarif_tarifa_opcional_familia();
-        $model->copy_from_tarifa($origen, $destino);
-    }
-
-    /**
      * Copia las relaciones artículo-opcional por tarifa de una tarifa a otra.
      * @param string $origen
      * @param string $destino
@@ -661,24 +640,6 @@ class tarif_tarifas extends fbase_controller
     {
         $model = new tarif_tarifa_articulo_opcional();
         $model->copy_from_tarifa($origen, $destino);
-    }
-
-    /**
-     * Copia las etiquetas de opcionales por tarifa de una tarifa a otra.
-     * @param string $origen
-     * @param string $destino
-     */
-    private function copy_opcional_etiquetas($origen, $destino)
-    {
-        $model = new tarif_tarifa_opcional_etiqueta();
-        // Eliminar etiquetas existentes en destino
-        $this->db->exec("DELETE FROM tarif_tarifa_opcional_etiqueta WHERE codtarifa = " . $model->var2str($destino) . ";");
-
-        // Copiar de origen a destino
-        $sql = "INSERT INTO tarif_tarifa_opcional_etiqueta (codtarifa, id_opcional, codfamilia, etiqueta) "
-            . "SELECT " . $model->var2str($destino) . ", id_opcional, codfamilia, etiqueta "
-            . "FROM tarif_tarifa_opcional_etiqueta WHERE codtarifa = " . $model->var2str($origen) . ";";
-        $this->db->exec($sql);
     }
 
     /**

@@ -139,7 +139,6 @@ final class DeadOpcionalTableReferenceTest extends TestCase
     public function test_moved_fk_xmls_target_catalogo_opcionales(): void
     {
         foreach ([
-            'tarif_tarifa_opcional_familia.xml',
             'tarif_tarifa_articulo_opcional.xml',
         ] as $xml) {
             $path = FS_FOLDER . '/plugins/catalogo_core/model/table/' . $xml;

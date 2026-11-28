@@ -114,7 +114,7 @@ final class OpcionalExcelExportTest extends TestCase
         $this->assertSame(3, $row['cantidad_max']);
         $this->assertSame('pic.png', $row['imagen']);
         $this->assertSame(['Tallas'], $row['grupos']);
-        $this->assertSame(['ROPA'], $row['familias']);
+        $this->assertSame([], $row['familias'], 'optionals no longer carry families');
         $this->assertSame(2.5, (float) $row['precio_DEF']);
     }
 }
@@ -144,12 +144,6 @@ final class ReadOnlyOpcionalProbe
     public function grupos_labels(): array
     {
         return ['Tallas'];
-    }
-
-    /** @return list<object> */
-    public function get_familias(): array
-    {
-        return [(object) ['codfamilia' => 'ROPA']];
     }
 
     public function precio_en_lista($codlista = null): float
@@ -188,7 +182,7 @@ final class ReadOnlyOpcionalProbe
         return true;
     }
 
-    public function add_familia_only($codfamilia)
+    public function add_familia($codfamilia)
     {
         $this->writes++;
 

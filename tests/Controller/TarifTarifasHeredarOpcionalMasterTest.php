@@ -40,9 +40,7 @@ final class TarifTarifasHeredarOpcionalMasterTest extends TestCase
         'copy_grupos(',
         'copy_etiquetas_articulos(',
         'copy_etiquetas_familias(',
-        'copy_opcional_familias(',
         'copy_articulo_opcionales(',
-        'copy_opcional_etiquetas(',
     ];
 
     public static function setUpBeforeClass(): void

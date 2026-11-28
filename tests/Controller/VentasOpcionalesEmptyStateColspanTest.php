@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * The empty-state row of the unified opcionales list must span every rendered
  * column. The two visibility columns (`Tarifa` / `Catálogo`) are conditional on
  * `fsc.visibilidad_activa`, so the colspan cannot be a fixed literal: it has to
- * add the number of active visibility flags to the 8 always-visible columns
+ * add the number of active visibility flags to the 7 always-visible columns
  * (Código, Ref ERP, Nombre, Familias, Grupo, Precio, Estado, Acciones).
  *
  * A fixed `colspan="10"` desyncs the empty state from the header whenever the
@@ -33,9 +33,9 @@ final class VentasOpcionalesEmptyStateColspanTest extends TestCase
         $source = $this->viewSource();
 
         $this->assertStringContainsString(
-            'colspan="{{ 8 + fsc.visibilidad_activa|length }}"',
+            'colspan="{{ 7 + fsc.visibilidad_activa|length }}"',
             $source,
-            'the empty-state colspan must be derived from the 8 fixed columns plus the active visibility flags'
+            'the empty-state colspan must be derived from the 7 fixed columns plus the active visibility flags'
         );
     }
 

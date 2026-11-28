@@ -63,28 +63,10 @@ final class OpcionalDomainModelOwnershipTest extends TestCase
             'tarif_opcional_precio_historial',
             null,
         ],
-        'tarif_tarifa_opcional_etiqueta' => [
-            'FSFramework\\model\\tarif_tarifa_opcional_etiqueta',
-            'plugins/catalogo_core/model/tarif_tarifa_opcional_etiqueta.php',
-            'tarif_tarifa_opcional_etiqueta',
-            null,
-        ],
-        'tarif_tarifa_opcional_familia' => [
-            'FSFramework\\model\\tarif_tarifa_opcional_familia',
-            'plugins/catalogo_core/model/tarif_tarifa_opcional_familia.php',
-            'tarif_tarifa_opcional_familia',
-            null,
-        ],
         'tarif_tarifa_articulo_opcional' => [
             'FSFramework\\model\\tarif_tarifa_articulo_opcional',
             'plugins/catalogo_core/model/tarif_tarifa_articulo_opcional.php',
             'tarif_tarifa_articulo_opcional',
-            null,
-        ],
-        'tarif_tarifa_opcional_resolver' => [
-            'FSFramework\\model\\tarif_tarifa_opcional_resolver',
-            'plugins/catalogo_core/model/tarif_tarifa_opcional_resolver.php',
-            'tarif_tarifa_opcional_familia',
             null,
         ],
     ];

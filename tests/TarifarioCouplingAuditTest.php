@@ -75,7 +75,6 @@ final class TarifarioCouplingAuditTest extends TestCase
         '/model/tarif_tarifa_articulo_etiqueta.php',
         '/model/tarif_tarifa_articulo_opcional.php',
         '/model/tarif_tarifa_opcional.php',
-        '/model/tarif_tarifa_opcional_resolver.php',
         '/model/tarif_familia.php',
         '/model/table/tarif_tarifa_familia.xml',
         '/model/table/tarif_tarifa_articulo.xml',

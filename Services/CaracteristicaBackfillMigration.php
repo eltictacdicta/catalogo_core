@@ -270,8 +270,10 @@ final class CaracteristicaBackfillMigration
             . ' AND ' . self::tarifa_exists(self::quote(self::DEF_TARIFA))
             . ' AND NOT EXISTS (SELECT 1 FROM catalogo_articulo_opcional ao'
             . ' WHERE ao.id_opcional = oe.id_opcional)'
-            . ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_familias ofam'
-            . ' WHERE ofam.id_opcional = oe.id_opcional)'
+            // Retired table: absent on new installs.
+            . (self::tableExists($db, 'catalogo_opcional_familias')
+                ? ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_familias ofam WHERE ofam.id_opcional = oe.id_opcional)'
+                : '')
             . ' AND NOT EXISTS (SELECT 1 FROM catalogo_caracteristica_global c'
             . ' WHERE c.codtarifa = ' . self::quote(self::DEF_TARIFA)
             . ' AND c.id_caracteristica = ' . $flag['id'] . ')';

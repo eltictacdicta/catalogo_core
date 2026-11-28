@@ -121,7 +121,8 @@ final class OpcionalVisibilityParityTest extends TestCase
 
             protected function articulo_family_lookup(string $referencia): ?string
             {
-                return null;
+                // Articles of the families whose optionals were migrated to them.
+                return ['REF-FA' => 'FAM-A', 'REF-FB' => 'FAM-B'][$referencia] ?? null;
             }
         };
     }
@@ -156,7 +157,8 @@ final class OpcionalVisibilityParityTest extends TestCase
 
     /**
      * Feature rows the CAR-13 backfill materializes from the legacy flags
-     * above (article-attached → parent article; family-assigned → family;
+     * above (article-attached → parent article; family-assigned → family, now
+     * reached through the family articles the optional was migrated to;
      * unassigned → global). Every opcional keeps its own historical surface.
      *
      * @param array<int, bool> $legacy
@@ -199,10 +201,9 @@ final class OpcionalVisibilityParityTest extends TestCase
                 2 => ['REF-B'],
                 7 => ['REF-M1', 'REF-M2'],
                 8 => ['REF-N1', 'REF-N2'],
-            ],
-            families: [
-                3 => ['FAM-A'],
-                4 => ['FAM-B'],
+                // Former family-assigned optionals, propagated to the family articles.
+                3 => ['REF-FA'],
+                4 => ['REF-FB'],
             ]
         );
     }

@@ -274,7 +274,8 @@ final class ReversibilityResolver extends CaracteristicaResolver
 
     protected function articulo_family_lookup(string $referencia): ?string
     {
-        return null;
+        // REF-F1 is the F1 article the former family-assigned optional 2 was migrated to.
+        return $referencia === 'REF-F1' ? 'F1' : null;
     }
 
     protected function opcional_parents(array $id_opcional): array
@@ -282,7 +283,7 @@ final class ReversibilityResolver extends CaracteristicaResolver
         $parents = [];
         foreach ($id_opcional as $id) {
             $parents[(int) $id] = $this->fixture->opcionalParents[(int) $id]
-                ?? ['referencias' => [], 'familias' => []];
+                ?? ['referencias' => []];
         }
 
         return $parents;
@@ -423,9 +424,9 @@ final class CaracteristicaReversibilityTest extends TestCase
         $this->seedFeature(CaracteristicaResolver::SCOPE_GLOBAL, 'DEF', [], 11, 2);
 
         $this->fixture->opcionalParents = [
-            1 => ['referencias' => ['REF-1'], 'familias' => []],
-            2 => ['referencias' => [], 'familias' => ['F1']],
-            3 => ['referencias' => [], 'familias' => []],
+            1 => ['referencias' => ['REF-1']],
+            2 => ['referencias' => ['REF-F1']],
+            3 => ['referencias' => []],
         ];
     }
 

@@ -704,40 +704,72 @@ class catalogo_opcional extends \fs_model
         return 'OPC' . str_pad((string) $num, 4, '0', STR_PAD_LEFT);
     }
 
-    public function get_familias()
-    {
-        $rel = new catalogo_opcional_familia();
-        return $rel->get_familias_from_opcional($this->id);
-    }
-
     public function get_articulos()
     {
         $rel = new catalogo_articulo_opcional();
         return $rel->get_articulos_from_opcional($this->id);
     }
 
-    public function add_familia($codfamilia)
+    /**
+     * Assigns the optional to every article of the family (through its groups
+     * when it is a group variant). There is no optional-family relation: the
+     * family is only a way to reach its articles. Existing assignments are
+     * skipped, so their `obligatorio` flag is kept.
+     *
+     * @return array{articulos: int, fallos: int}
+     */
+    public function add_familia($codfamilia): array
     {
-        $rel = new catalogo_opcional_familia();
-        return $rel->add_with_propagation($this->id, $codfamilia);
+        return $this->propagar_familia((string) $codfamilia, true);
     }
 
-    public function add_familia_only($codfamilia)
+    /**
+     * Removes the optional (or its groups) from every article of the family.
+     *
+     * @return array{articulos: int, fallos: int}
+     */
+    public function remove_familia($codfamilia): array
     {
-        $rel = new catalogo_opcional_familia();
-        return $rel->add($this->id, $codfamilia);
+        return $this->propagar_familia((string) $codfamilia, false);
     }
 
-    public function remove_familia($codfamilia)
+    /** @return array{articulos: int, fallos: int} */
+    private function propagar_familia(string $codfamilia, bool $asignar): array
     {
-        $rel = new catalogo_opcional_familia();
-        return $rel->remove_with_propagation($this->id, $codfamilia);
-    }
+        $result = ['articulos' => 0, 'fallos' => 0];
+        if ($codfamilia === '' || $this->id === null) {
+            return $result;
+        }
 
-    public function remove_familia_only($codfamilia)
-    {
-        $rel = new catalogo_opcional_familia();
-        return $rel->remove($this->id, $codfamilia);
+        $referencias = [];
+        foreach ($this->db->select('SELECT referencia FROM articulos WHERE codfamilia = '
+            . $this->var2str($codfamilia) . ' ORDER BY referencia ASC;') ?: [] as $row) {
+            $referencias[] = (string) $row['referencia'];
+        }
+
+        $grupoIds = $this->grupo_ids();
+        if ($grupoIds !== []) {
+            $grupoRel = new catalogo_articulo_opcional_grupo();
+            foreach ($grupoIds as $idGrupo) {
+                foreach ($referencias as $referencia) {
+                    $ok = $asignar ? $grupoRel->add($referencia, (int) $idGrupo) : $grupoRel->remove($referencia, (int) $idGrupo);
+                    $result[$ok ? 'articulos' : 'fallos']++;
+                }
+            }
+
+            return $result;
+        }
+
+        $rel = $this->articulo_opcional_model();
+        foreach ($referencias as $referencia) {
+            if ($asignar && $rel->exists_relation($referencia, $this->id)) {
+                continue;
+            }
+            $ok = $asignar ? $rel->add($referencia, $this->id) : $rel->remove($referencia, $this->id);
+            $result[$ok ? 'articulos' : 'fallos']++;
+        }
+
+        return $result;
     }
 
     public function exists()
@@ -878,7 +910,9 @@ class catalogo_opcional extends \fs_model
     /**
      * Tablas que dependen de un opcional por `id_opcional`. La mayoría tienen
      * FK con ON DELETE CASCADE, pero se vacían explícitamente para no dejar
-     * filas huérfanas si alguna FK no llegó a crearse.
+     * filas huérfanas si alguna FK no llegó a crearse. catalogo_opcional_familias,
+     * tarif_tarifa_opcional_familia y tarif_tarifa_opcional_etiqueta son tablas
+     * retiradas (sin XML ni lectores) que se limpian mientras existan.
      */
     public const DEPENDENT_TABLES = [
         'catalogo_opcional_grupo_rel',
@@ -986,7 +1020,6 @@ class catalogo_opcional extends \fs_model
         $list = [];
         $query = $this->no_html(mb_strtolower($query, 'UTF8'));
         $where_conditions = [];
-        $familiaTable = catalogo_opcional_familia::TABLE;
         $precioTable = catalogo_opcional_precio::TABLE;
         $grupo_condition = $this->where_id_grupo($id_grupo, 'o');
 
@@ -994,8 +1027,7 @@ class catalogo_opcional extends \fs_model
             $sql = 'SELECT DISTINCT o.* FROM ' . $this->table_name . ' o';
 
             if ($codfamilia != '') {
-                $sql .= ' INNER JOIN ' . $familiaTable . ' of ON o.id = of.id_opcional';
-                $where_conditions[] = 'of.codfamilia = ' . $this->var2str($codfamilia);
+                $where_conditions[] = 'o.id IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')';
             }
 
             if ($codlista != '' && $solo_activos) {

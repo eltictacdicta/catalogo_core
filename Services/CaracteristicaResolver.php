@@ -54,13 +54,12 @@ class CaracteristicaResolver
      * Opcional parent tables needed by the D12 derivation (CAR-12). The names
      * mirror the `catalogo_core` models
      * (`catalogo_opcional_grupo_rel::TABLE`, `catalogo_articulo_opcional::TABLE`,
-     * `catalogo_articulo_opcional_grupo::TABLE`, `catalogo_opcional_familia::TABLE`)
+     * `catalogo_articulo_opcional_grupo::TABLE`)
      * without forcing those classes to load.
      */
     private const OPCIONAL_GRUPO_REL_TABLE = 'catalogo_opcional_grupo_rel';
     private const ARTICULO_OPCIONAL_TABLE = 'catalogo_articulo_opcional';
     private const ARTICULO_OPCIONAL_GRUPO_TABLE = 'catalogo_articulo_opcional_grupo';
-    private const OPCIONAL_FAMILIA_TABLE = 'catalogo_opcional_familias';
 
     private const MAX_FAMILY_DEPTH = 32;
 
@@ -233,8 +232,6 @@ class CaracteristicaResolver
      *  - article-attached (`catalogo_articulo_opcional`, plus
      *    `catalogo_articulo_opcional_grupo` when `id_grupo > 0`) → the parent
      *    article's effective value (article → family → global);
-     *  - family-assigned (`catalogo_opcional_familias`) → the family's effective
-     *    value (family walk with `madre`);
      *  - unassigned → the global scope value only.
      *
      * @return bool|null NULL = no parent carries a value.
@@ -279,10 +276,6 @@ class CaracteristicaResolver
                 $values[] = $this->resolve($codigo, $codtarifa, (string) $referencia, null);
             }
 
-            foreach ($parents[$id]['familias'] ?? [] as $codfamilia) {
-                $values[] = $this->resolve($codigo, $codtarifa, null, (string) $codfamilia);
-            }
-
             if ($values === []) {
                 // Unassigned opcional: the global scope only.
                 $values[] = $this->resolve($codigo, $codtarifa, null, null);
@@ -297,19 +290,19 @@ class CaracteristicaResolver
     /**
      * Parent discovery for the D12 derivation.
      *
-     * Four (three without memberships) batched queries, all keyed by the
+     * Three (two without memberships) batched queries, all keyed by the
      * requested opcional ids: the bridge memberships of each opcional, its
-     * direct article relations, its group article relations (union over every
-     * membership) and its family assignments. Never a per-opcional query.
+     * direct article relations and its group article relations (union over
+     * every membership). Never a per-opcional query.
      *
      * @param list<int> $id_opcionales
-     * @return array<int, array{referencias: list<string>, familias: list<string>}>
+     * @return array<int, array{referencias: list<string>}>
      */
     protected function opcional_parents(array $id_opcionales): array
     {
         $parents = [];
         foreach ($id_opcionales as $id) {
-            $parents[$id] = ['referencias' => [], 'familias' => []];
+            $parents[$id] = ['referencias' => []];
         }
 
         $in = $this->in_list($id_opcionales);
@@ -369,18 +362,6 @@ class CaracteristicaResolver
                     )));
                 }
             }
-        }
-
-        $rows = (array) $this->db()->select(
-            'SELECT id_opcional, codfamilia FROM ' . self::OPCIONAL_FAMILIA_TABLE
-            . ' WHERE id_opcional IN (' . $in . ');'
-        );
-        foreach ($rows as $row) {
-            $codfamilia = trim((string) ($row['codfamilia'] ?? ''));
-            if ($codfamilia === '') {
-                continue;
-            }
-            $parents[(int) $row['id_opcional']]['familias'][] = $codfamilia;
         }
 
         return $parents;

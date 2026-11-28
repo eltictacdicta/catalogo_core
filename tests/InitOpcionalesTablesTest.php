@@ -38,18 +38,14 @@ final class InitOpcionalesTablesTest extends TestCase
     /** FK-safe creation order (spec: "Standalone FK-safe table bootstrap"). */
     private const FK_SAFE_SEQUENCE = [
         'tarif_opcional_ext',
-        'tarif_tarifa_opcional_etiqueta',
         'tarif_opcional_precio_historial',
-        'tarif_tarifa_opcional_familia',
         'tarif_tarifa_articulo_opcional',
     ];
 
     /** XML schema file for each bootstrapped model. */
     private const XML_BY_MODEL = [
         'tarif_opcional_ext' => 'tarif_opcional_ext.xml',
-        'tarif_tarifa_opcional_etiqueta' => 'tarif_tarifa_opcional_etiqueta.xml',
         'tarif_opcional_precio_historial' => 'tarif_opcional_precio_historial.xml',
-        'tarif_tarifa_opcional_familia' => 'tarif_tarifa_opcional_familia.xml',
         'tarif_tarifa_articulo_opcional' => 'tarif_tarifa_articulo_opcional.xml',
     ];
 

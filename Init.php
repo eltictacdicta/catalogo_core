@@ -330,9 +330,7 @@ final class Init
 
         foreach ([                       // FK-safe order (spec: Standalone FK-safe table bootstrap)
             'tarif_opcional_ext',        // FK → catalogo_opcionales
-            'tarif_tarifa_opcional_etiqueta',
             'tarif_opcional_precio_historial',
-            'tarif_tarifa_opcional_familia',   // FK → tarif_tarifas, catalogo_opcionales, familias
             'tarif_tarifa_articulo_opcional',  // FK → tarif_tarifas, articulos, catalogo_opcionales
         ] as $modelName) {
             $file = FS_FOLDER . '/plugins/catalogo_core/model/' . $modelName . '.php';
@@ -746,7 +744,6 @@ final class Init
             'catalogo_grupo_articulos',
             'catalogo_opcional',
             'catalogo_opcional_idioma',
-            'catalogo_opcional_familia',
             'catalogo_articulo_opcional',
             'catalogo_opcional_precio',
             'catalogo_opcional_grupo',

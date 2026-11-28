@@ -24,6 +24,25 @@ class catalogo_articulo_opcional extends \fs_model
 
     public const CANTIDAD_MAX_DEFECTO = 1;
 
+    /**
+     * Subquery of the optional ids that reach an article of the given families,
+     * directly or through a group assigned to the article. Replaces the retired
+     * optional-family relation: "the optionals of family X" are those of its
+     * articles.
+     *
+     * @param string $familiasSql already-escaped, comma-separated codfamilia list
+     */
+    public static function sql_ids_opcionales_de_familias(string $familiasSql): string
+    {
+        return 'SELECT ao.id_opcional FROM ' . self::TABLE . ' ao'
+            . ' INNER JOIN articulos fa ON fa.referencia = ao.referencia'
+            . ' WHERE fa.codfamilia IN (' . $familiasSql . ')'
+            . ' UNION SELECT gr.id_opcional FROM catalogo_articulo_opcional_grupo ag'
+            . ' INNER JOIN catalogo_opcional_grupo_rel gr ON gr.id_grupo = ag.id_grupo'
+            . ' INNER JOIN articulos fg ON fg.referencia = ag.referencia'
+            . ' WHERE fg.codfamilia IN (' . $familiasSql . ')';
+    }
+
     public function __construct($data = false)
     {
         parent::__construct(self::TABLE);
@@ -262,6 +281,29 @@ class catalogo_articulo_opcional extends \fs_model
         if ($data) {
             foreach ($data as $d) {
                 $list[] = new articulo($d);
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * Optionals that reach at least one article of the family (directly or
+     * through a group), ordered by name. `ref_sap` is joined so tarif_opcional
+     * does not look it up row by row.
+     *
+     * @return array<int, tarif_opcional>
+     */
+    public function get_opcionales_from_familia($codfamilia)
+    {
+        $list = [];
+        $data = $this->db->select('SELECT o.*, e.ref_sap FROM ' . catalogo_opcional::TABLE . ' o'
+            . ' LEFT JOIN tarif_opcional_ext e ON e.id_opcional = o.id'
+            . ' WHERE o.id IN (' . self::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')'
+            . ' ORDER BY o.nombre ASC;');
+        if ($data) {
+            foreach ($data as $d) {
+                $list[] = new tarif_opcional($d);
             }
         }
 

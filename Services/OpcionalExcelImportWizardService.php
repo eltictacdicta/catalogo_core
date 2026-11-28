@@ -650,10 +650,11 @@ class OpcionalExcelImportWizardService
     /**
      * @param list<string> $codigos
      */
+    /** The optional is assigned to the articles of each family (no family relation). */
     private function persist_familias($opcional, array $codigos): void
     {
         foreach ($codigos as $codfamilia) {
-            $opcional->add_familia_only($codfamilia);
+            $opcional->add_familia($codfamilia);
         }
     }
 

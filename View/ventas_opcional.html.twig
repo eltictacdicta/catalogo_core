@@ -117,7 +117,6 @@ $(document).ready(function () {
                 <a href="#familias" aria-controls="familias" role="tab" data-toggle="tab">
                     <span class="glyphicon glyphicon-folder-open"></span>
                     <span class="hidden-xs">&nbsp;{{ 'optional-families'|trans }}</span>
-                    <span class="badge">{{ fsc.familias_asignadas|length }}</span>
                 </a>
             </li>
             <li role="presentation">
@@ -319,97 +318,25 @@ $(document).ready(function () {
 
             {% if not fsc.is_new %}
             <div role="tabpanel" class="tab-pane" id="familias">
-                <div class="alert alert-info">
-                    <label>
-                        <input type="checkbox" id="propagate_familia" checked="checked"/>
-                        <b>{{ 'optional-propagate'|trans }}</b>
-                    </label>
-                    <p class="text-muted" style="margin-bottom: 0;">{{ 'optional-propagate-help'|trans }}</p>
-                </div>
-                <div class="row">
-                    <div class="col-sm-6">
-                        <div class="panel panel-default">
-                            <div class="panel-heading">
-                                <h3 class="panel-title">{{ 'optional-families-assigned'|trans }}</h3>
-                            </div>
-                            <div class="panel-body">
-                                {% if fsc.familias_asignadas|length > 0 %}
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>{{ 'code'|trans|default('Código') }}</th>
-                                            <th>{{ 'description'|trans }}</th>
-                                            <th class="text-right">{{ 'actions'|trans }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for familia in fsc.familias_asignadas %}
-                                        <tr>
-                                            <td>{{ familia.codfamilia }}</td>
-                                            <td>{{ familia.descripcion }}</td>
-                                            <td class="text-right">
-                                                <form action="{{ fsc.url() }}&id={{ fsc.opcional.id }}#familias" method="post" style="display:inline;">
-                                                    {{ csrf_field() }}
-                                                    <input type="hidden" name="remove_familia_opcional" value="1"/>
-                                                    <input type="hidden" name="codfamilia" value="{{ familia.codfamilia }}"/>
-                                                    <input type="hidden" name="propagate_familia" value="0" class="propagate-field"/>
-                                                    <button type="submit" class="btn btn-xs btn-danger btn-remove-family" title="{{ 'optional-remove-family'|trans }}">
-                                                        <span class="glyphicon glyphicon-remove"></span>
-                                                    </button>
-                                                </form>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                                {% else %}
-                                <p class="text-muted">{{ 'optional-no-families'|trans }}</p>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="panel panel-success">
-                            <div class="panel-heading">
-                                <h3 class="panel-title">{{ 'optional-families-available'|trans }}</h3>
-                            </div>
-                            <div class="panel-body">
-                                {% if fsc.familias_disponibles|length > 0 %}
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>{{ 'code'|trans|default('Código') }}</th>
-                                            <th>{{ 'description'|trans }}</th>
-                                            <th class="text-right">{{ 'actions'|trans }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for familia in fsc.familias_disponibles %}
-                                        <tr>
-                                            <td>{{ familia.codfamilia }}</td>
-                                            <td>{{ familia.descripcion }}</td>
-                                            <td class="text-right">
-                                                <form action="{{ fsc.url() }}&id={{ fsc.opcional.id }}#familias" method="post" style="display:inline;">
-                                                    {{ csrf_field() }}
-                                                    <input type="hidden" name="add_familia_opcional" value="1"/>
-                                                    <input type="hidden" name="codfamilia" value="{{ familia.codfamilia }}"/>
-                                                    <input type="hidden" name="propagate_familia" value="0" class="propagate-field"/>
-                                                    <button type="submit" class="btn btn-xs btn-success btn-add-family" title="{{ 'optional-add-family'|trans }}">
-                                                        <span class="glyphicon glyphicon-plus"></span>
-                                                    </button>
-                                                </form>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                                {% else %}
-                                <p class="text-muted">{{ 'optional-no-more-families'|trans }}</p>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <p class="text-muted">{{ 'optional-family-articles-help'|trans }}</p>
+                {% if fsc.familias_disponibles|length > 0 %}
+                <form action="{{ fsc.url() }}&id={{ fsc.opcional.id }}#familias" method="post" class="form-inline">
+                    {{ csrf_field() }}
+                    <select name="codfamilia" class="form-control" required>
+                        {% for familia in fsc.familias_disponibles %}
+                        <option value="{{ familia.codfamilia }}">{{ familia.codfamilia }} - {{ familia.descripcion }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="add_familia_opcional" value="1" class="btn btn-sm btn-success">
+                        <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'optional-add-family'|trans }}
+                    </button>
+                    <button type="submit" name="remove_familia_opcional" value="1" class="btn btn-sm btn-danger">
+                        <span class="glyphicon glyphicon-remove"></span>&nbsp;{{ 'optional-remove-family'|trans }}
+                    </button>
+                </form>
+                {% else %}
+                <p class="text-muted">{{ 'optional-no-more-families'|trans }}</p>
+                {% endif %}
             </div>
 
             <div role="tabpanel" class="tab-pane" id="articulos">
@@ -508,18 +435,6 @@ $(document).ready(function () {
     </div>
 </div>
 
-<script type="text/javascript">
-$(document).ready(function () {
-    function syncPropagate() {
-        var propagate = document.getElementById('propagate_familia');
-        var value = propagate && propagate.checked ? '1' : '0';
-        $('.propagate-field').val(value);
-    }
-
-    $('#propagate_familia').on('change', syncPropagate);
-    $('.btn-add-family, .btn-remove-family').on('click', syncPropagate);
-});
-</script>
 {% else %}
 <div class="container-fluid">
     <div class="alert alert-warning">{{ 'optional-not-found'|trans }}</div>

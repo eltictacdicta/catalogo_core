@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Scope "opcionales" (SDD unificar-superficies-precio-catalogo-core, WU-2.1 —
  * R-BU-006, R-BU-001, R-BU-002): opcionales selected by
- * catalogo_opcional_familias (+ recursive subfamilies), deterministic order by
+ * the article assignments of the family (+ recursive subfamilies), deterministic order by
  * codigo, the article group filter does not apply, and the storage is the
  * canonical opcional book regardless of the target.
  */
@@ -43,7 +43,7 @@ final class OpcionalesPriceUpdateScopeTest extends TestCase
         require_once FS_FOLDER . '/base/fs_model.php';
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/familia.php';
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
-        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_familia.php';
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
         require_once FS_FOLDER . '/plugins/catalogo_core/Services/PriceUpdateScopes.php';
     }
 
@@ -193,7 +193,7 @@ final class OpcionalesPriceUpdateScopeTest extends TestCase
     {
         $scope = new OpcionalesPriceScope();
         $scope->setFamiliaModel($this->fakeFamiliaModel($tree));
-        $scope->setOpcionalFamiliaModel($this->fakeOpcionalFamiliaModel($byFamily));
+        $scope->setArticuloOpcionalModel($this->fakeArticuloOpcionalModel($byFamily));
 
         return $scope;
     }
@@ -220,9 +220,9 @@ final class OpcionalesPriceUpdateScopeTest extends TestCase
         };
     }
 
-    private function fakeOpcionalFamiliaModel(array $byFamily): object
+    private function fakeArticuloOpcionalModel(array $byFamily): object
     {
-        return new class($byFamily) extends \FSFramework\model\catalogo_opcional_familia {
+        return new class($byFamily) extends \FSFramework\model\catalogo_articulo_opcional {
             public function __construct(private readonly array $fByFamily)
             {
                 parent::__construct();

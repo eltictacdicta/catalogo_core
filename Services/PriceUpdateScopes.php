@@ -262,8 +262,9 @@ final class ArticulosPriceScope implements PriceUpdateScopeInterface
 }
 
 /**
- * Scope "opcionales": opcionales selected by family (+ recursive subfamilies)
- * through catalogo_opcional_familias. The article group filter does not apply.
+ * Scope "opcionales": the opcionales assigned (directly or through a group) to
+ * the articles of a family (+ recursive subfamilies). The article group filter
+ * does not apply.
  * The storage is always the canonical opcional book (catalogo_opcional_precios
  * keyed by (id_opcional, codlista)), so the target is never consulted (D1).
  *
@@ -274,8 +275,8 @@ final class OpcionalesPriceScope implements PriceUpdateScopeInterface
 {
     use FamilyTreeSelection;
 
-    /** @var \FSFramework\model\catalogo_opcional_familia|null */
-    private $opcionalFamiliaModel = null;
+    /** @var \FSFramework\model\catalogo_articulo_opcional|null */
+    private $articuloOpcionalModel = null;
 
     public function code(): string
     {
@@ -317,7 +318,7 @@ final class OpcionalesPriceScope implements PriceUpdateScopeInterface
         $recursive = (bool) ($filters['incluir_subfamilias'] ?? false);
         $selected = [];
         foreach ($this->familyTreeCodes($codfamilia, $recursive) as $code) {
-            foreach ($this->opcionalFamiliaModel()->get_opcionales_from_familia($code) as $opcional) {
+            foreach ($this->articuloOpcionalModel()->get_opcionales_from_familia($code) as $opcional) {
                 $id = (int) $opcional->id;
                 $selected[$id] = [
                     'id' => $id,
@@ -345,20 +346,20 @@ final class OpcionalesPriceScope implements PriceUpdateScopeInterface
         return $rows;
     }
 
-    private function opcionalFamiliaModel(): \FSFramework\model\catalogo_opcional_familia
+    private function articuloOpcionalModel(): \FSFramework\model\catalogo_articulo_opcional
     {
-        if ($this->opcionalFamiliaModel === null) {
-            require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_familia.php';
-            $this->opcionalFamiliaModel = new \FSFramework\model\catalogo_opcional_familia();
+        if ($this->articuloOpcionalModel === null) {
+            require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
+            $this->articuloOpcionalModel = new \FSFramework\model\catalogo_articulo_opcional();
         }
 
-        return $this->opcionalFamiliaModel;
+        return $this->articuloOpcionalModel;
     }
 
     /** @internal testing-only */
-    public function setOpcionalFamiliaModel(\FSFramework\model\catalogo_opcional_familia $model): void
+    public function setArticuloOpcionalModel(\FSFramework\model\catalogo_articulo_opcional $model): void
     {
-        $this->opcionalFamiliaModel = $model;
+        $this->articuloOpcionalModel = $model;
     }
 }
 

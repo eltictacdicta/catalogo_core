@@ -102,7 +102,6 @@ class CatalogoCoreHookMarkersTest extends TestCase
         '/extras/TarifarioOpcionalStateTrait.php',
         '/extras/VentasOpcionalesListTrait.php',
         '/model/core/catalogo_articulo_opcional.php',
-        '/model/core/catalogo_opcional_familia.php',
         '/model/core/catalogo_opcional_grupo_rel.php',
         '/model/table/tarif_articulo_imagenes.xml',
         '/model/table/tarif_familia_ext.xml',
@@ -120,9 +119,6 @@ class CatalogoCoreHookMarkersTest extends TestCase
         '/model/tarif_tarifa_articulo_opcional.php',
         '/model/tarif_tarifa_etiqueta_familia.php',
         '/model/tarif_tarifa_familia.php',
-        '/model/tarif_tarifa_opcional_etiqueta.php',
-        '/model/tarif_tarifa_opcional_familia.php',
-        '/model/tarif_tarifa_opcional_resolver.php',
     ];
 
     protected function setUp(): void

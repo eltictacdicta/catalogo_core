@@ -9,7 +9,6 @@ namespace FSFramework\Plugins\catalogo_core\Controller;
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo_rel.php';
-require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_familia.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/familia.php';
@@ -26,7 +25,6 @@ use FSFramework\model\catalogo_articulo_opcional;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
 use FSFramework\model\catalogo_opcional_grupo;
-use FSFramework\model\catalogo_opcional_familia;
 use FSFramework\Plugins\catalogo_core\Services\OpcionalImagenService;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -39,8 +37,6 @@ class VentasOpcional extends PageController
     public string $lista_precio_defecto = catalogo_lista_precio::DEFAULT_CODE;
     /** @var array<int, \familia> */
     public array $familias = [];
-    /** @var array<int, \familia> */
-    public array $familias_asignadas = [];
     /** @var array<int, \articulo> */
     public array $articulos = [];
     /** @var array<int, \familia> */
@@ -130,33 +126,12 @@ class VentasOpcional extends PageController
         }
 
         if ($this->opcional !== null && !$this->is_new) {
-            $this->familias_asignadas = $this->opcional->get_familias();
             $this->articulos = $this->opcional->get_articulos();
-            $this->familias_disponibles = $this->buildFamiliasDisponibles();
+            $this->familias_disponibles = $this->familias;
         }
 
         $this->loadGruposAsignados();
         $this->loadIdiomasOpcional();
-    }
-
-    /**
-     * @return array<int, \familia>
-     */
-    private function buildFamiliasDisponibles(): array
-    {
-        $assigned = [];
-        foreach ($this->familias_asignadas as $familia) {
-            $assigned[$familia->codfamilia] = true;
-        }
-
-        $disponibles = [];
-        foreach ($this->familias as $familia) {
-            if (!isset($assigned[$familia->codfamilia])) {
-                $disponibles[] = $familia;
-            }
-        }
-
-        return $disponibles;
     }
 
     private function loadExtensions(): void
@@ -436,26 +411,7 @@ class VentasOpcional extends PageController
             return;
         }
 
-        $propagate = $request->request->getBoolean('propagate_familia');
-        if ($propagate) {
-            $result = $this->opcional->add_familia($codfamilia);
-            if ($result['familia']) {
-                $this->new_message('Familia añadida correctamente.');
-                if ($result['articulos'] > 0) {
-                    $this->new_message('Opcional asignado a ' . $result['articulos'] . ' artículo(s).');
-                }
-            } else {
-                $this->new_error_msg('Error al añadir la familia.');
-            }
-            return;
-        }
-
-        if ($this->opcional->add_familia_only($codfamilia)) {
-            $this->new_message('Familia añadida (sin propagar a artículos).');
-            return;
-        }
-
-        $this->new_error_msg('Error al añadir la familia.');
+        $this->report_familia($this->opcional->add_familia($codfamilia), 'asignado a');
     }
 
     private function removeFamilia(Request $request): void
@@ -469,23 +425,20 @@ class VentasOpcional extends PageController
             return;
         }
 
-        $propagate = $request->request->getBoolean('propagate_familia');
-        if ($propagate) {
-            $result = $this->opcional->remove_familia($codfamilia);
-            if ($result['familia']) {
-                $this->new_message('Familia eliminada del opcional.');
-            } else {
-                $this->new_error_msg('Error al eliminar la familia.');
-            }
-            return;
-        }
+        $this->report_familia($this->opcional->remove_familia($codfamilia), 'quitado de');
+    }
 
-        if ($this->opcional->remove_familia_only($codfamilia)) {
-            $this->new_message('Familia eliminada (sin quitar de artículos).');
-            return;
+    /** @param array{articulos: int, fallos: int} $result */
+    private function report_familia(array $result, string $verbo): void
+    {
+        if ($result['fallos'] > 0) {
+            $this->new_error_msg('No se pudo aplicar en ' . $result['fallos'] . ' artículo(s) de la familia.');
         }
-
-        $this->new_error_msg('Error al eliminar la familia.');
+        if ($result['articulos'] > 0) {
+            $this->new_message('Opcional ' . $verbo . ' ' . $result['articulos'] . ' artículo(s) de la familia.');
+        } elseif ($result['fallos'] === 0) {
+            $this->new_advice('La familia no tiene artículos pendientes.');
+        }
     }
 
     private function addArticulo(Request $request): void

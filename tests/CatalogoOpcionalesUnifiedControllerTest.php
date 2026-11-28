@@ -1125,7 +1125,6 @@ final class CatalogoOpcionalesUnifiedControllerTest extends TestCase
     {
         $views = [
             'plugins/catalogo_core/View/tarif_opcional_edit.html.twig',
-            'plugins/catalogo_core/View/tarif_opcional.html.twig',
             'plugins/tarifario/View/tarif_historial_precios.html.twig',
         ];
 
@@ -1262,11 +1261,11 @@ final class UnifiedListOpcionalStub
         return true;
     }
 
-    public function add_familia($codfamilia): bool
+    public function add_familia($codfamilia): array
     {
         $this->familias[] = (string) $codfamilia;
 
-        return true;
+        return ['articulos' => 0, 'fallos' => 0];
     }
 
     public function set_precio_tarifa($codtarifa, $precio): bool

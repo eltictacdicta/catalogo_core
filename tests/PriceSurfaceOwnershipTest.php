@@ -72,8 +72,8 @@ class PriceSurfaceOwnershipTest extends TestCase
         '/View/ventas_opcional.html.twig',
     ];
 
-    /** Allowlist size at the start of the change (design C7: verified 52). */
-    private const FROZEN_ALLOWLIST_SIZE = 52;
+    /** Allowlist size (design C7: 52; 48 after retiring the four optional-family models). */
+    private const FROZEN_ALLOWLIST_SIZE = 48;
 
     private const ALLOWLIST_OWNER = '/tests/CatalogoCoreHookMarkersTest.php';
 

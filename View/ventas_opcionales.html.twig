@@ -180,14 +180,14 @@
                            {% endif %}
                            <hr/>
                            <div class="form-group">
-                              <label class="col-sm-2 control-label">Familias</label>
+                              <label class="col-sm-2 control-label">Asignar a artículos de</label>
                               <div class="col-sm-10">
                                  <select class="form-control" name="familias[]" multiple size="6">
                                     {% for fam in fsc.familia.all() %}
                                     <option value="{{ fam.codfamilia }}">{{ fam.nivel }}{{ fam.descripcion }}</option>
                                     {% endfor %}
                                  </select>
-                                 <p class="help-block">Mantén Ctrl para seleccionar varias familias.</p>
+                                 <p class="help-block">Se asigna a todos los artículos de las familias elegidas (Ctrl para varias). No queda relación con la familia.</p>
                               </div>
                            </div>
                         </div>
@@ -245,7 +245,7 @@
                            <strong>Exportación de Opcionales:</strong>
                            <p style="margin-top: 10px; margin-bottom: 0;">
                               Exporta los opcionales con las columnas:
-                              <strong>Codigo (No editar), Ref SAP:, Descripción, Precio, Familia y Subfamilia</strong>.
+                              <strong>Codigo (No editar), Ref SAP:, Descripción, Precio, Familia y Subfamilia</strong> (estas dos, vacías).
                            </p>
                         </div>
 
@@ -299,7 +299,7 @@
                         <div class="modal-body">
                            <div class="alert alert-danger">
                               Se borrarán los <strong>{{ fsc.total_opcionales }}</strong> opcionales, en todas las tarifas,
-                              con sus relaciones con artículos y familias, precios, traducciones e historial de precios.
+                              con sus relaciones con artículos, precios, traducciones e historial de precios.
                               Los grupos de opcionales se conservan, vacíos. <strong>No se puede deshacer.</strong>
                            </div>
                            <div class="form-group">
@@ -450,7 +450,6 @@
                <th class="text-left">Código</th>
                <th class="text-left">Ref ERP</th>
                <th class="text-left">Nombre</th>
-               <th class="text-left">Familias</th>
                <th class="text-left">Grupo</th>
                <th class="text-right">
                   Precio
@@ -489,16 +488,6 @@
                <td>
                   {{ value.nombre }}
                </td>
-               <td>
-                  {% set familias = value.get_familias() %}
-                  {% if familias|length > 0 %}
-                     {% for fam in familias %}
-                        <span class="label label-info">{{ fam.codfamilia }}</span>
-                     {% endfor %}
-                   {% else %}
-                      <span class="text-muted">-</span>
-                   {% endif %}
-                </td>
                 <td>
                    {# Grupo(s) resueltos desde un único mapa batcheado en el controlador (OPG-02). #}
                    {% set grupos = fsc.nombres_grupo_opcional(value.id) %}
@@ -579,7 +568,7 @@
             </tr>
             {% else %}
             <tr class="warning">
-               <td colspan="{{ 8 + fsc.visibilidad_activa|length }}">Ningún opcional encontrado. Pulsa el botón <b>Nuevo opcional</b> para crear uno.</td>
+               <td colspan="{{ 7 + fsc.visibilidad_activa|length }}">Ningún opcional encontrado. Pulsa el botón <b>Nuevo opcional</b> para crear uno.</td>
             </tr>
             {% endfor %}
          </tbody>

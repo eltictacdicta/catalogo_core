@@ -20,7 +20,7 @@ namespace FSFramework\model;
 
 require_once 'plugins/catalogo_core/model/core/catalogo_opcional.php';
 require_once 'plugins/catalogo_core/model/core/catalogo_opcional_precio.php';
-require_once 'plugins/catalogo_core/model/core/catalogo_opcional_familia.php';
+require_once 'plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once 'plugins/catalogo_core/model/tarif_opcional_precio_historial.php';
 
 /**
@@ -312,7 +312,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
             $familias_sql = implode(',', array_map(function ($f) {
                 return $this->var2str($f);
             }, $familias));
-            $sql .= ' AND EXISTS (SELECT 1 FROM ' . catalogo_opcional_familia::TABLE . ' tof WHERE tof.id_opcional = op.id_opcional AND tof.codfamilia IN (' . $familias_sql . '))';
+            $sql .= ' AND op.id_opcional IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($familias_sql) . ')';
         }
 
         $sql .= ' ORDER BY o.codigo ASC';
@@ -347,7 +347,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
             $familias_sql = implode(',', array_map(function ($f) {
                 return $this->var2str($f);
             }, $familias));
-            $sql .= ' AND EXISTS (SELECT 1 FROM ' . catalogo_opcional_familia::TABLE . ' tof WHERE tof.id_opcional = op.id_opcional AND tof.codfamilia IN (' . $familias_sql . '))';
+            $sql .= ' AND op.id_opcional IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($familias_sql) . ')';
         }
 
         $data = $this->db->select($sql);

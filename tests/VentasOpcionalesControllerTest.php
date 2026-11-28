@@ -296,11 +296,11 @@ final class CreateOrderingOpcionalStub
         return true;
     }
 
-    public function add_familia($codfamilia): bool
+    public function add_familia($codfamilia): array
     {
         $this->familias[] = (string) $codfamilia;
 
-        return true;
+        return ['articulos' => 0, 'fallos' => 0];
     }
 
     public function set_precio_tarifa($codtarifa, $precio): bool

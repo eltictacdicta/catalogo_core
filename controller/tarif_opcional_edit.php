@@ -21,14 +21,10 @@ require_once 'plugins/catalogo_core/extras/TarifarioOpcionalStateTrait.php';
 require_once 'plugins/catalogo_core/model/tarif_familia.php';
 require_once 'plugins/catalogo_core/model/tarif_opcional_precio.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional.php';
-require_once 'plugins/catalogo_core/model/tarif_tarifa_etiqueta_familia.php';
-require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional_etiqueta.php';
 require_once 'plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once 'plugins/catalogo_core/Services/CaracteristicaResolver.php';
 
 use FSFramework\model\tarif_familia;
-use FSFramework\model\tarif_tarifa_etiqueta_familia;
-use FSFramework\model\tarif_tarifa_opcional_etiqueta;
 use FSFramework\model\tarif_opcional;
 use FSFramework\model\catalogo_articulo_opcional;
 use FSFramework\model\tarif_opcional_precio;
@@ -44,12 +40,9 @@ class tarif_opcional_edit extends fbase_controller
 
     public $opcional;
     public $familia;
-    public $familias_asignadas;
     public $articulos;
     public $articulos_disponibles;
     public $precios_tarifas;
-    public $tarifa_etiqueta_familia;
-    public $tarifa_opcional_etiqueta;
 
     /**
      * Idioma por defecto configurado (su nombre/descripción vive en las
@@ -86,8 +79,6 @@ class tarif_opcional_edit extends fbase_controller
         $this->resolver_tarifa_seleccionada();
 
         $this->familia = new tarif_familia();
-        $this->tarifa_etiqueta_familia = new tarif_tarifa_etiqueta_familia();
-        $this->tarifa_opcional_etiqueta = new tarif_tarifa_opcional_etiqueta();
         $this->opcional = FALSE;
 
         if (isset($_REQUEST['id'])) {
@@ -101,8 +92,6 @@ class tarif_opcional_edit extends fbase_controller
             // Procesar acciones
             if (isset($_POST['codigo'])) {
                 $this->modificar();
-            } else if (isset($_POST['save_etiquetas_familia'])) {
-                $this->save_etiquetas_familia();
             } else if (isset($_POST['guardar_precio_tarifa'])) {
                 $this->guardar_precio_tarifa();
             } else if (isset($_POST['guardar_precios_tarifas'])) {
@@ -121,7 +110,6 @@ class tarif_opcional_edit extends fbase_controller
 
             // Cargar datos
             $this->load_idiomas_opcional();
-            $this->familias_asignadas = $this->opcional->get_familias();
             $this->articulos = $this->opcional->get_articulos();
             
             // Cargar precios por tarifa
@@ -253,29 +241,7 @@ class tarif_opcional_edit extends fbase_controller
         }
 
         $codfamilia = isset($_POST['add_familia']) ? trim((string) $_POST['add_familia']) : '';
-        $propagate = isset($_POST['propagate']) && $_POST['propagate'] === 'true';
-        
-        if ($propagate) {
-            // Usar propagación: añade a familia Y a todos los artículos de esa familia
-            $result = $this->opcional->add_familia($codfamilia);
-            if ($result['familia']) {
-                $this->new_message('Familia añadida correctamente.');
-                if ($result['articulos'] > 0) {
-                    $this->new_message('Opcional asignado a ' . $result['articulos'] . ' artículo(s) de la familia.');
-                } else {
-                    $this->new_advice('La familia no tiene artículos o todos ya tenían este opcional.');
-                }
-            } else {
-                $this->new_error_msg('Error al añadir la familia.');
-            }
-        } else {
-            // Sin propagación: solo añade la relación familia-opcional
-            if ($this->opcional->add_familia_only($codfamilia)) {
-                $this->new_message('Familia añadida correctamente (sin propagar a artículos).');
-            } else {
-                $this->new_error_msg('Error al añadir la familia.');
-            }
-        }
+        $this->report_familia($this->opcional->add_familia($codfamilia), 'asignado a');
     }
 
     private function remove_familia(): void
@@ -291,26 +257,19 @@ class tarif_opcional_edit extends fbase_controller
         }
 
         $codfamilia = isset($_POST['remove_familia']) ? trim((string) $_POST['remove_familia']) : '';
-        $propagate = isset($_POST['propagate']) && $_POST['propagate'] === 'true';
-        
-        if ($propagate) {
-            // Usar propagación: elimina de familia Y de todos los artículos de esa familia
-            $result = $this->opcional->remove_familia($codfamilia);
-            if ($result['familia']) {
-                $this->new_message('Familia eliminada correctamente.');
-                if ($result['articulos'] > 0) {
-                    $this->new_message('Opcional eliminado de ' . $result['articulos'] . ' artículo(s) de la familia.');
-                }
-            } else {
-                $this->new_error_msg('Error al eliminar la familia.');
-            }
-        } else {
-            // Sin propagación: solo elimina la relación familia-opcional
-            if ($this->opcional->remove_familia_only($codfamilia)) {
-                $this->new_message('Familia eliminada correctamente (sin eliminar de artículos).');
-            } else {
-                $this->new_error_msg('Error al eliminar la familia.');
-            }
+        $this->report_familia($this->opcional->remove_familia($codfamilia), 'quitado de');
+    }
+
+    /** @param array{articulos: int, fallos: int} $result */
+    private function report_familia(array $result, string $verbo): void
+    {
+        if ($result['fallos'] > 0) {
+            $this->new_error_msg('No se pudo aplicar en ' . $result['fallos'] . ' artículo(s) de la familia.');
+        }
+        if ($result['articulos'] > 0) {
+            $this->new_message('Opcional ' . $verbo . ' ' . $result['articulos'] . ' artículo(s) de la familia.');
+        } elseif ($result['fallos'] === 0) {
+            $this->new_advice('La familia no tiene artículos pendientes.');
         }
     }
 
@@ -354,18 +313,12 @@ class tarif_opcional_edit extends fbase_controller
     }
 
     /**
-     * Devuelve las familias no asignadas a este opcional.
+     * Familias para asignar el opcional a sus artículos o quitarlo de ellos.
      * @return array
      */
     public function get_familias_disponibles()
     {
-        $todas = $this->familia->all();
-        $asignadas = array_map(function ($f) {
-            return $f->codfamilia; }, $this->familias_asignadas);
-
-        return array_filter($todas, function ($f) use ($asignadas) {
-            return !in_array($f->codfamilia, $asignadas);
-        });
+        return $this->familia->all();
     }
 
     /**
@@ -685,45 +638,6 @@ class tarif_opcional_edit extends fbase_controller
     }
 
     /**
-     * Guarda etiquetas para el opcional en una familia concreta de la tarifa actual.
-     */
-    private function save_etiquetas_familia()
-    {
-        $codfamilia = isset($_POST['codfamilia']) ? trim($_POST['codfamilia']) : '';
-        if (empty($codfamilia)) {
-            $this->new_error_msg('Familia no indicada para guardar etiquetas.');
-            return;
-        }
-
-        if (isset($_POST['etiquetas_familia']) && is_array($_POST['etiquetas_familia'])) {
-            $submitted = $_POST['etiquetas_familia'];
-        } else {
-            $raw = isset($_POST['etiquetas_familia']) ? trim($_POST['etiquetas_familia']) : '';
-            $submitted = preg_split('/[,\n]+/', $raw);
-        }
-
-        $allowed = $this->tarifa_etiqueta_familia->get_etiquetas_familia($this->codtarifa, $codfamilia);
-        $allowed_index = [];
-        foreach ($allowed as $tag) {
-            $allowed_index[$tag] = true;
-        }
-
-        $filtered = [];
-        foreach ((array) $submitted as $tag) {
-            $tag = trim((string) $tag);
-            if (!empty($tag) && isset($allowed_index[$tag])) {
-                $filtered[] = $tag;
-            }
-        }
-
-        if ($this->tarifa_opcional_etiqueta->replace_etiquetas_opcional($this->codtarifa, $this->opcional->id, $codfamilia, $filtered)) {
-            $this->new_message('Etiquetas del opcional guardadas para la familia ' . $codfamilia . '.');
-        } else {
-            $this->new_error_msg('Error al guardar las etiquetas del opcional.');
-        }
-    }
-
-    /**
      * Obtiene el precio del opcional en una tarifa específica.
      * @param string $codtarifa
      * @return float|null
@@ -793,61 +707,4 @@ class tarif_opcional_edit extends fbase_controller
         return false;
     }
 
-    /**
-     * Etiquetas disponibles en una familia para la tarifa actual.
-     *
-     * @param string $codfamilia
-     * @return array
-     */
-    public function get_etiquetas_disponibles_familia($codfamilia)
-    {
-        if (empty($this->codtarifa) || empty($codfamilia)) {
-            return [];
-        }
-
-        return $this->tarifa_etiqueta_familia->get_etiquetas_familia($this->codtarifa, $codfamilia);
-    }
-
-    /**
-     * Etiquetas seleccionadas para este opcional en una familia de la tarifa actual.
-     *
-     * @param string $codfamilia
-     * @return array
-     */
-    public function get_etiquetas_opcional_familia($codfamilia)
-    {
-        if (empty($this->codtarifa) || empty($codfamilia)) {
-            return [];
-        }
-
-        return $this->tarifa_opcional_etiqueta->get_etiquetas_opcional($this->codtarifa, $this->opcional->id, $codfamilia);
-    }
-
-    /**
-     * Etiquetas disponibles en una familia como texto separado por comas.
-     *
-     * @param string $codfamilia
-     * @return string
-     */
-    public function get_etiquetas_disponibles_familia_text($codfamilia)
-    {
-        $tags = $this->get_etiquetas_disponibles_familia($codfamilia);
-        return implode(', ', $tags);
-    }
-
-    /**
-     * Etiquetas ya asignadas al opcional para una familia en la tarifa actual.
-     *
-     * @param string $codfamilia
-     * @return string
-     */
-    public function get_etiquetas_opcional_familia_text($codfamilia)
-    {
-        if (empty($this->codtarifa) || empty($codfamilia)) {
-            return '';
-        }
-
-        $tags = $this->tarifa_opcional_etiqueta->get_etiquetas_opcional($this->codtarifa, $this->opcional->id, $codfamilia);
-        return implode(', ', $tags);
-    }
 }

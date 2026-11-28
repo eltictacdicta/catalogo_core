@@ -374,11 +374,11 @@ final class FakeOpcionalRecord
         return true;
     }
 
-    public function add_familia_only($codfamilia): bool
+    public function add_familia($codfamilia): array
     {
         $this->familias[] = (string) $codfamilia;
 
-        return true;
+        return ['articulos' => 0, 'fallos' => 0];
     }
 }
 

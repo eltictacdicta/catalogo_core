@@ -13,6 +13,7 @@
 namespace FSFramework\model;
 
 require_once 'plugins/catalogo_core/model/core/catalogo_opcional.php';
+require_once 'plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once 'plugins/catalogo_core/model/tarif_opcional_precio.php';
 require_once 'plugins/catalogo_core/model/tarif_opcional_ext.php';
 
@@ -236,7 +237,6 @@ class tarif_opcional extends catalogo_opcional
         $list = [];
         $query = $this->no_html(mb_strtolower($query, 'UTF8'));
         $where_conditions = [];
-        $familiaTable = catalogo_opcional_familia::TABLE;
         $grupo_condition = $this->where_id_grupo($id_grupo, 'o');
 
         if ($codfamilia != '' || $codtarifa != '' || $grupo_condition !== '') {
@@ -245,22 +245,14 @@ class tarif_opcional extends catalogo_opcional
             $order_expr = null;
 
             if ($codfamilia != '') {
-                $joins .= ' INNER JOIN ' . $familiaTable . ' of ON o.id = of.id_opcional';
-                $where_conditions[] = 'of.codfamilia = ' . $this->var2str($codfamilia);
+                $where_conditions[] = 'o.id IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')';
             }
 
             if ($codtarifa != '') {
-                // Master `orden` is the default order for the per-tarifa
-                // listing (design AD4); a family-scoped orden overrides it.
+                // Master `orden` is the per-tarifa listing order (design AD4).
                 $joins .= ' LEFT JOIN tarif_tarifa_opcional mto ON mto.codtarifa = ' . $this->var2str($codtarifa)
                     . ' AND mto.id_opcional = o.id';
                 $order_expr = 'COALESCE(mto.orden, 999999)';
-
-                if ($codfamilia != '') {
-                    $joins .= ' LEFT JOIN tarif_tarifa_opcional_familia fto ON fto.codtarifa = ' . $this->var2str($codtarifa)
-                        . ' AND fto.id_opcional = o.id AND fto.codfamilia = ' . $this->var2str($codfamilia);
-                    $order_expr = 'COALESCE(fto.orden, mto.orden, 999999)';
-                }
             }
 
             if ($codtarifa != '' && $solo_activos) {
@@ -325,7 +317,6 @@ class tarif_opcional extends catalogo_opcional
     {
         $query = $this->no_html(mb_strtolower($query, 'UTF8'));
         $where_conditions = [];
-        $familiaTable = catalogo_opcional_familia::TABLE;
         $grupo_condition = $this->where_id_grupo($id_grupo, 'o');
 
         if ($codfamilia != '' || $codtarifa != '' || $grupo_condition !== '') {
@@ -333,8 +324,7 @@ class tarif_opcional extends catalogo_opcional
                 . 'LEFT JOIN ' . $this->ext_table . ' e ON o.id = e.id_opcional';
 
             if ($codfamilia != '') {
-                $sql .= ' INNER JOIN ' . $familiaTable . ' of ON o.id = of.id_opcional';
-                $where_conditions[] = 'of.codfamilia = ' . $this->var2str($codfamilia);
+                $where_conditions[] = 'o.id IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')';
             }
 
             if ($codtarifa != '' && $solo_activos) {

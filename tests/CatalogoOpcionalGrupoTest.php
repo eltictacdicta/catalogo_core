@@ -604,10 +604,10 @@ final class CatalogoOpcionalGrupoTest extends TestCase
     public function test_familia_propagation_iterates_every_group(): void
     {
         $source = (string) file_get_contents(
-            FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_familia.php'
+            FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php'
         );
 
-        foreach (['add_with_propagation', 'remove_with_propagation'] as $method) {
+        foreach (['propagar_familia'] as $method) {
             $body = $this->methodBody($source, $method);
             $this->assertStringContainsString(
                 'grupo_ids()',

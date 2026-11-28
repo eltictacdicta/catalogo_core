@@ -101,7 +101,6 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
 {
     private const MODEL_RELATIVE = 'plugins/catalogo_core/model/tarif_tarifa_opcional.php';
 
-    private const FAMILIA_RELATIVE = 'plugins/catalogo_core/model/tarif_tarifa_opcional_familia.php';
 
     private static bool $baseLoaded = false;
 
@@ -116,7 +115,6 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
         require_once FS_FOLDER . '/base/fs_model.php';
         require_once FS_FOLDER . '/base/fs_core_log.php';
         require_once FS_FOLDER . '/' . self::MODEL_RELATIVE;
-        require_once FS_FOLDER . '/' . self::FAMILIA_RELATIVE;
         require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_opcional.php';
         self::$baseLoaded = true;
     }
@@ -152,27 +150,6 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
                     $this->activa = $this->str2bool($dbOrData['activa'] ?? false);
                     $this->orden = (int) ($dbOrData['orden'] ?? 0);
                 }
-            }
-        };
-    }
-
-    /**
-     * Builds the scoped family override model (existing resolver, read-only in
-     * this change) so the master `orden` default can be compared against the
-     * family-level override.
-     */
-    private function buildFamiliaModel(TarifaOpcionalPrecedenceSpyDb $db): object
-    {
-        return new class($db) extends \FSFramework\model\tarif_tarifa_opcional_familia {
-            public function __construct($db)
-            {
-                $this->table_name = 'tarif_tarifa_opcional_familia';
-                $this->db = $db;
-                $this->codtarifa = null;
-                $this->id_opcional = null;
-                $this->codfamilia = null;
-                $this->activo = true;
-                $this->orden = 0;
             }
         };
     }
@@ -331,27 +308,6 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
         $this->assertSame(0, $inherit->resolve_orden('T1', 5));
     }
 
-    public function test_scoped_family_orden_overrides_the_master_default(): void
-    {
-        $db = new TarifaOpcionalPrecedenceSpyDb();
-        $db->rows = [];
-        $familia = $this->buildFamiliaModel($db);
-
-        $this->assertSame([], $familia->get_opcionales_activos('T1', 'FAM1'));
-
-        $sql = $this->normalizeSql($db->selectStatements[0]);
-        $this->assertStringContainsString(
-            'COALESCE(tof.orden, 999999) as orden_tarifa',
-            $sql,
-            'the scoped family orden must drive ordering ahead of the name fallback'
-        );
-        $this->assertStringContainsString(
-            'ORDER BY orden_tarifa ASC, o.nombre ASC',
-            $sql,
-            'the scoped orden overrides the alphabetical default'
-        );
-    }
-
     // =====================================================================
     // First explicit toggle — master wins over the inherited default
     // =====================================================================
@@ -488,7 +444,7 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
         );
     }
 
-    public function test_per_tarifa_listing_scoped_family_orden_overrides_the_master_default(): void
+    public function test_per_tarifa_family_listing_filters_by_article_assignments_and_keeps_master_orden(): void
     {
         $db = new TarifaOpcionalPrecedenceSpyDb();
         $model = $this->buildOpcionalListModel($db);
@@ -498,21 +454,9 @@ final class TarifTarifaOpcionalPrecedenceTest extends TestCase
         $this->assertNotEmpty($db->selectStatements, 'search() must issue a query');
         $sql = $this->normalizeSql($db->selectStatements[0]);
 
-        $this->assertStringContainsString(
-            "LEFT JOIN tarif_tarifa_opcional_familia fto ON fto.codtarifa = 'T1'"
-            . " AND fto.id_opcional = o.id AND fto.codfamilia = 'FAM1'",
-            $sql,
-            'the scoped family order must join the per-tarifa family override'
-        );
-        $this->assertStringContainsString(
-            'COALESCE(fto.orden, mto.orden, 999999) AS orden_tarifa',
-            $sql,
-            'the scoped family orden overrides the master default, which overrides the fallback'
-        );
-        $this->assertStringContainsString(
-            'ORDER BY orden_tarifa ASC, o.nombre ASC',
-            $sql,
-            'the computed effective order drives the listing'
-        );
+        $this->assertStringNotContainsString('tarif_tarifa_opcional_familia', $sql, 'the retired family override is never read');
+        $this->assertStringNotContainsString('catalogo_opcional_familias', $sql, 'the retired family relation is never read');
+        $this->assertStringContainsString("fa.codfamilia IN ('FAM1')", $sql, 'the family filter goes through the article assignments');
+        $this->assertStringContainsString('COALESCE(mto.orden, 999999) AS orden_tarifa', $sql);
     }
 }
