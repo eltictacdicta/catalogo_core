@@ -41,7 +41,9 @@ class catalogo_flujo extends \fs_model
         'lessthanequal',
     ];
 
-    public const ACTIONS = ['mostrar', 'ocultar', 'requerir', 'deshabilitar'];
+    public const ACTIONS = ['mostrar', 'ocultar', 'requerir', 'deshabilitar', 'preseleccionar'];
+    /** Valor por defecto (procedimiento SAP): solo tiene sentido sobre un opcional. */
+    public const ACTION_PRESELECCIONAR = 'preseleccionar';
 
     public $id;
     public $codigo;

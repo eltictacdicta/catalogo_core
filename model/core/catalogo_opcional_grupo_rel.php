@@ -5,6 +5,8 @@
  */
 namespace FSFramework\model;
 
+require_once __DIR__ . '/catalogo_opcional_grupo.php';
+
 /**
  * Relación opcional ↔ grupo de opcionales (M:N).
  *
@@ -21,6 +23,8 @@ class catalogo_opcional_grupo_rel extends \fs_model
     public $id;
     public $id_opcional;
     public $id_grupo;
+    /** @var string|null Código del valor en un sistema externo (p. ej. ATWRT de SAP). */
+    public $codigo_externo;
 
     public function __construct($data = false)
     {
@@ -30,6 +34,7 @@ class catalogo_opcional_grupo_rel extends \fs_model
             $this->id = intval($data['id']);
             $this->id_opcional = intval($data['id_opcional']);
             $this->id_grupo = intval($data['id_grupo']);
+            $this->codigo_externo = catalogo_opcional_grupo::normalizar_codigo_externo($data['codigo_externo'] ?? null);
         } else {
             $this->id = null;
             $this->id_opcional = null;
@@ -130,6 +135,69 @@ class catalogo_opcional_grupo_rel extends \fs_model
             foreach ($data as $d) {
                 $map[intval($d['id_opcional'])][] = intval($d['id_grupo']);
             }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Fija el código externo de una pertenencia (el «valor» de la característica).
+     * Único dentro del grupo; vacío lo borra. Devuelve '' o el motivo del rechazo.
+     */
+    public function set_codigo_externo(int $idOpcional, int $idGrupo, ?string $codigo): string
+    {
+        $codigo = catalogo_opcional_grupo::normalizar_codigo_externo($codigo);
+        $error = catalogo_opcional_grupo::validar_codigo_externo($codigo);
+        if ($error !== '') {
+            return $error;
+        }
+        if (!$this->exists_relation($idOpcional, $idGrupo)) {
+            return 'El opcional no pertenece a ese grupo.';
+        }
+        if ($codigo !== null && $this->db->select(
+            'SELECT id FROM ' . $this->table_name
+            . ' WHERE id_grupo = ' . $this->intval($idGrupo)
+            . ' AND codigo_externo = ' . $this->var2str($codigo)
+            . ' AND id_opcional <> ' . $this->intval($idOpcional) . ';'
+        )) {
+            return 'Ya hay otro valor con el código externo ' . $codigo . ' en este grupo.';
+        }
+
+        $ok = $this->db->exec(
+            'UPDATE ' . $this->table_name . ' SET codigo_externo = ' . $this->var2str($codigo)
+            . ' WHERE id_opcional = ' . $this->intval($idOpcional)
+            . ' AND id_grupo = ' . $this->intval($idGrupo) . ';'
+        );
+
+        return $ok ? '' : 'No se pudo guardar el código externo.';
+    }
+
+    /**
+     * Lectura en lote de los códigos externos de los miembros de varios grupos.
+     *
+     * @param list<int> $idGrupos
+     * @return array<int, array<int, string>> id_grupo => [id_opcional => codigo_externo]
+     */
+    public function codigos_externos_for_grupos(array $idGrupos): array
+    {
+        $ids = [];
+        foreach ($idGrupos as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        $map = [];
+        $data = $this->db->select(
+            'SELECT id_opcional, id_grupo, codigo_externo FROM ' . $this->table_name
+            . ' WHERE id_grupo IN (' . implode(',', $ids) . ') AND codigo_externo IS NOT NULL;'
+        );
+        foreach ((array) $data as $d) {
+            $map[(int) $d['id_grupo']][(int) $d['id_opcional']] = (string) $d['codigo_externo'];
         }
 
         return $map;

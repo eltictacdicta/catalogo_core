@@ -29,6 +29,8 @@ class VentasOpcionalGrupo extends PageController
     public array $opcionales = [];
     /** @var array<int, catalogo_opcional> */
     public array $opcionales_disponibles = [];
+    /** @var array<int, string> id_opcional => código externo del valor en este grupo */
+    public array $codigos_externos = [];
     /** @var array<int, \articulo> */
     public array $articulos = [];
     /** @var array<int, catalogo_idioma> Idiomas activos (los de opciones_catalogo). */
@@ -153,6 +155,8 @@ class VentasOpcionalGrupo extends PageController
             $this->addOpcionalAlGrupo($this->request);
         } elseif ($this->request->request->has('remove_opcional_grupo')) {
             $this->removeOpcionalDelGrupo($this->request);
+        } elseif ($this->request->request->has('set_codigo_externo_miembro')) {
+            $this->guardarCodigoExternoMiembro($this->request);
         } elseif ($this->request->request->has('delete') && $this->allow_delete) {
             $this->eliminarGrupo($this->request);
         }
@@ -171,6 +175,8 @@ class VentasOpcionalGrupo extends PageController
         }
 
         $this->opcionales = $this->grupo->get_opcionales();
+        $this->codigos_externos = (new catalogo_opcional_grupo_rel())
+            ->codigos_externos_for_grupos([(int) $this->grupo->id])[(int) $this->grupo->id] ?? [];
 
         $asignados = [];
         foreach ($this->opcionales as $opcional) {
@@ -229,6 +235,7 @@ class VentasOpcionalGrupo extends PageController
         $this->grupo->orden = $request->request->getInt('sorden');
         $this->grupo->exclusivo = $request->request->has('sexclusivo');
         $this->grupo->activo = $request->request->has('sactivo');
+        $this->grupo->codigo_externo = (string) $request->request->get('scodigo_externo', '');
 
         if (!$this->grupo->save()) {
             $this->new_error_msg('No se pudo guardar el grupo.');
@@ -303,6 +310,26 @@ class VentasOpcionalGrupo extends PageController
         }
 
         $this->new_error_msg('No se pudo quitar el opcional del grupo.');
+    }
+
+    private function guardarCodigoExternoMiembro(Request $request): void
+    {
+        if (!$this->validateFormToken() || $this->is_new || $this->grupo === null) {
+            $this->new_error_msg('Token de seguridad inválido. Recarga la página e inténtalo de nuevo.');
+            return;
+        }
+
+        $error = (new catalogo_opcional_grupo_rel())->set_codigo_externo(
+            $request->request->getInt('id_opcional'),
+            (int) $this->grupo->id,
+            (string) $request->request->get('codigo_externo', '')
+        );
+        if ($error !== '') {
+            $this->new_error_msg($error);
+            return;
+        }
+
+        $this->new_message('Código externo guardado.');
     }
 
     private function eliminarGrupo(Request $request): void

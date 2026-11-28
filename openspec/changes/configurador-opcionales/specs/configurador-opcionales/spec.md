@@ -139,12 +139,12 @@ decimales solo en los importes de salida.
 ### Requirement: CFG-07 — Pares característica = valor
 
 El resultado MUST incluir `valores`: por cada elección
-`{caracteristica, valor, cantidad, sin_equivalente_sap}`, donde
-`caracteristica` es `codigo_sap` del grupo si existe, si no su `codigo`, y
-`valor` es `codigo_sap` de la pertenencia (OPG-13) si existe, si no el `codigo`
+`{caracteristica, valor, cantidad, sin_equivalente_externo}`, donde
+`caracteristica` es `codigo_externo` del grupo si existe, si no su `codigo`, y
+`valor` es `codigo_externo` de la pertenencia (OPG-13) si existe, si no el `codigo`
 del opcional. Un opcional suelto MUST salir con `caracteristica = null` y
-`sin_equivalente_sap = true`; una cantidad > 1 también marca
-`sin_equivalente_sap = true`. A diferencia del precio, un opcional elegido en
+`sin_equivalente_externo = true`; una cantidad > 1 también marca
+`sin_equivalente_externo = true`. A diferencia del precio, un opcional elegido en
 dos grupos MUST dar dos pares.
 
 ### Requirement: CFG-08 — Contrato estable

@@ -93,6 +93,13 @@
                             <input class="form-control" type="number" id="orden_grupo" name="sorden" value="{{ fsc.grupo.orden }}" autocomplete="off"/>
                         </div>
                     </div>
+                    <div class="col-sm-4">
+                        <div class="form-group">
+                            <label class="control-label" for="codigo_externo_grupo">{{ 'catalogo-external-code'|trans }}</label>
+                            <input class="form-control" type="text" id="codigo_externo_grupo" name="scodigo_externo" value="{{ fsc.grupo.codigo_externo }}" maxlength="30" autocomplete="off"/>
+                            <p class="help-block">{{ 'catalogo-external-code-group-help'|trans }}</p>
+                        </div>
+                    </div>
                 </div>
                 <p class="help-block">{{ 'optional-group-exclusive-help'|trans }}</p>
                 {% if fsc.idiomas|length > 0 %}
@@ -137,6 +144,7 @@
                                     <th>{{ 'optional-code'|trans }}</th>
                                     <th>{{ 'optional-name'|trans }}</th>
                                     <th class="text-right">{{ 'price'|trans }}</th>
+                                    <th>{{ 'catalogo-external-code'|trans }}</th>
                                     <th class="text-center">{{ 'status'|trans|default('Estado') }}</th>
                                     <th class="text-right">{{ 'actions'|trans }}</th>
                                 </tr>
@@ -147,6 +155,17 @@
                                     <td><a href="{{ opcional.url() }}">{{ opcional.codigo }}</a></td>
                                     <td>{{ opcional.nombre }}</td>
                                     <td class="text-right">{{ opcional.etiqueta_precio_base() }}</td>
+                                    <td>
+                                        <form action="{{ fsc.url() }}&id={{ fsc.grupo.id }}" method="post" class="form-inline">
+                                            {{ csrf_field() }}
+                                            <input type="hidden" name="set_codigo_externo_miembro" value="1"/>
+                                            <input type="hidden" name="id_opcional" value="{{ opcional.id }}"/>
+                                            <input class="form-control input-sm" type="text" name="codigo_externo" value="{{ fsc.codigos_externos[opcional.id] ?? '' }}" maxlength="30" autocomplete="off" aria-label="{{ 'catalogo-external-code'|trans }}"/>
+                                            <button type="submit" class="btn btn-xs btn-default" title="{{ 'save'|trans }}">
+                                                <span class="glyphicon glyphicon-floppy-disk"></span>
+                                            </button>
+                                        </form>
+                                    </td>
                                     <td class="text-center">
                                         {% if opcional.activo %}
                                             <span class="label label-success">{{ 'active'|trans|default('Activo') }}</span>

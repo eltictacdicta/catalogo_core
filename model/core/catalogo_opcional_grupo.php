@@ -18,6 +18,8 @@ class catalogo_opcional_grupo extends \fs_model
     public $exclusivo;
     public $activo;
     public $orden;
+    /** @var string|null Código del grupo en un sistema externo (p. ej. característica ATNAM de SAP). */
+    public $codigo_externo;
     /** @var bool Solo relevante al cargar grupos asignados a un artículo concreto. */
     public $obligatorio_en_articulo = false;
 
@@ -32,6 +34,7 @@ class catalogo_opcional_grupo extends \fs_model
             $this->exclusivo = $this->str2bool($data['exclusivo'] ?? true);
             $this->activo = $this->str2bool($data['activo'] ?? true);
             $this->orden = intval($data['orden'] ?? 0);
+            $this->codigo_externo = self::normalizar_codigo_externo($data['codigo_externo'] ?? null);
             if (array_key_exists('obligatorio_en_articulo', $data)) {
                 $this->obligatorio_en_articulo = $this->str2bool($data['obligatorio_en_articulo']);
             } elseif (array_key_exists('obligatorio', $data)) {
@@ -70,6 +73,41 @@ class catalogo_opcional_grupo extends \fs_model
         }
 
         return false;
+    }
+
+    public function get_by_codigo_externo(string $codigo)
+    {
+        $data = $this->db->select('SELECT * FROM ' . $this->table_name
+            . ' WHERE codigo_externo = ' . $this->var2str($codigo) . ';');
+        if ($data) {
+            return new static($data[0]);
+        }
+
+        return false;
+    }
+
+    /** Recorta y convierte el vacío en NULL; respeta mayúsculas (cada sistema externo es distinto). */
+    public static function normalizar_codigo_externo($codigo): ?string
+    {
+        $codigo = trim((string) $codigo);
+
+        return $codigo === '' ? null : $codigo;
+    }
+
+    /** Devuelve '' si el código (ya normalizado) es válido o el motivo del rechazo. */
+    public static function validar_codigo_externo(?string $codigo): string
+    {
+        if ($codigo === null) {
+            return '';
+        }
+        if (mb_strlen($codigo) > 30) {
+            return 'El código externo no puede superar 30 caracteres.';
+        }
+        if (preg_match('/[\s\x00-\x1F\x7F]/u', $codigo) === 1) {
+            return 'El código externo no puede contener espacios ni caracteres de control.';
+        }
+
+        return '';
     }
 
     public function get_new_codigo()
@@ -114,6 +152,20 @@ class catalogo_opcional_grupo extends \fs_model
             return false;
         }
 
+        $this->codigo_externo = self::normalizar_codigo_externo($this->codigo_externo);
+        $error = self::validar_codigo_externo($this->codigo_externo);
+        if ($error !== '') {
+            $this->new_error_msg($error);
+            return false;
+        }
+        if ($this->codigo_externo !== null) {
+            $existente = $this->get_by_codigo_externo($this->codigo_externo);
+            if ($existente && $existente->id != $this->id) {
+                $this->new_error_msg('Ya existe un grupo con el código externo: ' . $this->codigo_externo);
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -130,14 +182,16 @@ class catalogo_opcional_grupo extends \fs_model
                 . ', exclusivo = ' . $this->var2str($this->exclusivo)
                 . ', activo = ' . $this->var2str($this->activo)
                 . ', orden = ' . $this->var2str($this->orden)
+                . ', codigo_externo = ' . $this->var2str($this->codigo_externo)
                 . ' WHERE id = ' . $this->intval($this->id) . ';';
         } else {
-            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, nombre, exclusivo, activo, orden) VALUES ('
+            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, nombre, exclusivo, activo, orden, codigo_externo) VALUES ('
                 . $this->var2str($this->codigo) . ','
                 . $this->var2str($this->nombre) . ','
                 . $this->var2str($this->exclusivo) . ','
                 . $this->var2str($this->activo) . ','
-                . $this->var2str($this->orden) . ');';
+                . $this->var2str($this->orden) . ','
+                . $this->var2str($this->codigo_externo) . ');';
         }
 
         if ($this->db->exec($sql)) {
@@ -475,5 +529,6 @@ class catalogo_opcional_grupo extends \fs_model
         $this->exclusivo = true;
         $this->activo = true;
         $this->orden = 0;
+        $this->codigo_externo = null;
     }
 }

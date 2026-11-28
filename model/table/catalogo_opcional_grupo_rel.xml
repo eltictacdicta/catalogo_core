@@ -20,6 +20,11 @@
         <tipo>integer</tipo>
         <nulo>NO</nulo>
     </columna>
+    <columna>
+        <nombre>codigo_externo</nombre>
+        <tipo>character varying(30)</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_opcional_grupo_rel_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>
@@ -27,5 +32,9 @@
     <restriccion>
         <nombre>catalogo_opcional_grupo_rel_unique</nombre>
         <consulta>UNIQUE (id_opcional, id_grupo)</consulta>
+    </restriccion>
+    <restriccion>
+        <nombre>catalogo_opcional_grupo_rel_codigo_externo_unique</nombre>
+        <consulta>UNIQUE (id_grupo, codigo_externo)</consulta>
     </restriccion>
 </tabla>

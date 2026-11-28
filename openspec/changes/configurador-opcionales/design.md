@@ -7,7 +7,7 @@ ConfiguradorService::evaluar(ref, codlista, seleccion)
   ├─ ConfiguradorLoader::cargar(ref, codlista)   ← consultas en lote (fijas)
   │     articulo (codfamilia, precio base vía CatalogoPriceResolver)
   │     grupos del artículo + obligatorio           (1)
-  │     miembros activos de esos grupos + codigo_sap (1, IN)
+  │     miembros activos de esos grupos + codigo_externo (1, IN)
   │     sueltos + obligatorio + cantidad_max        (1)
   │     opcionales implicados                       (1, IN)
   │     precios de esos opcionales en codlista      (1, IN)
@@ -67,17 +67,19 @@ procedimientos de SAP, que se encadenan.
 ## AD-4 — Esquema (OPG-12/13)
 
 - `model/table/catalogo_opcional_grupos.xml` y `catalogo_opcional_grupo_rel.xml`:
-  columna `codigo_sap character varying(30)`, `NULL`, sin valor por defecto.
-  La adopción perezosa de columnas del core las crea en las instalaciones
-  existentes, sin tocar filas.
+  columna `codigo_externo character varying(30)`, `NULL`, sin valor por defecto.
+  La adopción perezosa del core **no** basta: `fs_checked_tables` salta la
+  comparación de columnas. `CatalogLegacyTableMigration::syncCodigoExternoColumns()`
+  hace `ADD COLUMN` si falta e invalida la caché (mismo patrón que
+  `syncOpcionalVersatilidad`).
 - **La unicidad se controla en la aplicación** con `test()`, y es la que cuenta:
   `fs_schema` no garantiza que añada restricciones a tablas que ya existen.
   También se declara `UNIQUE` en el XML para instalaciones nuevas; en PG y
   MySQL varios `NULL` no chocan entre sí.
-- Normalización en un helper estático `catalogo_opcional_grupo::normalizar_codigo_sap(?string): ?string`
+- Normalización en un helper estático `catalogo_opcional_grupo::normalizar_codigo_externo(?string): ?string`
   reutilizado por las dos tablas.
-- `catalogo_opcional_grupo_rel`: `set_codigo_sap(id_opcional, id_grupo, ?string)`
-  y una lectura en lote `codigos_sap_for_grupos(list<int>)`. La escritura del
+- `catalogo_opcional_grupo_rel`: `set_codigo_externo(id_opcional, id_grupo, ?string)`
+  y una lectura en lote `codigos_externos_for_grupos(list<int>)`. La escritura del
   conjunto de miembros en `VentasOpcionalGrupo` pasa a hacer *diff*
   (añade/quita) en vez de borrar y recrear, para conservar los códigos (OPG-13).
 

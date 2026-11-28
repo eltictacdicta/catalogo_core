@@ -73,7 +73,27 @@ final class CatalogLegacyTableMigration
         self::migrateGroupedOptionalAssignments($db);
         self::syncObligatorioColumns($db);
         self::syncOpcionalVersatilidad($db);
+        self::syncCodigoExternoColumns($db);
         self::purgeOrphanDescriptions($db);
+    }
+
+    /**
+     * Columna `codigo_externo` (configurador-opcionales OPG-12/13): código del
+     * grupo y de cada pertenencia en un sistema externo. Aditiva y nula; la
+     * unicidad la controla el modelo.
+     */
+    private static function syncCodigoExternoColumns(\fs_db2 $db): void
+    {
+        foreach (['catalogo_opcional_grupos', 'catalogo_opcional_grupo_rel'] as $table) {
+            if (self::tableExists($db, $table) && self::addColumnIfMissing(
+                $db,
+                $table,
+                'codigo_externo',
+                self::isPostgres($db) ? 'character varying(30) NULL' : 'VARCHAR(30) NULL'
+            )) {
+                self::invalidateCheckedTableCache($table);
+            }
+        }
     }
 
     /**

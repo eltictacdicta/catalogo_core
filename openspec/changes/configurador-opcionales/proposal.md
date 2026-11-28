@@ -28,18 +28,19 @@ exclusivo de tarifario"): la petición del 2026-11-28 lo hace nativo del core.
 - El objetivo es **reproducir las entidades de SAP de forma fácil y eficiente**,
   con un modelo que sirva igual cuando se use **solo como ERP**, sin SAP.
 - Por eso el modelo toma la forma de SAP sin depender de SAP (ver la
-  exploración, §6):
+  exploración, §6). Los campos de enlace se llaman **`codigo_externo`** (no
+  `codigo_sap`): sirven para SAP o para cualquier otro sistema.
   - **grupo = característica**: `exclusivo` = monovalor. Se añade
-    `codigo_sap` opcional (≈ `ATNAM`, varchar 30).
+    `codigo_externo` opcional (≈ `ATNAM`, varchar 30).
   - **valor = pertenencia grupo↔opcional** (`catalogo_opcional_grupo_rel`): se
-    añade `codigo_sap` opcional (≈ `ATWRT`, varchar 30). Se mantiene el M:N
+    añade `codigo_externo` opcional (≈ `ATWRT`, varchar 30). Se mantiene el M:N
     actual: el mismo opcional en dos grupos son dos valores, como en SAP.
   - El **opcional** sigue siendo el maestro de nombre, imagen, idiomas y precio.
   - **Opcionales sueltos y cantidades** se mantienen (son útiles en modo ERP).
-    Se marcan como "sin equivalente SAP" para que una futura exportación avise
+    Se marcan como "sin equivalente externo" para que una futura exportación avise
     en vez de perderlos.
   - El motor expresa la selección como pares **característica = valor**
-    (código SAP si lo hay, si no el código interno): es el mismo formato que la
+    (código externo si lo hay, si no el código interno): es el mismo formato que la
     configuración de un pedido en SAP, y no cuesta nada en modo ERP.
 - **Reproducir rápido**: en la pestaña Configurador, **copiar la configuración
   de otro artículo** (grupos, opcionales, obligatorios, máximos), además de la

@@ -36,6 +36,11 @@
         <nulo>NO</nulo>
         <defecto>0</defecto>
     </columna>
+    <columna>
+        <nombre>codigo_externo</nombre>
+        <tipo>character varying(30)</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_opcional_grupos_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>
@@ -43,5 +48,9 @@
     <restriccion>
         <nombre>catalogo_opcional_grupos_codigo_unique</nombre>
         <consulta>UNIQUE (codigo)</consulta>
+    </restriccion>
+    <restriccion>
+        <nombre>catalogo_opcional_grupos_codigo_externo_unique</nombre>
+        <consulta>UNIQUE (codigo_externo)</consulta>
     </restriccion>
 </tabla>

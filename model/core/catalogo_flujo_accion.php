@@ -140,6 +140,11 @@ class catalogo_flujo_accion extends \fs_model
             return false;
         }
 
+        if ($this->accion === catalogo_flujo::ACTION_PRESELECCIONAR && $this->sujeto_tipo !== catalogo_flujo::SUBJECT_OPCIONAL) {
+            $this->new_error_msg('La acción preseleccionar solo se puede aplicar a un opcional.');
+            return false;
+        }
+
         if ($this->sujeto_codigo === '' || mb_strlen($this->sujeto_codigo) > 20) {
             $this->new_error_msg('Código de sujeto de la acción no válido.');
             return false;

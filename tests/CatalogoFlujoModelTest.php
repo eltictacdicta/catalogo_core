@@ -386,6 +386,19 @@ final class CatalogoFlujoModelTest extends TestCase
         $this->assertTrue($accion->test());
     }
 
+    public function test_preseleccionar_only_targets_an_opcional(): void
+    {
+        $accion = new FakeFlujoAccion();
+        $accion->id_flujo = 1;
+        $accion->accion = 'preseleccionar';
+        $accion->sujeto_tipo = 'opcional';
+        $accion->sujeto_codigo = 'OPC1';
+        $this->assertTrue($accion->test(), 'preseleccionar is a closed-set action on an opcional (FLC-03)');
+
+        $accion->sujeto_tipo = 'grupo';
+        $this->assertFalse($accion->test(), 'preseleccionar on a grupo must be rejected (FLC-03)');
+    }
+
     public function test_unknown_subject_type_is_rejected(): void
     {
         $condicion = new FakeFlujoCondicion();

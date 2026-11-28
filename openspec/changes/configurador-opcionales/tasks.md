@@ -6,26 +6,27 @@ al final de cada WU, la suite raíz `--testsuite Plugins` (los 10 fallos
 conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 
 ## WU-0 — Preparación
-- [ ] 0.1 Commitear (o descartar) los cambios pendientes en `catalogo_core` y `tarifario` (eliminación de la relación familia-opcional, 2026-11-28). Lo decide el usuario.
-- [ ] 0.2 Rama `feat/configurador-opcionales` en catalogo_core, tarifario y tpvmod.
+- [x] 0.1 Commitear (o descartar) los cambios pendientes en `catalogo_core` y `tarifario` (eliminación de la relación familia-opcional, 2026-11-28). Lo decide el usuario.
+- [x] 0.2 ~~Rama propia~~: se trabaja en la rama principal de cada repo, como el resto de cambios del plugin.
 
 ## WU-1 — Esquema SAP (OPG-12/13) · catalogo_core
-- [ ] 1.1 Test: normalización y validación de `codigo_sap` (vacío→NULL, trim, mayúsculas, `[A-Z0-9_]`, ≤30).
-- [ ] 1.2 `codigo_sap` en `catalogo_opcional_grupos.xml` + modelo `catalogo_opcional_grupo` (unicidad en `test()`).
-- [ ] 1.3 `codigo_sap` en `catalogo_opcional_grupo_rel.xml` + `set_codigo_sap()` + `codigos_sap_for_grupos()` (unicidad por grupo).
-- [ ] 1.4 `VentasOpcionalGrupo`: guardar el conjunto de miembros por diff conservando los códigos; campos de edición en `ventas_opcional_grupo.html.twig` (grupo y cada miembro). Test OPG-13 "re-guardar conserva".
-- [ ] 1.5 Traducciones `catalogo-...` es/en.
+- [x] 1.1 Test: normalización y validación de `codigo_externo` (vacío→NULL, trim, sin espacios ni caracteres de control, ≤30, sin cambiar mayúsculas).
+- [x] 1.2 `codigo_externo` en `catalogo_opcional_grupos.xml` + modelo `catalogo_opcional_grupo` (unicidad en `test()`).
+- [x] 1.3 `codigo_externo` en `catalogo_opcional_grupo_rel.xml` + `set_codigo_externo()` + `codigos_externos_for_grupos()` (unicidad por grupo).
+- [x] 1.4 `VentasOpcionalGrupo`: guardar el conjunto de miembros por diff conservando los códigos; campos de edición en `ventas_opcional_grupo.html.twig` (grupo y cada miembro). Test OPG-13 "re-guardar conserva".
+- [x] 1.5 Traducciones `catalogo-...` es/en.
+- [x] 1.6 `CatalogLegacyTableMigration::syncCodigoExternoColumns()`: la columna no llega sola a instalaciones existentes (caché `fs_checked_tables`); verificado en MariaDB de ddev.
 
 ## WU-2 — Flujos: `preseleccionar` (FLC-03) · catalogo_core
-- [ ] 2.1 Test: `preseleccionar` aceptado sobre opcional y rechazado sobre grupo.
-- [ ] 2.2 `catalogo_flujo::ACTIONS` + validación; comprobar que import/export lo acepta (`FlujoExcelImportTest`).
+- [x] 2.1 Test: `preseleccionar` aceptado sobre opcional y rechazado sobre grupo.
+- [x] 2.2 `catalogo_flujo::ACTIONS` + validación; comprobar que import/export lo acepta (`FlujoExcelImportTest`).
 
 ## WU-3 — Motor (CFG-01..08) · catalogo_core
 - [ ] 3.1 Resolver Q1 (design): ver si `precio_para_articulo()` consulta por opcional.
 - [ ] 3.2 Tests del evaluador puro con arrays: estado base, orden/ganador de flujos, condiciones sobre grupo y opcional, oculto⇒no obligatorio, preseleccionado.
 - [ ] 3.3 `Services/ConfiguradorEvaluador.php`.
 - [ ] 3.4 Tests de consistencia (los 5 códigos) y de precio (fijo, %, negativo, dedupe OPG-09, redondeo).
-- [ ] 3.5 Tests de pares (códigos SAP, fallback a interno, suelto y cantidad>1 `sin_equivalente_sap`, dos pares para dos grupos).
+- [ ] 3.5 Tests de pares (códigos externos, fallback a interno, suelto y cantidad>1 `sin_equivalente_externo`, dos pares para dos grupos).
 - [ ] 3.6 `Services/ConfiguradorLoader.php` + test de consultas constantes (1 vs 20 grupos) y de paridad de precio si aplica.
 - [ ] 3.7 `Services/ConfiguradorService.php` (fachada) + `ConfiguradorContractTest` (forma del resultado) + test de solo lectura.
 
