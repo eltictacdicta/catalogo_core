@@ -57,3 +57,59 @@ Fecha: 2026-11-28 · Estado: **sin CRITICAL** · Pendiente: 1 smoke manual (TPV,
 
 - **Smoke manual del modal de opcionales del TPV** (añadir el artículo, abrir opcionales, elegir; comprobar «sugerido», deshabilitados y la validación al guardar). No se ha hecho para no crear documentos de venta en la BD.
 - Datos de prueba reales: la BD de ddev solo tiene 1 artículo configurado.
+
+
+---
+
+# WU-11 — Configuradores reutilizables y rangos de cantidad (2026-11-28)
+
+Estado: **sin CRITICAL**.
+
+## Suites
+
+| Suite | Resultado |
+|---|---|
+| catalogo_core | 1904 tests OK (2 warnings previos, `articulo.php:713`) |
+| tarifario | 374 OK |
+| tpvmod | 200 OK |
+| Raíz `--testsuite Plugins` | 3465 tests OK, sin fallos |
+| `composer phpstan:plugins` | OK |
+
+## Cobertura
+
+| Req | Evidencia |
+|---|---|
+| CFG-14 | `CatalogoConfiguradorModelTest` + prueba contra MariaDB (alta, rangos, duplicados, borrado sin restos) |
+| CFG-15/16/20 | `CatalogoConfiguradorAsignacionTest`, `ArticuloOpcionalAsignacionServiceTest` |
+| CFG-17, FLC-06 | `ConfiguradorLoaderTest`, `FlujoResolverTest` + prueba contra MariaDB |
+| CFG-18 | `VentasConfiguradoresControllerTest` + navegador |
+| CFG-19 | `VentasArticuloConfiguradorTabTest` + navegador |
+| CFG-21 | `CatalogoConfiguradorCascadeTest` + prueba contra MariaDB |
+| CFG-22 | `CatalogoOpcionalesCeldaTest` (tarifario) |
+| CFG-23..26, OPG-14 | `ConfiguradorEvaluadorTest`, `ConfiguradorLoaderTest`, `CatalogoCodigoExternoTest`, `CatalogLegacyTableMigrationTest`, `TpvmodConfiguradorTest` + navegador |
+| FLC-04/10 | `VentasFlujosControllerTest` |
+
+## Pruebas en el navegador (ddev)
+
+- Configurador creado, grupo añadido y asignación en bloque: «1 asignado(s), 1 referencia(s) no encontrada(s)».
+- Ficha del 0021: selector, aviso «Del configurador» y simulador con los dos grupos.
+- Simulador con rango 1–6 y código de cantidad: «Roble × 3», válido, pares `BALDA_TIPO = Roble` y `BALDA_CANT = 3`.
+- TPV (sin guardar el documento): el modal muestra «1–6 uds.» y el campo de unidades; Roble × 3 crea una línea de 3; con el producto a 2, la línea pasa a 6.
+- Datos de prueba borrados y GRP0002 restaurado.
+
+## Fallos encontrados y corregidos durante WU-11
+
+1. El cargador leía `o.*` después de `r.id_grupo`, y la columna congelada `catalogo_opcionales.id_grupo` pisaba la pertenencia: un opcional en varios grupos solo aparecía en su grupo antiguo (también afectaba al TPV desde WU-9).
+2. `FlujoResolver` convertía con `(array)` un `select()` que devuelve false.
+3. `ventas_opcional_grupo` daba error interno por un `use` olvidado (nuevo test `ControllerModelImportsTest`).
+4. El enlace del modelo apuntaba a una página inexistente (`ventas_configurador`).
+
+## Desviaciones respecto al design
+
+- Una sola página `ventas_configuradores` (lista + `?id=`), como `ventas_flujos`.
+- Las tablas hijas del configurador se aseguran al instanciar el modelo: `Init::ensureCatalogTables()` solo corre en `upgrade()`.
+
+## Pendiente / riesgos
+
+- **Caché del JS del TPV**: `tpvmod.js` se versiona con la fecha (`?v=28-11-2026`); un navegador que ya lo cargó hoy sigue con el antiguo hasta mañana. En un despliegue de otro día no afecta.
+- No se ha guardado un documento real en el TPV con unidades > 1 (para no crear documentos en la BD).
