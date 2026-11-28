@@ -1,0 +1,65 @@
+# Tasks: configurador-opcionales
+
+TDD estricto: en cada tarea, primero el test en rojo, luego el código.
+Suites: `ddev exec php vendor/bin/phpunit -c plugins/<plugin>/phpunit.xml`;
+al final de cada WU, la suite raíz `--testsuite Plugins` (los 10 fallos
+conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
+
+## WU-0 — Preparación
+- [ ] 0.1 Commitear (o descartar) los cambios pendientes en `catalogo_core` y `tarifario` (eliminación de la relación familia-opcional, 2026-11-28). Lo decide el usuario.
+- [ ] 0.2 Rama `feat/configurador-opcionales` en catalogo_core, tarifario y tpvmod.
+
+## WU-1 — Esquema SAP (OPG-12/13) · catalogo_core
+- [ ] 1.1 Test: normalización y validación de `codigo_sap` (vacío→NULL, trim, mayúsculas, `[A-Z0-9_]`, ≤30).
+- [ ] 1.2 `codigo_sap` en `catalogo_opcional_grupos.xml` + modelo `catalogo_opcional_grupo` (unicidad en `test()`).
+- [ ] 1.3 `codigo_sap` en `catalogo_opcional_grupo_rel.xml` + `set_codigo_sap()` + `codigos_sap_for_grupos()` (unicidad por grupo).
+- [ ] 1.4 `VentasOpcionalGrupo`: guardar el conjunto de miembros por diff conservando los códigos; campos de edición en `ventas_opcional_grupo.html.twig` (grupo y cada miembro). Test OPG-13 "re-guardar conserva".
+- [ ] 1.5 Traducciones `catalogo-...` es/en.
+
+## WU-2 — Flujos: `preseleccionar` (FLC-03) · catalogo_core
+- [ ] 2.1 Test: `preseleccionar` aceptado sobre opcional y rechazado sobre grupo.
+- [ ] 2.2 `catalogo_flujo::ACTIONS` + validación; comprobar que import/export lo acepta (`FlujoExcelImportTest`).
+
+## WU-3 — Motor (CFG-01..08) · catalogo_core
+- [ ] 3.1 Resolver Q1 (design): ver si `precio_para_articulo()` consulta por opcional.
+- [ ] 3.2 Tests del evaluador puro con arrays: estado base, orden/ganador de flujos, condiciones sobre grupo y opcional, oculto⇒no obligatorio, preseleccionado.
+- [ ] 3.3 `Services/ConfiguradorEvaluador.php`.
+- [ ] 3.4 Tests de consistencia (los 5 códigos) y de precio (fijo, %, negativo, dedupe OPG-09, redondeo).
+- [ ] 3.5 Tests de pares (códigos SAP, fallback a interno, suelto y cantidad>1 `sin_equivalente_sap`, dos pares para dos grupos).
+- [ ] 3.6 `Services/ConfiguradorLoader.php` + test de consultas constantes (1 vs 20 grupos) y de paridad de precio si aplica.
+- [ ] 3.7 `Services/ConfiguradorService.php` (fachada) + `ConfiguradorContractTest` (forma del resultado) + test de solo lectura.
+
+## WU-4 — Servicio de asignación (CFG-09/10) · catalogo_core
+- [ ] 4.1 Tests: add/remove suelto y grupo, obligatorio, máximo (≥1), alta rápida, propagar sin reescribir `obligatorio`, quitar de una lista, mensajes literales actuales.
+- [ ] 4.2 `Services/ArticuloOpcionalAsignacionService.php`.
+- [ ] 4.3 Tests y código de `copiar()` (sin pisar, transacción, A=B y A inexistente → error sin escribir).
+
+## WU-5 — Pestaña Configurador (CFG-11) · catalogo_core
+- [ ] 5.1 Los handlers de `VentasArticulo` (add/remove/toggle de grupo y opcional) delegan en el servicio; los tests actuales de la pestaña siguen en verde.
+- [ ] 5.2 Endpoints `set_cantidad_max_opcional`, `crear_opcional_rapido`, `copiar_configuracion` (POST + permiso + CSRF) con tests de rechazo sin token o sin permiso.
+- [ ] 5.3 `partial=configurador_simulador` (GET, de lectura) + plantilla del simulador; test de render con errores y precio.
+- [ ] 5.4 Renombrar la pestaña a "Configurador" (traducción), enlace a `ventas_flujos?referencia=`.
+- [ ] 5.5 Smoke manual en el navegador: asignar, copiar, simular con un flujo ocultar/requerir/preseleccionar.
+
+## WU-6 — Editor de flujos (FLC-10) · catalogo_core
+- [ ] 6.1 Tests del controlador: lista, filtro `referencia`, crear/editar con errores de validación y de ciclo, borrar con permiso, CSRF.
+- [ ] 6.2 `controller/ventas_flujos.php` + `Controller/VentasFlujos.php` + vistas htmx (condiciones, acciones, asignaciones).
+- [ ] 6.3 Smoke manual.
+
+## WU-7 — Release catalogo_core
+- [ ] 7.1 phpstan plugins + suite completa; subir versión menor en `fsframework.ini`; changelog.
+
+## WU-8 — tarifario delega (CFG-12)
+- [ ] 8.1 `CatalogoOpcionalesCeldaTest` en verde antes del cambio (red de seguridad).
+- [ ] 8.2 `mutar_opcional`, `crear_opcional_rapido` y la rama `maximo` delegan en el servicio; borrar el código duplicado.
+- [ ] 8.3 `require`/`min_version` de catalogo_core en `fsframework.ini`; suite tarifario + versión.
+
+## WU-9 — tpvmod usa el motor (CFG-13)
+- [ ] 9.1 Resolver Q2 (design): ¿el TPV recalcula en el cliente?
+- [ ] 9.2 Tests: misma forma del payload con los flags nuevos, ocultos fuera, validación con los mensajes del motor, fallback sin catalogo_core, dedupe intacto.
+- [ ] 9.3 `tpvmod_opcionales_for_articulo` / `tpvmod_validate_obligatorios_post` sobre el motor; endpoint de evaluación si Q2 lo pide; JS del TPV aplicando visible/deshabilitado.
+- [ ] 9.4 Smoke en el TPV con un flujo activo; nota en la release: "los flujos activos empiezan a tener efecto".
+
+## WU-10 — Verify y archive
+- [ ] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).
+- [ ] 10.2 Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).
