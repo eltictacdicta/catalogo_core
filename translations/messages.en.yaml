@@ -262,3 +262,5 @@ catalogo-configuradores-asignar-referencias: "Assign to these references (separa
 catalogo-configuradores-asignar-familia: "Assign to the current articles of a family"
 catalogo-configuradores-asignar-boton: "Assign to the family"
 catalogo-configuradores-confirmar-familia: "Assign this configurator to every current article of the family? Those using another one are skipped."
+catalogo-flujos-familias-heredadas: "Legacy family assignments (can only be removed):"
+catalogo-flujos-nuevo-configurador: "New rule for this configurator"

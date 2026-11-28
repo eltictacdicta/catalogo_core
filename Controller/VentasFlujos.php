@@ -11,9 +11,11 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_condi
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_accion.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_articulo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_familia.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
 use FSFramework\Controller\PageController;
+use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_flujo;
 use FSFramework\model\catalogo_flujo_accion;
 use FSFramework\model\catalogo_flujo_articulo;
@@ -39,8 +41,14 @@ class VentasFlujos extends PageController
     public array $acciones = [];
     /** @var list<string> */
     public array $articulos = [];
-    /** @var list<string> */
+    /** @var list<string> asignaciones heredadas a familias: solo se pueden quitar (FLC-04) */
     public array $familias = [];
+    /** @var list<array<string, mixed>> configuradores de la regla */
+    public array $configuradores = [];
+    /** @var list<catalogo_configurador> opciones del selector */
+    public array $todos_configuradores = [];
+    /** Filtro y configurador al que se asigna una regla nueva. */
+    public int $id_configurador = 0;
     /** Filtro y artículo al que se asigna un flujo nuevo. */
     public string $referencia = '';
     /** @var list<array{tipo:string, codigo:string, nombre:string}> sujetos para el datalist */
@@ -68,6 +76,7 @@ class VentasFlujos extends PageController
     public function privateCore(&$response, $user, $permissions): void
     {
         $this->referencia = trim((string) ($this->request->query->get('referencia') ?? $this->request->request->get('referencia', '')));
+        $this->id_configurador = $this->request->query->getInt('configurador') ?: $this->request->request->getInt('configurador');
         $id = $this->request->query->getInt('id');
         if ($id > 0) {
             $this->flujo = (new catalogo_flujo())->get($id) ?: null;
@@ -86,7 +95,11 @@ class VentasFlujos extends PageController
             $this->acciones = (new catalogo_flujo_accion())->all_from_flujo($idFlujo);
             $this->articulos = (new catalogo_flujo_articulo())->referencias_for_flujo($idFlujo);
             $this->familias = (new catalogo_flujo_familia())->familias_for_flujo($idFlujo);
+            $this->configuradores = (new catalogo_configurador())->de_flujo($idFlujo);
+            $this->todos_configuradores = (new catalogo_configurador())->all();
             $this->sujetos = $this->cargarSujetos();
+        } elseif ($this->id_configurador > 0) {
+            $this->flujos = $this->flujosDeConfigurador($this->id_configurador);
         } else {
             $this->flujos = $this->referencia !== '' ? $this->flujosDeArticulo($this->referencia) : (new catalogo_flujo())->all();
         }
@@ -133,7 +146,9 @@ class VentasFlujos extends PageController
             $post->has('del_accion') => $this->borrarHijo(new catalogo_flujo_accion(), $post->getInt('del_accion'), $idFlujo),
             $post->has('add_articulo') => $this->asignarArticulo($idFlujo, trim((string) $post->get('referencia_asignar', ''))),
             $post->has('del_articulo') => (new catalogo_flujo_articulo())->remove($idFlujo, (string) $post->get('del_articulo')) ? '' : 'No se pudo quitar el artículo.',
-            $post->has('add_familia') => $this->asignarFamilia($idFlujo, trim((string) $post->get('codfamilia', ''))),
+            $post->has('add_configurador') => $this->asignarConfigurador($idFlujo, $post->getInt('id_configurador')),
+            $post->has('del_configurador') => $this->quitarConfigurador($idFlujo, $post->getInt('del_configurador')),
+            // Las familias ya no se asignan (FLC-04): solo se pueden quitar las que existan.
             $post->has('del_familia') => (new catalogo_flujo_familia())->remove($idFlujo, (string) $post->get('del_familia')) ? '' : 'No se pudo quitar la familia.',
             default => null,
         };
@@ -158,12 +173,16 @@ class VentasFlujos extends PageController
             return;
         }
 
-        // Creada desde un artículo: queda asignada a él.
+        // Creada desde un artículo o un configurador: queda asignada a él.
         if ($this->referencia !== '') {
             $this->asignarArticulo((int) $flujo->id, $this->referencia);
         }
+        if ($this->id_configurador > 0) {
+            $this->asignarConfigurador((int) $flujo->id, $this->id_configurador);
+        }
         $this->redirect('ventas_flujos&id=' . (int) $flujo->id
-            . ($this->referencia !== '' ? '&referencia=' . rawurlencode($this->referencia) : ''));
+            . ($this->referencia !== '' ? '&referencia=' . rawurlencode($this->referencia) : '')
+            . ($this->id_configurador > 0 ? '&configurador=' . $this->id_configurador : ''));
     }
 
     /** @param array<string, mixed> $datos */
@@ -218,13 +237,18 @@ class VentasFlujos extends PageController
         return (new catalogo_flujo_articulo())->add($idFlujo, $referencia) ? '' : 'No se pudo asignar el artículo.';
     }
 
-    private function asignarFamilia(int $idFlujo, string $codfamilia): string
+    private function asignarConfigurador(int $idFlujo, int $idConfigurador): string
     {
-        if ($codfamilia === '' || !$this->existe('familias', 'codfamilia', $codfamilia)) {
-            return 'Familia no encontrada.';
-        }
+        $configurador = (new catalogo_configurador())->get($idConfigurador);
 
-        return (new catalogo_flujo_familia())->add($idFlujo, $codfamilia) ? '' : 'No se pudo asignar la familia.';
+        return $configurador ? $configurador->add_flujo($idFlujo) : 'Configurador no encontrado.';
+    }
+
+    private function quitarConfigurador(int $idFlujo, int $idConfigurador): string
+    {
+        $configurador = (new catalogo_configurador())->get($idConfigurador);
+
+        return $configurador && $configurador->quitar_flujo($idFlujo) ? '' : 'No se pudo quitar el configurador.';
     }
 
     private function eliminarFlujo(int $id): void
@@ -255,6 +279,20 @@ class VentasFlujos extends PageController
         $data = $this->db->select('SELECT f.* FROM ' . catalogo_flujo::TABLE . ' f INNER JOIN '
             . catalogo_flujo_articulo::TABLE . ' a ON a.id_flujo = f.id WHERE a.referencia = '
             . $this->db->var2str($referencia) . ' ORDER BY f.prioridad ASC, f.id ASC;');
+        foreach (is_array($data) ? $data : [] as $row) {
+            $list[] = new catalogo_flujo($row);
+        }
+
+        return $list;
+    }
+
+    /** @return list<catalogo_flujo> */
+    private function flujosDeConfigurador(int $idConfigurador): array
+    {
+        $list = [];
+        $data = $this->db->select('SELECT f.* FROM ' . catalogo_flujo::TABLE . ' f INNER JOIN '
+            . catalogo_configurador::T_FLUJOS . ' c ON c.id_flujo = f.id WHERE c.id_configurador = '
+            . $idConfigurador . ' ORDER BY f.prioridad ASC, f.id ASC;');
         foreach (is_array($data) ? $data : [] as $row) {
             $list[] = new catalogo_flujo($row);
         }

@@ -293,3 +293,5 @@ catalogo-configuradores-asignar-referencias: "Asignar a estas referencias (separ
 catalogo-configuradores-asignar-familia: "Asignar a los artículos actuales de una familia"
 catalogo-configuradores-asignar-boton: "Asignar a la familia"
 catalogo-configuradores-confirmar-familia: "¿Asignar este configurador a todos los artículos actuales de la familia? Los que ya usan otro se saltan."
+catalogo-flujos-familias-heredadas: "Asignaciones antiguas a familias (solo se pueden quitar):"
+catalogo-flujos-nuevo-configurador: "Nueva regla para este configurador"

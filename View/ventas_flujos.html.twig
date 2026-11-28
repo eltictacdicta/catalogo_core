@@ -2,7 +2,7 @@
 
 {#- Editor de reglas (flujos) de opcionales: configurador-opcionales FLC-10.
     Formularios POST con CSRF; la validación es la de los modelos. -#}
-{% set ref_q = fsc.referencia ? '&referencia=' ~ fsc.referencia|url_encode : '' %}
+{% set ref_q = (fsc.referencia ? '&referencia=' ~ fsc.referencia|url_encode : '') ~ (fsc.id_configurador ? '&configurador=' ~ fsc.id_configurador : '') %}
 <div class="container-fluid">
     <div class="row">
         <div class="col-sm-12">
@@ -29,10 +29,11 @@
                 {{ csrf_field() }}
                 <input type="hidden" name="nuevo_flujo" value="1"/>
                 <input type="hidden" name="referencia" value="{{ fsc.referencia }}"/>
+                <input type="hidden" name="configurador" value="{{ fsc.id_configurador }}"/>
                 <input type="text" class="form-control" name="codigo" maxlength="20" required placeholder="{{ 'catalogo-flujos-codigo'|trans }}" aria-label="{{ 'catalogo-flujos-codigo'|trans }}"/>
                 <input type="text" class="form-control" name="nombre" maxlength="100" required placeholder="{{ 'catalogo-flujos-nombre'|trans }}" aria-label="{{ 'catalogo-flujos-nombre'|trans }}"/>
                 <button type="submit" class="btn btn-success">
-                    <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ fsc.referencia ? 'catalogo-flujos-nuevo-articulo'|trans : 'catalogo-flujos-nuevo'|trans }}
+                    <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ fsc.referencia ? 'catalogo-flujos-nuevo-articulo'|trans : (fsc.id_configurador ? 'catalogo-flujos-nuevo-configurador'|trans : 'catalogo-flujos-nuevo'|trans) }}
                 </button>
             </form>
 
@@ -236,22 +237,37 @@
                 </div>
                 <div class="col-sm-6">
                     <div class="panel panel-default">
-                        <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-flujos-familias'|trans }}</h3></div>
+                        <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-configuradores-titulo'|trans }}</h3></div>
                         <div class="panel-body">
-                            {% for cod in fsc.familias %}
+                            {% for c in fsc.configuradores %}
                                 <form method="post" action="{{ accion_url }}" style="display:inline-block; margin: 0 5px 5px 0;">
                                     {{ csrf_field() }}
-                                    <input type="hidden" name="del_familia" value="{{ cod }}"/>
-                                    <span class="label label-info">{{ cod }}</span>
-                                    <button type="submit" class="btn btn-xs btn-link" title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ cod }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                    <input type="hidden" name="del_configurador" value="{{ c.id }}"/>
+                                    <a href="index.php?page=ventas_configuradores&amp;id={{ c.id }}" class="label label-info">{{ c.codigo }}</a>
+                                    <button type="submit" class="btn btn-xs btn-link" title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ c.codigo }}"><span class="glyphicon glyphicon-remove"></span></button>
                                 </form>
                             {% endfor %}
+                            {% if fsc.todos_configuradores is not empty %}
                             <form method="post" action="{{ accion_url }}" class="form-inline" style="margin-top: 5px;">
                                 {{ csrf_field() }}
-                                <input type="hidden" name="add_familia" value="1"/>
-                                <input type="text" class="form-control input-sm" name="codfamilia" maxlength="8" required placeholder="{{ 'family'|trans }}" aria-label="{{ 'family'|trans }}"/>
+                                <input type="hidden" name="add_configurador" value="1"/>
+                                <select class="form-control input-sm" name="id_configurador" required aria-label="{{ 'catalogo-configuradores-titulo'|trans }}">
+                                    {% for c in fsc.todos_configuradores %}<option value="{{ c.id }}">{{ c.codigo }} — {{ c.nombre }}</option>{% endfor %}
+                                </select>
                                 <button type="submit" class="btn btn-sm btn-default"><span class="glyphicon glyphicon-plus"></span></button>
                             </form>
+                            {% endif %}
+                            {% if fsc.familias is not empty %}
+                                <p class="help-block" style="margin-top: 10px;">{{ 'catalogo-flujos-familias-heredadas'|trans }}</p>
+                                {% for cod in fsc.familias %}
+                                    <form method="post" action="{{ accion_url }}" style="display:inline-block; margin: 0 5px 5px 0;">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="del_familia" value="{{ cod }}"/>
+                                        <span class="label label-default">{{ cod }}</span>
+                                        <button type="submit" class="btn btn-xs btn-link" title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ cod }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                    </form>
+                                {% endfor %}
+                            {% endif %}
                         </div>
                     </div>
                 </div>

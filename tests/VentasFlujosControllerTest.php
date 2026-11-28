@@ -43,7 +43,7 @@ final class VentasFlujosControllerTest extends TestCase
 
         $this->assertNotFalse($token);
         foreach (['nuevo_flujo', 'delete', 'save_flujo', 'add_condicion', 'add_accion', 'del_condicion', 'del_accion',
-            'add_articulo', 'del_articulo', 'add_familia', 'del_familia'] as $accion) {
+            'add_articulo', 'del_articulo', 'add_configurador', 'del_configurador', 'del_familia'] as $accion) {
             $pos = strpos($src, "'" . $accion . "'");
             $this->assertNotFalse($pos, $accion);
             $this->assertGreaterThan($token, $pos, $accion . ' must be checked after the token');
@@ -64,7 +64,14 @@ final class VentasFlujosControllerTest extends TestCase
     public function test_assignments_check_that_the_target_exists(): void
     {
         $this->assertStringContainsString("existe('articulos', 'referencia'", $this->methodSource('asignarArticulo'));
-        $this->assertStringContainsString("existe('familias', 'codfamilia'", $this->methodSource('asignarFamilia'));
+    }
+
+    public function test_family_assignment_is_no_longer_offered(): void
+    {
+        $this->assertStringNotContainsString("'add_familia'", $this->methodSource('procesar'));
+        $this->assertStringNotContainsString('name="add_familia"', (string) file_get_contents(self::VIEW));
+        $this->assertStringContainsString('name="del_familia"', (string) file_get_contents(self::VIEW), 'legacy rows can still be removed');
+        $this->assertStringContainsString('name="add_configurador"', (string) file_get_contents(self::VIEW));
     }
 
     public function test_view_posts_with_csrf_and_offers_the_closed_vocabularies(): void
