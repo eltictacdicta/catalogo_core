@@ -85,6 +85,11 @@ final class CatalogoConfiguradorModelTest extends TestCase
         $this->assertFalse($c->test());
     }
 
+    public function test_url_points_to_the_single_configurator_page(): void
+    {
+        $this->assertSame('index.php?page=ventas_configuradores&id=1', $this->configurador()->url());
+    }
+
     public function test_range_validation_allows_inheritance(): void
     {
         $this->assertSame('', catalogo_configurador::validar_rango(null, null));

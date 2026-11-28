@@ -20,6 +20,43 @@
             </h3>
         </div>
         <div class="panel-body">
+            <div class="form-inline" style="margin-bottom: 15px;">
+                <div class="form-group">
+                    <label for="id_configurador">{{ 'catalogo-configuradores-del-articulo'|trans }}</label>
+                    <select class="form-control" name="id_configurador" id="id_configurador">
+                        <option value="0">{{ 'catalogo-configuradores-ninguno'|trans }}</option>
+                        {% for c in fsc.configuradores_disponibles %}
+                            <option value="{{ c.id }}"{% if fsc.configurador_articulo and fsc.configurador_articulo.id == c.id %} selected{% endif %}>{{ c.codigo }} — {{ c.nombre }}{% if not c.activo %} ({{ 'inactive'|trans }}){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="button" class="btn btn-default"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"set_configurador": "1"}'
+                        hx-include="#id_configurador, closest form"
+                        hx-target="#opcionales" hx-swap="outerHTML">
+                    <span class="glyphicon glyphicon-ok"></span>&nbsp; {{ 'save'|trans }}
+                </button>
+                {% if fsc.configurador_articulo %}
+                    <a class="btn btn-link" href="{{ fsc.configurador_articulo.url() }}">{{ 'catalogo-configuradores-editar'|trans }}</a>
+                {% endif %}
+            </div>
+
+            {% if fsc.heredados_grupos is not empty or fsc.heredados_sueltos is not empty %}
+            <div class="alert alert-info" style="padding: 8px 12px;">
+                <strong>{{ 'catalogo-configuradores-heredado'|trans }} {{ fsc.configurador_articulo.codigo }}</strong>
+                <ul style="margin: 5px 0 0; padding-left: 1.2em;">
+                    {% for g in fsc.heredados_grupos %}
+                        <li>{{ g.nombre }}{% if g.obligatorio %} <span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}{% if g.cantidad_min is not null or g.cantidad_max is not null %} <small>({{ g.cantidad_min ?? '·' }}–{{ g.cantidad_max ?? '·' }})</small>{% endif %}</li>
+                    {% endfor %}
+                    {% for o in fsc.heredados_sueltos %}
+                        <li>{{ o.nombre }}{% if o.obligatorio %} <span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}</li>
+                    {% endfor %}
+                </ul>
+                <small>{{ 'catalogo-configuradores-heredado-ayuda'|trans }}</small>
+            </div>
+            {% endif %}
+
             <h4>{{ 'article-optionals-groups'|trans }}</h4>
             <div id="opcionales-grupos-section">
             {% if fsc.articulo_grupos|length > 0 %}

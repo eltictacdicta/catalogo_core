@@ -66,7 +66,7 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $this->assertStringContainsString('validateFormToken()', $guard);
         $this->assertStringContainsString('puedeEditarArticulo(', $guard);
 
-        foreach (['setCantidadMaxOpcional', 'crearOpcionalRapido', 'copiarConfiguracion'] as $metodo) {
+        foreach (['setCantidadMaxOpcional', 'crearOpcionalRapido', 'copiarConfiguracion', 'setConfigurador'] as $metodo) {
             $src = $this->methodSource($metodo);
             $this->assertStringContainsString('$this->referenciaEditable($request)', $src, $metodo);
             $this->assertMatchesRegularExpression('/if \(\$referencia === null\) \{\s*return;/', $src, $metodo);
@@ -86,7 +86,7 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
     {
         $tab = (string) file_get_contents(self::TAB);
 
-        foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion'] as $accion) {
+        foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion', 'set_configurador'] as $accion) {
             $this->assertMatchesRegularExpression('/hx-post="[^"]*"[^>]*' . $accion . '/s', $tab, $accion);
         }
         $this->assertStringContainsString('partial=configurador_simulador', $tab);

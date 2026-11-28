@@ -46,6 +46,8 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaResolver
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaValorStore.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorService.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ArticuloOpcionalAsignacionService.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorAsignacionService.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
 require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
@@ -55,6 +57,7 @@ use FSFramework\Core\Html;
 use FSFramework\model\catalogo_articulo_familia_estructura;
 use FSFramework\model\catalogo_articulo_opcional;
 use FSFramework\model\catalogo_articulo_opcional_grupo;
+use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
@@ -97,6 +100,15 @@ class VentasArticulo extends PageController
      */
     public array $descripciones_idioma = [];
     public array $articulo_opcionales = [];
+    /** Configurador del artículo (CFG-19) y lo que aporta sin estar asignado directamente. */
+    public ?catalogo_configurador $configurador_articulo = null;
+    /** @var list<catalogo_configurador> */
+    public array $configuradores_disponibles = [];
+    /** @var list<array<string, mixed>> */
+    public array $heredados_grupos = [];
+    /** @var list<array<string, mixed>> */
+    public array $heredados_sueltos = [];
+
     /** @var array<int, int> id_opcional => máximo por producto de los sueltos */
     public array $cantidades_max = [];
     public array $articulo_grupos = [];
@@ -261,6 +273,8 @@ class VentasArticulo extends PageController
             $this->crearOpcionalRapido($this->request);
         } elseif ($this->request->request->has('copiar_configuracion')) {
             $this->copiarConfiguracion($this->request);
+        } elseif ($this->request->request->has('set_configurador')) {
+            $this->setConfigurador($this->request);
         } elseif ($this->request->request->has('upload_imagen')) {
             $this->uploadImagen($this->articulo);
         } elseif ($this->request->request->has('delete_imagen')) {
@@ -1036,6 +1050,7 @@ class VentasArticulo extends PageController
         $rel = new catalogo_articulo_opcional();
         $this->articulo_opcionales = $rel->get_opcionales_sueltos_from_articulo($this->articulo->referencia);
         $this->cantidades_max = $rel->get_cantidades_max_from_articulo((string) $this->articulo->referencia);
+        $this->loadConfigurador();
 
         $grupoRel = new catalogo_articulo_opcional_grupo();
         $this->articulo_grupos = $grupoRel->get_grupos_from_articulo($this->articulo->referencia);
@@ -1511,6 +1526,43 @@ class VentasArticulo extends PageController
         $this->respondToggleObligatorio(false, 'No se pudo actualizar la obligatoriedad del opcional.');
     }
 
+    /** Configurador del artículo y lo heredado que no está asignado directamente (solo lectura). */
+    private function loadConfigurador(): void
+    {
+        $modelo = new catalogo_configurador();
+        $this->configuradores_disponibles = $modelo->all();
+        $this->configurador_articulo = $modelo->de_articulo((string) $this->articulo->referencia) ?: null;
+        $this->heredados_grupos = [];
+        $this->heredados_sueltos = [];
+        if ($this->configurador_articulo === null) {
+            return;
+        }
+
+        $directosGrupo = array_map(static fn ($g): int => (int) $g->id, $this->articulo_grupos);
+        $directosSuelto = array_map(static fn ($o): int => (int) $o->id, $this->articulo_opcionales);
+        $this->heredados_grupos = array_values(array_filter(
+            $this->configurador_articulo->grupos(),
+            static fn (array $g): bool => !in_array((int) $g['id_grupo'], $directosGrupo, true)
+        ));
+        $this->heredados_sueltos = array_values(array_filter(
+            $this->configurador_articulo->opcionales(),
+            static fn (array $o): bool => !in_array((int) $o['id_opcional'], $directosSuelto, true)
+        ));
+    }
+
+    private function setConfigurador(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        $id = $request->request->getInt('id_configurador');
+        $error = (new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorAsignacionService())
+            ->fijar($referencia, $id > 0 ? $id : null);
+        $this->respondAjax($error === '', $error ?: ($id > 0 ? 'Configurador asignado.' : 'Configurador quitado.'), ['reload_opcionales_tab' => true]);
+    }
+
     /**
      * Guard común de las mutaciones del configurador: token, permiso y artículo.
      * Devuelve la referencia o null tras responder con el error.
@@ -1588,10 +1640,11 @@ class VentasArticulo extends PageController
             trim((string) $request->request->get('referencia_origen', '')),
             $referencia
         );
-        $copiados = $cuenta['grupos'] + $cuenta['sueltos'] + $cuenta['flujos'];
+        $copiados = $cuenta['grupos'] + $cuenta['sueltos'] + $cuenta['flujos'] + $cuenta['configurador'];
         $mensaje = $error !== '' ? $error : ($copiados === 0
             ? 'No había nada nuevo que copiar.'
-            : 'Copiados: ' . $cuenta['grupos'] . ' grupo(s), ' . $cuenta['sueltos'] . ' opcional(es) y ' . $cuenta['flujos'] . ' flujo(s).');
+            : 'Copiados: ' . $cuenta['grupos'] . ' grupo(s), ' . $cuenta['sueltos'] . ' opcional(es) y ' . $cuenta['flujos'] . ' regla(s)'
+                . ($cuenta['configurador'] > 0 ? ', y el configurador.' : '.'));
         $this->respondAjax($error === '', $mensaje, ['reload_opcionales_tab' => true]);
     }
 

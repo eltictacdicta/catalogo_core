@@ -85,7 +85,7 @@ class catalogo_configurador extends \fs_model
     {
         return is_null($this->id)
             ? 'index.php?page=ventas_configuradores'
-            : 'index.php?page=ventas_configurador&id=' . urlencode((string) $this->id);
+            : 'index.php?page=ventas_configuradores&id=' . urlencode((string) $this->id);
     }
 
     public function get($id)
