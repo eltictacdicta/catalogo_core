@@ -68,6 +68,7 @@
                             <th>{{ 'optional-name'|trans }}</th>
                             <th>{{ 'optional-group-variants'|trans }}</th>
                             <th class="text-center">{{ 'optional-group-exclusive'|trans }}</th>
+                            <th class="text-center">{{ 'catalogo-configuradores-unidades-articulo'|trans }}</th>
                             <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
                             <th class="text-right">{{ 'actions'|trans }}</th>
                         </tr>
@@ -93,6 +94,23 @@
                                 {% else %}
                                     <span class="label label-default">{{ 'no'|trans|default('No') }}</span>
                                 {% endif %}
+                            </td>
+                            <td class="text-center" style="white-space: nowrap;">
+                                {% set rango = fsc.rangos_grupo[grupo.id] ?? [null, null] %}
+                                <span id="rango_grupo_{{ grupo.id }}">
+                                    <input type="number" class="form-control input-sm" style="width: 4.5em; display: inline-block;" min="0" name="cantidad_min"
+                                           value="{{ rango[0] }}" placeholder="{{ grupo.cantidad_min ?? '·' }}" aria-label="{{ 'catalogo-configuradores-unidades-min'|trans }}"/>
+                                    –
+                                    <input type="number" class="form-control input-sm" style="width: 4.5em; display: inline-block;" min="1" name="cantidad_max"
+                                           value="{{ rango[1] }}" placeholder="{{ grupo.cantidad_max ?? '·' }}" aria-label="{{ 'catalogo-configuradores-unidades-max'|trans }}"/>
+                                </span>
+                                <button type="button" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"
+                                        hx-post="{{ fsc.url() }}"
+                                        hx-vals='{"set_rango_grupo": "1", "id_grupo": "{{ grupo.id }}"}'
+                                        hx-include="#rango_grupo_{{ grupo.id }}, closest form"
+                                        hx-target="#opcionales" hx-swap="outerHTML">
+                                    <span class="glyphicon glyphicon-floppy-disk"></span>
+                                </button>
                             </td>
                             <td class="text-center">
                                 <button type="button"
@@ -172,6 +190,7 @@
                             <th>{{ 'optional-name'|trans }}</th>
                             <th class="text-right">{{ 'price'|trans }}</th>
                             <th class="text-right">{{ 'optional-calculated-price'|trans }}</th>
+                            <th class="text-center">{{ 'catalogo-configuradores-minimo'|trans }}</th>
                             <th class="text-center">{{ 'catalogo-configurador-maximo'|trans }}</th>
                             <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
                             <th class="text-right">{{ 'actions'|trans }}</th>
@@ -184,6 +203,16 @@
                             <td>{{ opcional.nombre }}</td>
                             <td class="text-right">{{ opcional.etiqueta_precio_base() }}</td>
                             <td class="text-right">{{ opcional.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}</td>
+                            <td class="text-center">
+                                <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                                       min="0" max="9999" step="1" name="cantidad_min"
+                                       value="{{ fsc.cantidades_min[opcional.id] ?? '' }}" placeholder="{{ opcional.cantidad_min }}"
+                                       aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"
+                                       hx-post="{{ fsc.url() }}" hx-trigger="change"
+                                       hx-vals='{"set_cantidad_min_opcional": "1", "id_opcional": "{{ opcional.id }}"}'
+                                       hx-include="closest form"
+                                       hx-target="#opcionales" hx-swap="outerHTML"/>
+                            </td>
                             <td class="text-center">
                                 <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
                                        min="1" max="9999" step="1" name="cantidad_max"

@@ -25,11 +25,17 @@
                     {{ g.nombre }}
                     {% if g.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
                     {% if g.codigo_externo %}<small class="text-muted">({{ g.codigo_externo }})</small>{% endif %}
+                    {% if g.cantidad_max is not null %}<small class="text-muted">{{ trans('catalogo-configuradores-unidades-rango', {'%min%': g.cantidad_min ?? 0, '%max%': g.cantidad_max, '%total%': g.cantidad_total}) }}</small>{% endif %}
                 </legend>
                 {% if g.exclusivo %}
                     {% set elegido = 0 %}
                     {% for o in g.opcionales %}{% if o.cantidad > 0 %}{% set elegido = o.id %}{% endif %}{% endfor %}
-                    <select class="form-control input-sm" name="sel_g[{{ g.id }}]" aria-label="{{ g.nombre }}">
+                    {% if g.cantidad_max is not null and g.cantidad_max > 1 %}
+                        <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                               name="sel_q[{{ g.id }}]" min="1" max="{{ g.cantidad_max }}" value="{{ g.cantidad_total > 0 ? g.cantidad_total : 1 }}"
+                               aria-label="{{ 'catalogo-configuradores-cantidad'|trans }} {{ g.nombre }}"/>
+                    {% endif %}
+                    <select class="form-control input-sm" name="sel_g[{{ g.id }}]" aria-label="{{ g.nombre }}"{% if g.cantidad_max is not null and g.cantidad_max > 1 %} style="width: auto; display: inline-block;"{% endif %}>
                         <option value="0">—</option>
                         {% for o in g.opcionales %}
                             {% if o.visible %}
@@ -113,7 +119,7 @@
 
         {% if r.valores is not empty %}
         <p class="small text-muted" style="margin-bottom: 2px;">{{ 'catalogo-configurador-valores'|trans }}</p>
-        <code class="small" style="display: block; white-space: pre-wrap;">{% for v in r.valores %}{{ v.caracteristica ?? '—' }} = {{ v.valor }}{% if v.cantidad > 1 %} ×{{ v.cantidad }}{% endif %}{% if v.sin_equivalente_externo %} *{% endif %}
+        <code class="small" style="display: block; white-space: pre-wrap;">{% for v in r.valores %}{{ v.caracteristica ?? '—' }} = {{ v.valor }}{% if v.cantidad > 1 and v.sin_equivalente_externo %} ×{{ v.cantidad }}{% endif %}{% if v.sin_equivalente_externo %} *{% endif %}
 {% endfor %}</code>
         {% if r.valores|filter(v => v.sin_equivalente_externo)|length > 0 %}
             <p class="small text-muted">* {{ 'catalogo-configurador-sin-equivalente'|trans }}</p>

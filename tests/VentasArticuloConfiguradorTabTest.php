@@ -34,13 +34,15 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
     {
         $sel = VentasArticulo::seleccionDesdeQuery([
             'sel' => ['2_20' => '1', '0_30' => '3', 'basura' => '1', '1_x' => '2'],
-            'sel_g' => ['1' => '10', '5' => '0'],
+            'sel_g' => ['1' => '10', '5' => '0', '7' => '70'],
+            'sel_q' => ['7' => '3'],
         ]);
 
         $this->assertSame([
             ['id_grupo' => 2, 'id_opcional' => 20, 'cantidad' => 1],
             ['id_grupo' => 0, 'id_opcional' => 30, 'cantidad' => 3],
             ['id_grupo' => 1, 'id_opcional' => 10, 'cantidad' => 1],
+            ['id_grupo' => 7, 'id_opcional' => 70, 'cantidad' => 3],
         ], $sel);
     }
 
@@ -66,7 +68,7 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $this->assertStringContainsString('validateFormToken()', $guard);
         $this->assertStringContainsString('puedeEditarArticulo(', $guard);
 
-        foreach (['setCantidadMaxOpcional', 'crearOpcionalRapido', 'copiarConfiguracion', 'setConfigurador'] as $metodo) {
+        foreach (['setCantidadMaxOpcional', 'crearOpcionalRapido', 'copiarConfiguracion', 'setConfigurador', 'setRangoGrupo', 'setCantidadMinOpcional'] as $metodo) {
             $src = $this->methodSource($metodo);
             $this->assertStringContainsString('$this->referenciaEditable($request)', $src, $metodo);
             $this->assertMatchesRegularExpression('/if \(\$referencia === null\) \{\s*return;/', $src, $metodo);
@@ -86,7 +88,7 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
     {
         $tab = (string) file_get_contents(self::TAB);
 
-        foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion', 'set_configurador'] as $accion) {
+        foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion', 'set_configurador', 'set_rango_grupo', 'set_cantidad_min_opcional'] as $accion) {
             $this->assertMatchesRegularExpression('/hx-post="[^"]*"[^>]*' . $accion . '/s', $tab, $accion);
         }
         $this->assertStringContainsString('partial=configurador_simulador', $tab);

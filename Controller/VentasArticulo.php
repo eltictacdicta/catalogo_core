@@ -111,6 +111,10 @@ class VentasArticulo extends PageController
 
     /** @var array<int, int> id_opcional => máximo por producto de los sueltos */
     public array $cantidades_max = [];
+    /** @var array<int, ?int> id_opcional => mínimo por producto de los sueltos (null = se hereda) */
+    public array $cantidades_min = [];
+    /** @var array<int, array{0:?int, 1:?int}> id_grupo => rango de unidades en este artículo (null = se hereda) */
+    public array $rangos_grupo = [];
     public array $articulo_grupos = [];
     public array $opcionales_disponibles = [];
     public array $grupos_disponibles = [];
@@ -275,6 +279,10 @@ class VentasArticulo extends PageController
             $this->copiarConfiguracion($this->request);
         } elseif ($this->request->request->has('set_configurador')) {
             $this->setConfigurador($this->request);
+        } elseif ($this->request->request->has('set_rango_grupo')) {
+            $this->setRangoGrupo($this->request);
+        } elseif ($this->request->request->has('set_cantidad_min_opcional')) {
+            $this->setCantidadMinOpcional($this->request);
         } elseif ($this->request->request->has('upload_imagen')) {
             $this->uploadImagen($this->articulo);
         } elseif ($this->request->request->has('delete_imagen')) {
@@ -1050,6 +1058,7 @@ class VentasArticulo extends PageController
         $rel = new catalogo_articulo_opcional();
         $this->articulo_opcionales = $rel->get_opcionales_sueltos_from_articulo($this->articulo->referencia);
         $this->cantidades_max = $rel->get_cantidades_max_from_articulo((string) $this->articulo->referencia);
+        $this->loadRangos();
         $this->loadConfigurador();
 
         $grupoRel = new catalogo_articulo_opcional_grupo();
@@ -1526,6 +1535,56 @@ class VentasArticulo extends PageController
         $this->respondToggleObligatorio(false, 'No se pudo actualizar la obligatoriedad del opcional.');
     }
 
+    /** Rangos propios del artículo (CFG-23): una lectura por tabla. */
+    private function loadRangos(): void
+    {
+        $ref = $this->db->var2str((string) $this->articulo->referencia);
+        $this->rangos_grupo = [];
+        $this->cantidades_min = [];
+        $data = $this->db->select('SELECT id_grupo, cantidad_min, cantidad_max FROM ' . catalogo_articulo_opcional_grupo::TABLE . ' WHERE referencia = ' . $ref . ';');
+        foreach (is_array($data) ? $data : [] as $r) {
+            $this->rangos_grupo[(int) $r['id_grupo']] = [
+                catalogo_configurador::entero_o_nulo($r['cantidad_min'] ?? ''),
+                catalogo_configurador::entero_o_nulo($r['cantidad_max'] ?? ''),
+            ];
+        }
+        $data = $this->db->select('SELECT id_opcional, cantidad_min FROM ' . catalogo_articulo_opcional::TABLE . ' WHERE referencia = ' . $ref . ';');
+        foreach (is_array($data) ? $data : [] as $r) {
+            $this->cantidades_min[(int) $r['id_opcional']] = catalogo_configurador::entero_o_nulo($r['cantidad_min'] ?? '');
+        }
+    }
+
+    private function setRangoGrupo(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        $error = (new catalogo_articulo_opcional_grupo())->set_rango(
+            $referencia,
+            $request->request->getInt('id_grupo'),
+            catalogo_configurador::entero_o_nulo($request->request->get('cantidad_min', '')),
+            catalogo_configurador::entero_o_nulo($request->request->get('cantidad_max', ''))
+        );
+        $this->respondAjax($error === '', $error ?: 'Rango guardado.', ['reload_opcionales_tab' => true]);
+    }
+
+    private function setCantidadMinOpcional(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        $ok = (new catalogo_articulo_opcional())->set_cantidad_min(
+            $referencia,
+            $request->request->getInt('id_opcional'),
+            catalogo_configurador::entero_o_nulo($request->request->get('cantidad_min', ''))
+        );
+        $this->respondAjax($ok, $ok ? 'Mínimo guardado.' : 'No se pudo guardar el mínimo.', ['reload_opcionales_tab' => true]);
+    }
+
     /** Configurador del artículo y lo heredado que no está asignado directamente (solo lectura). */
     private function loadConfigurador(): void
     {
@@ -1686,7 +1745,7 @@ class VentasArticulo extends PageController
 
     /**
      * `sel[<id_grupo>_<id_opcional>]=cantidad` y, para grupos exclusivos,
-     * `sel_g[<id_grupo>]=<id_opcional>`.
+     * `sel_g[<id_grupo>]=<id_opcional>` con `sel_q[<id_grupo>]=cantidad` opcional.
      *
      * @param array<string, mixed> $query
      * @return list<array{id_grupo:int, id_opcional:int, cantidad:int}>
@@ -1699,9 +1758,12 @@ class VentasArticulo extends PageController
                 $seleccion[] = ['id_grupo' => (int) $m[1], 'id_opcional' => (int) $m[2], 'cantidad' => (int) $cantidad];
             }
         }
+        $cantidades = (array) ($query['sel_q'] ?? []);
         foreach ((array) ($query['sel_g'] ?? []) as $idGrupo => $idOpcional) {
             if ((int) $idOpcional > 0) {
-                $seleccion[] = ['id_grupo' => (int) $idGrupo, 'id_opcional' => (int) $idOpcional, 'cantidad' => 1];
+                // Grupo exclusivo con unidades: el tipo y su número («3 baldas tipo A»).
+                $cantidad = isset($cantidades[$idGrupo]) ? (int) $cantidades[$idGrupo] : 1;
+                $seleccion[] = ['id_grupo' => (int) $idGrupo, 'id_opcional' => (int) $idOpcional, 'cantidad' => $cantidad];
             }
         }
 

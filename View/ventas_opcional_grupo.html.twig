@@ -101,6 +101,29 @@
                         </div>
                     </div>
                 </div>
+                <div class="row">
+                    <div class="col-sm-2">
+                        <div class="form-group">
+                            <label class="control-label" for="cantidad_min_grupo">{{ 'catalogo-configuradores-unidades-min'|trans }}</label>
+                            <input class="form-control" type="number" min="0" id="cantidad_min_grupo" name="scantidad_min" value="{{ fsc.grupo.cantidad_min }}" autocomplete="off"/>
+                        </div>
+                    </div>
+                    <div class="col-sm-2">
+                        <div class="form-group">
+                            <label class="control-label" for="cantidad_max_grupo">{{ 'catalogo-configuradores-unidades-max'|trans }}</label>
+                            <input class="form-control" type="number" min="1" id="cantidad_max_grupo" name="scantidad_max" value="{{ fsc.grupo.cantidad_max }}" autocomplete="off"/>
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="form-group">
+                            <label class="control-label" for="codigo_externo_cantidad_grupo">{{ 'catalogo-configuradores-codigo-cantidad'|trans }}</label>
+                            <input class="form-control" type="text" id="codigo_externo_cantidad_grupo" name="scodigo_externo_cantidad" value="{{ fsc.grupo.codigo_externo_cantidad }}" maxlength="30" autocomplete="off"/>
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <p class="help-block" style="margin-top: 25px;">{{ 'catalogo-configuradores-unidades-ayuda'|trans }}</p>
+                    </div>
+                </div>
                 <p class="help-block">{{ 'optional-group-exclusive-help'|trans }}</p>
                 {% if fsc.idiomas|length > 0 %}
                 <p class="help-block" style="margin-bottom: 0;">{{ 'optional-group-languages-help'|trans }}</p>

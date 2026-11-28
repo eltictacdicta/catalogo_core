@@ -15,6 +15,7 @@ require_once FS_FOLDER . '/src/Controller/PageController.php';
 
 use FSFramework\Controller\PageController;
 use FSFramework\model\catalogo_articulo_opcional_grupo;
+use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_opcional;
 use FSFramework\model\catalogo_opcional_grupo;
@@ -237,6 +238,10 @@ class VentasOpcionalGrupo extends PageController
         $this->grupo->exclusivo = $request->request->has('sexclusivo');
         $this->grupo->activo = $request->request->has('sactivo');
         $this->grupo->codigo_externo = (string) $request->request->get('scodigo_externo', '');
+        // Unidades del grupo (CFG-24): vacío = sin rango.
+        $this->grupo->cantidad_min = catalogo_configurador::entero_o_nulo($request->request->get('scantidad_min', ''));
+        $this->grupo->cantidad_max = catalogo_configurador::entero_o_nulo($request->request->get('scantidad_max', ''));
+        $this->grupo->codigo_externo_cantidad = (string) $request->request->get('scodigo_externo_cantidad', '');
 
         if (!$this->grupo->save()) {
             $this->new_error_msg('No se pudo guardar el grupo.');
