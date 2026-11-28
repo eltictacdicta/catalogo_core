@@ -755,6 +755,11 @@ final class Init
             'catalogo_flujo_accion',
             'catalogo_flujo_articulo',
             'catalogo_flujo_familia',
+            'catalogo_configurador',
+            'catalogo_configurador_grupo',
+            'catalogo_configurador_opcional',
+            'catalogo_configurador_flujo',
+            'catalogo_articulo_configurador',
         ] as $modelName) {
             self::touchNamespacedModel($modelName);
         }

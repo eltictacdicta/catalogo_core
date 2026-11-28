@@ -66,7 +66,7 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 
 Orden: 11.1 → 11.2 → 11.3 → (11.4, 11.5, 11.6) → 11.7 → 11.8 → 11.10 → 11.9.
 
-- [ ] 11.1 Modelo (AD-9): tests de `catalogo_configurador` (código único, `codigo_externo`, suelto agrupado rechazado) y de las cuatro tablas de relación; XML + modelos; alta en `Init::ensureCatalogTables()`; comprobar en ddev que se crean.
+- [x] 11.1 Modelo (AD-9): tests de `catalogo_configurador` (código único, `codigo_externo`, suelto agrupado rechazado) y de las cuatro tablas de relación; XML + modelos; alta en `Init::ensureCatalogTables()`; comprobar en ddev que se crean.
 - [ ] 11.2 Cascadas (CFG-21, AD-13): tests de borrado de grupo, opcional, regla, artículo y configurador; ganchos en los `delete()`.
 - [ ] 11.3 Motor (CFG-17, FLC-06, AD-10): tests de `FlujoResolver` (ámbito configurador, precedencia, `select()` → false) y del loader (unión, lo directo gana, configurador inactivo, `origen`, consultas fijas); implementación.
 - [ ] 11.4 Servicio (CFG-15/16/20, AD-11): tests de asignar en bloque (asignados/ya/saltados), por familia sin herencia, fijar/quitar, `copiar()` con configurador; implementación.

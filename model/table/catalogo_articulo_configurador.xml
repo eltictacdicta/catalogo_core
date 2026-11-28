@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Configurador de cada artículo (uno como mucho). Asignación explícita, nunca por familia.
+-->
+<tabla>
+    <columna>
+        <nombre>referencia</nombre>
+        <tipo>character varying(18)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>id_configurador</nombre>
+        <tipo>integer</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <restriccion>
+        <nombre>catalogo_articulo_configurador_pkey</nombre>
+        <consulta>PRIMARY KEY (referencia)</consulta>
+    </restriccion>
+</tabla>
