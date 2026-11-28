@@ -18,6 +18,7 @@ use FSFramework\model\catalogo_articulo_opcional_grupo;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_opcional;
 use FSFramework\model\catalogo_opcional_grupo;
+use FSFramework\model\catalogo_opcional_grupo_rel;
 use Symfony\Component\HttpFoundation\Request;
 
 class VentasOpcionalGrupo extends PageController
