@@ -158,18 +158,19 @@ compatible; quitar o renombrar es un cambio de spec.
 
 ### Requirement: CFG-09 — Servicio de asignación
 
-`Services/ArticuloOpcionalAsignacionService` MUST ser el único punto de
-escritura de las asignaciones de configuración de un artículo, sustituyendo la
-lógica duplicada de `VentasArticulo` (add/remove/toggle de grupo y opcional) y
-de `tarif_catalogo_view`, con sus mismas validaciones y mensajes. MUST ofrecer: añadir y quitar
-opcional suelto, añadir y quitar grupo, marcar obligatorio, fijar el máximo por
-producto (entero ≥ 1), crear un opcional rápido (nombre obligatorio, código
-nuevo, precio opcional en un `$codlista`), propagar un opcional asignado a un
-artículo a una lista de referencias sin tocar las que ya lo tienen (no se
-reescribe su `obligatorio`), y quitarlo de una lista de referencias. Cada
-operación MUST devolver `''` si se aplicó o el mensaje de error, y las
-operaciones sobre listas el número de fallos. El servicio MUST NOT comprobar
-permisos ni CSRF: eso es del controlador que lo llama.
+`Services/ArticuloOpcionalAsignacionService` MUST reunir las operaciones
+compuestas de asignación que hoy solo existen en `tarif_catalogo_view`, con sus
+mismas validaciones y mensajes: fijar el máximo por producto (entero ≥ 1),
+crear un opcional rápido (nombre obligatorio, código nuevo, precio opcional en
+un `$codlista`), propagar un opcional asignado a un artículo a una lista de
+referencias sin tocar las que ya lo tienen (no se reescribe su `obligatorio`)
+y quitarlo de una lista de referencias. Las altas, bajas y cambios de
+`obligatorio` sueltos siguen siendo una llamada directa al modelo
+(`catalogo_articulo_opcional` / `catalogo_articulo_opcional_grupo`) desde cada
+controlador: no hay lógica que compartir. Cada operación MUST devolver `''` si
+se aplicó o el mensaje de error, y las operaciones sobre listas informan del
+número de fallos. El servicio MUST NOT comprobar permisos ni CSRF: eso es del
+controlador que lo llama.
 
 - Test: `plugins/catalogo_core/tests/ArticuloOpcionalAsignacionServiceTest.php`
 
@@ -178,7 +179,9 @@ permisos ni CSRF: eso es del controlador que lo llama.
 El servicio de asignación MUST poder copiar del artículo A al B: grupos (con
 `obligatorio`), opcionales sueltos (con `obligatorio` y máximo por producto) y
 las asignaciones de flujos a artículo. MUST añadir solo lo que B no tiene, sin
-modificar lo existente, y devolver cuántos elementos de cada tipo se copiaron.
+modificar lo existente, y devolver cuántos elementos de cada tipo se copiaron y
+cuántos fallaron. No es atómica (cada escritura de modelo confirma su propia
+transacción), pero sí idempotente: repetirla completa lo que faltó.
 Copiar un artículo sobre sí mismo o desde uno inexistente MUST devolver error
 sin escribir nada.
 
@@ -197,8 +200,7 @@ htmx 4 con nombres de evento con dos puntos, Alpine CSP) y contener:
 
 1. **Asignación**: lo que ya tiene (grupos y sueltos, añadir/quitar,
    obligatorio) más máximo por producto, crear opcional rápido y copiar desde
-   otro artículo (buscador). Los handlers de `VentasArticulo` MUST delegar en
-   CFG-09/CFG-10.
+   otro artículo (buscador), estos tres vía CFG-09/CFG-10.
 2. **Simulador**: selector de tarifa/lista; por cada grupo controles según
    `exclusivo` (radio o checkbox) y cantidad cuando `cantidad_max > 1`; al
    cambiar, repinta estado (ocultos fuera, deshabilitados inactivos,

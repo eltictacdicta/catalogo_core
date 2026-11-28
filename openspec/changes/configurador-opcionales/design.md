@@ -50,20 +50,22 @@ procedimientos de SAP, que se encadenan.
 
 ## AD-3 — Servicio de asignación (CFG-09/10)
 
-- `ArticuloOpcionalAsignacionService` envuelve los modelos existentes
-  (`catalogo_articulo_opcional`, `catalogo_articulo_opcional_grupo`,
-  `catalogo_flujo_articulo`, `tarif_opcional` para el alta rápida) y devuelve
-  `''` o un mensaje. No hace comprobaciones de permisos ni de CSRF.
-- Los mensajes se copian literalmente de `tarif_catalogo_view` y
-  `VentasArticulo`, para que los tests de contrato actuales sigan en verde.
+- `ArticuloOpcionalAsignacionService` solo tiene las operaciones compuestas
+  (máximo, alta rápida, propagar, quitar de una lista, copiar). Las altas,
+  bajas y el `obligatorio` sueltos ya son una llamada al modelo en
+  `VentasArticulo` y tarifario: envolverlas no quitaría duplicación.
+- Los mensajes se copian literalmente de `tarif_catalogo_view`, para que los
+  tests de contrato actuales sigan en verde.
 - `propagar(ref_origen, id_opcional, list<ref>)` y `quitar_de(id_opcional,
   list<ref>)` reciben la lista de referencias: quien llama decide el alcance
   (tarifario: artículos de la familia en la tarifa actual). Así el servicio no
   depende de la tarifa.
-- `copiar(ref_a, ref_b)`: lecturas en lote de A y B, inserción solo de lo que
-  falta, dentro de una transacción (`$db->begin_transaction()` / commit /
-  rollback, como en las operaciones por lote existentes). Devuelve
-  `['grupos'=>n, 'sueltos'=>n, 'flujos'=>n]` o error.
+- `copiar(ref_a, ref_b)`: lecturas en lote de A y B e inserción solo de lo que
+  falta, a través de los modelos (que validan, p. ej. que un opcional agrupado
+  no se asigne suelto). Sin transacción envolvente: `fs_db2::exec()` confirma
+  cada escritura por su cuenta, así que no sería atómica de verdad. Al ser
+  aditiva, repetirla completa lo que falló. Devuelve
+  `['grupos'=>n, 'sueltos'=>n, 'flujos'=>n, 'fallos'=>n]` o error.
 
 ## AD-4 — Esquema (OPG-12/13)
 

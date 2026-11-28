@@ -31,9 +31,9 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 3.7 `Services/ConfiguradorService.php` (fachada) + test de contrato (en `ConfiguradorEvaluadorTest`) + test de solo lectura (en `ConfiguradorLoaderTest`).
 
 ## WU-4 — Servicio de asignación (CFG-09/10) · catalogo_core
-- [ ] 4.1 Tests: add/remove suelto y grupo, obligatorio, máximo (≥1), alta rápida, propagar sin reescribir `obligatorio`, quitar de una lista, mensajes literales actuales.
-- [ ] 4.2 `Services/ArticuloOpcionalAsignacionService.php`.
-- [ ] 4.3 Tests y código de `copiar()` (sin pisar, transacción, A=B y A inexistente → error sin escribir).
+- [x] 4.1 Tests: máximo (≥1), alta rápida, propagar sin reescribir `obligatorio`, quitar de una lista, mensajes literales actuales.
+- [x] 4.2 `Services/ArticuloOpcionalAsignacionService.php`.
+- [x] 4.3 Tests y código de `copiar()` (sin pisar, idempotente, A=B y A inexistente → error sin escribir).
 
 ## WU-5 — Pestaña Configurador (CFG-11) · catalogo_core
 - [ ] 5.1 Los handlers de `VentasArticulo` (add/remove/toggle de grupo y opcional) delegan en el servicio; los tests actuales de la pestaña siguen en verde.
