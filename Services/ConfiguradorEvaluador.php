@@ -36,11 +36,12 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *
  * Resultado (contrato CFG-08; añadir claves es compatible, quitar o renombrar no):
  *   grupos: list<{id, codigo, codigo_externo, nombre, exclusivo, visible,
- *           obligatorio, deshabilitado, opcionales: list<Nodo>}>
+ *           obligatorio, deshabilitado, origen, opcionales: list<Nodo>}>
  *   sueltos: list<Nodo>
  *     Nodo = {id, codigo, codigo_externo, nombre, descripcion, visible, obligatorio,
  *             deshabilitado, preseleccionado, cantidad_min, cantidad_max,
- *             precio, cantidad}
+ *             precio, cantidad, origen}
+ *     origen ∈ configurador | articulo (CFG-17)
  *   errores: list<{codigo, id_grupo, id_opcional, mensaje}>
  *     codigo ∈ obligatorio_sin_elegir | exclusivo_multiple |
  *              cantidad_fuera_de_rango | no_disponible | desconocido
@@ -76,7 +77,7 @@ final class ConfiguradorEvaluador
             $id = (int) $g['id'];
             $nodos = [];
             foreach ($g['opcionales'] as $o) {
-                $nodos[(int) $o['id']] = $this->nodo($o, false, $sel[$id . ':' . (int) $o['id']] ?? 0);
+                $nodos[(int) $o['id']] = $this->nodo($o + ['origen' => $g['origen'] ?? 'articulo'], false, $sel[$id . ':' . (int) $o['id']] ?? 0);
             }
             $grupos[$id] = [
                 'id' => $id,
@@ -87,6 +88,7 @@ final class ConfiguradorEvaluador
                 'visible' => true,
                 'obligatorio' => (bool) $g['obligatorio'],
                 'deshabilitado' => false,
+                'origen' => (string) ($g['origen'] ?? 'articulo'),
                 'opcionales' => $nodos,
             ];
             $grupoPorCodigo[(string) $g['codigo']] = $id;
@@ -207,6 +209,7 @@ final class ConfiguradorEvaluador
             'cantidad_max' => max(1, (int) ($o['cantidad_max'] ?? 1)),
             'precio' => (float) ($o['precio_unitario'] ?? 0.0),
             'cantidad' => $cantidad,
+            'origen' => (string) ($o['origen'] ?? 'articulo'),
         ];
     }
 

@@ -25,7 +25,7 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo.php';
  * requested key, and counts every `select()`/`exec()` so the tests can prove
  * the read path is batched and read-only.
  */
-final class FlujoResolverFakeDb
+class FlujoResolverFakeDb
 {
     /** @var array<string, list<array<string, mixed>>> */
     public array $tables;
@@ -54,6 +54,15 @@ final class FlujoResolverFakeDb
             return $this->filter(
                 $this->tables['catalogo_flujo_articulos'] ?? [],
                 static fn (array $row): bool => (string) ($row['referencia'] ?? '') === $referencia
+            );
+        }
+
+        if (str_contains($sql, 'FROM catalogo_configurador_flujos')) {
+            preg_match('/id_configurador = (\d+)/', $sql, $m);
+
+            return $this->filter(
+                $this->tables['catalogo_configurador_flujos'] ?? [],
+                static fn (array $row): bool => (int) ($row['id_configurador'] ?? 0) === (int) ($m[1] ?? 0)
             );
         }
 
@@ -373,6 +382,60 @@ final class FlujoResolverTest extends TestCase
         $last = $result[array_key_last($result)];
         $this->assertSame('ART_FLOW', $last['codigo']);
         $this->assertSame('articulo', $last['scope']);
+    }
+
+    public function test_configurador_scope_sits_between_family_and_article(): void
+    {
+        $db = new FlujoResolverFakeDb(array_merge(
+            [
+                'catalogo_flujo_familias' => [['id' => 1, 'id_flujo' => 1, 'codfamilia' => 'FAM1']],
+                'catalogo_configurador_flujos' => [
+                    ['id' => 1, 'id_configurador' => 9, 'id_flujo' => 2],
+                    ['id' => 2, 'id_configurador' => 9, 'id_flujo' => 3],
+                    ['id' => 3, 'id_configurador' => 8, 'id_flujo' => 4],
+                ],
+                'catalogo_flujo_articulos' => [
+                    ['id' => 1, 'id_flujo' => 3, 'referencia' => 'ART1'],
+                    ['id' => 2, 'id_flujo' => 5, 'referencia' => 'ART1'],
+                ],
+                'catalogo_flujos' => [
+                    $this->flow(1, 'FAM', true, 0),
+                    $this->flow(2, 'CFG', true, 9),
+                    $this->flow(3, 'CFG_Y_ART', true, 0),
+                    $this->flow(4, 'OTRO_CFG', true, 0),
+                    $this->flow(5, 'ART', true, 5),
+                ],
+            ],
+            $this->conditionsFor([1, 2, 3, 4, 5]),
+            $this->actionsFor([1, 2, 3, 4, 5])
+        ));
+
+        $result = $this->resolver($db)->get_aplicables('ART1', 'FAM1', 9);
+
+        $this->assertSame(['FAM', 'CFG', 'CFG_Y_ART', 'ART'], array_column($result, 'codigo'), 'only the article configurador contributes');
+        $this->assertSame(['familia', 'configurador', 'articulo', 'articulo'], array_column($result, 'scope'), 'the most specific scope wins');
+    }
+
+    public function test_without_configurador_there_is_no_extra_query(): void
+    {
+        $db = $this->scenario(1);
+        $this->resolver($db)->get_aplicables('ART1', 'FAM1', 0);
+
+        $this->assertSame(5, $db->selectCalls);
+    }
+
+    public function test_select_returning_false_is_not_turned_into_a_row(): void
+    {
+        $db = new class(['catalogo_flujo_articulos' => [['id' => 1, 'id_flujo' => 7, 'referencia' => 'ART1']]]) extends FlujoResolverFakeDb {
+            public function select($sql, $params = [])
+            {
+                $rows = parent::select($sql, $params);
+
+                return $rows === [] ? false : $rows;
+            }
+        };
+
+        $this->assertSame([], $this->resolver($db)->get_aplicables('ART1', 'FAM1', 3));
     }
 
     public function test_exposure_is_read_only(): void

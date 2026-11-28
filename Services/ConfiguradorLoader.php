@@ -36,11 +36,20 @@ final class ConfiguradorLoader
 
     public function __construct(?object $db = null, ?FlujoResolver $flujos = null)
     {
+        if ($db === null) {
+            // Producción: asegura las tablas del configurador antes de leerlas.
+            require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
+            new \FSFramework\model\catalogo_configurador();
+        }
         $this->db = $db;
         $this->flujos = $flujos ?? new FlujoResolver();
     }
 
     /**
+     * Une el configurador del artículo (si está activo) con sus asignaciones
+     * directas (CFG-17): lo directo gana en `obligatorio` y en los rangos, y
+     * cada grupo o suelto lleva `origen`.
+     *
      * @param ?float $precioBase precio del artículo; null = el de la lista (CatalogoPriceResolver)
      * @return array<string, mixed> datos para ConfiguradorEvaluador::evaluar()
      */
@@ -50,38 +59,59 @@ final class ConfiguradorLoader
         $codlista = trim($codlista) !== '' ? trim($codlista) : $this->lista_por_defecto();
         $ref = $this->db()->var2str($referencia);
 
-        $articulo = $this->rows('SELECT codfamilia FROM articulos WHERE referencia = ' . $ref . ';');
+        $articulo = $this->rows('SELECT a.codfamilia, ac.id_configurador, c.activo AS configurador_activo FROM articulos a'
+            . ' LEFT JOIN catalogo_articulo_configurador ac ON ac.referencia = a.referencia'
+            . ' LEFT JOIN catalogo_configuradores c ON c.id = ac.id_configurador'
+            . ' WHERE a.referencia = ' . $ref . ';');
         $codfamilia = (string) ($articulo[0]['codfamilia'] ?? '');
+        $idConfigurador = self::bool($articulo[0]['configurador_activo'] ?? false) ? (int) ($articulo[0]['id_configurador'] ?? 0) : 0;
         if ($precioBase === null) {
             require_once FS_FOLDER . '/plugins/catalogo_core/Services/CatalogoPriceResolver.php';
             $precioBase = (new CatalogoPriceResolver())->effective($referencia, $codlista) ?? 0.0;
         }
 
+        // Grupos: primero los del configurador (en su orden), luego los directos que falten.
         $grupos = [];
+        if ($idConfigurador > 0) {
+            foreach ($this->rows(
+                'SELECT g.*, cg.obligatorio AS obligatorio_cfg FROM catalogo_opcional_grupos g'
+                . ' INNER JOIN catalogo_configurador_grupos cg ON g.id = cg.id_grupo'
+                . ' WHERE cg.id_configurador = ' . $idConfigurador . ' AND g.activo = TRUE'
+                . ' ORDER BY cg.orden ASC, g.nombre ASC;'
+            ) as $g) {
+                $grupos[(int) $g['id']] = $this->grupo($g, self::bool($g['obligatorio_cfg'] ?? false), 'configurador');
+            }
+        }
         foreach ($this->rows(
             'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo FROM catalogo_opcional_grupos g'
             . ' INNER JOIN catalogo_articulo_opcional_grupo ag ON g.id = ag.id_grupo'
             . ' WHERE ag.referencia = ' . $ref . ' AND g.activo = TRUE'
             . ' ORDER BY g.orden ASC, g.nombre ASC;'
         ) as $g) {
-            $grupos[(int) $g['id']] = [
-                'id' => (int) $g['id'],
-                'codigo' => (string) $g['codigo'],
-                'codigo_externo' => self::texto($g['codigo_externo'] ?? null),
-                'nombre' => (string) $g['nombre'],
-                'exclusivo' => self::bool($g['exclusivo'] ?? true),
-                'obligatorio' => self::bool($g['obligatorio_en_articulo'] ?? false),
-                'opcionales' => [],
-            ];
+            $obligatorio = self::bool($g['obligatorio_en_articulo'] ?? false);
+            if (isset($grupos[(int) $g['id']])) {
+                $grupos[(int) $g['id']]['obligatorio'] = $obligatorio;
+                $grupos[(int) $g['id']]['origen'] = 'articulo';
+            } else {
+                $grupos[(int) $g['id']] = $this->grupo($g, $obligatorio, 'articulo');
+            }
         }
 
         $miembros = $grupos === [] ? [] : $this->rows(
-            'SELECT r.id_grupo, r.codigo_externo AS rel_codigo_externo, o.* FROM catalogo_opcionales o'
+            // Alias: o.* trae la columna congelada catalogo_opcionales.id_grupo, que pisaría a r.id_grupo.
+            'SELECT o.*, r.id_grupo AS rel_id_grupo, r.codigo_externo AS rel_codigo_externo FROM catalogo_opcionales o'
             . ' INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = o.id'
             . ' WHERE r.id_grupo IN (' . implode(',', array_keys($grupos)) . ') AND o.activo = TRUE'
             . ' ORDER BY o.nombre ASC;'
         );
-        $sueltos = $this->rows(
+        $sueltosCfg = $idConfigurador <= 0 ? [] : $this->rows(
+            'SELECT o.*, co.obligatorio AS obligatorio_cfg, co.cantidad_min AS cantidad_min_cfg, co.cantidad_max AS cantidad_max_cfg'
+            . ' FROM catalogo_opcionales o INNER JOIN catalogo_configurador_opcionales co ON o.id = co.id_opcional'
+            . ' WHERE co.id_configurador = ' . $idConfigurador . ' AND o.activo = TRUE'
+            . ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = o.id)'
+            . ' ORDER BY o.nombre ASC;'
+        );
+        $sueltosArt = $this->rows(
             'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_articulo_opcional ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ' . $ref . ' AND o.activo = TRUE'
@@ -90,7 +120,7 @@ final class ConfiguradorLoader
         );
 
         $ids = [];
-        foreach (array_merge($miembros, $sueltos) as $o) {
+        foreach (array_merge($miembros, $sueltosCfg, $sueltosArt) as $o) {
             $ids[(int) $o['id']] = (int) $o['id'];
         }
         $precios = [];
@@ -105,7 +135,7 @@ final class ConfiguradorLoader
         }
 
         foreach ($miembros as $o) {
-            $gid = (int) $o['id_grupo'];
+            $gid = (int) $o['rel_id_grupo'];
             if (!isset($grupos[$gid])) {
                 continue;
             }
@@ -114,25 +144,80 @@ final class ConfiguradorLoader
             ];
         }
 
-        $listaSueltos = [];
-        foreach ($sueltos as $o) {
-            // El máximo de un suelto es el de su asignación al artículo (máximo por producto).
+        $sueltos = [];
+        foreach ($sueltosCfg as $o) {
             $item = $this->opcional($o, $precios, $precioBase);
-            $item['cantidad_max'] = max(1, (int) ($o['cantidad_max_articulo'] ?? $item['cantidad_max']));
-            $item['obligatorio'] = self::bool($o['obligatorio_en_articulo'] ?? false);
+            [$item['cantidad_min'], $item['cantidad_max']] = self::resolver_rango(
+                [self::entero($o['cantidad_min_cfg'] ?? null), self::entero($o['cantidad_max_cfg'] ?? null)],
+                [$item['cantidad_min'], $item['cantidad_max']]
+            );
+            $item['obligatorio'] = self::bool($o['obligatorio_cfg'] ?? false);
             $item['codigo_externo'] = null;
-            $listaSueltos[] = $item;
+            $item['origen'] = 'configurador';
+            $sueltos[(int) $o['id']] = $item;
+        }
+        foreach ($sueltosArt as $o) {
+            $id = (int) $o['id'];
+            $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase) + ['codigo_externo' => null];
+            // El máximo directo (máximo por producto) siempre existe y siempre gana (CFG-23).
+            $base['cantidad_max'] = max(1, (int) ($o['cantidad_max_articulo'] ?? $base['cantidad_max']));
+            $base['cantidad_min'] = min($base['cantidad_min'], $base['cantidad_max']);
+            $base['obligatorio'] = self::bool($o['obligatorio_en_articulo'] ?? false);
+            $base['origen'] = 'articulo';
+            $sueltos[$id] = $base;
         }
 
         return [
             'referencia' => $referencia,
             'codfamilia' => $codfamilia,
             'codlista' => $codlista,
+            'id_configurador' => $idConfigurador,
             'precio_base' => (float) $precioBase,
             'grupos' => array_values($grupos),
-            'sueltos' => $listaSueltos,
-            'flujos' => $this->flujos->get_aplicables($referencia, $codfamilia),
+            'sueltos' => array_values($sueltos),
+            'flujos' => $this->flujos->get_aplicables($referencia, $codfamilia, $idConfigurador),
         ];
+    }
+
+    /**
+     * Rango por herencia campo a campo (CFG-23): el primer valor no nulo de cada
+     * nivel, del más específico al más general. Si queda min > max, min = max.
+     *
+     * @param array{0:?int, 1:?int} ...$niveles
+     * @return array{0:int, 1:int}
+     */
+    public static function resolver_rango(array ...$niveles): array
+    {
+        $min = null;
+        $max = null;
+        foreach ($niveles as [$nivelMin, $nivelMax]) {
+            $min ??= $nivelMin;
+            $max ??= $nivelMax;
+        }
+        $max = max(1, (int) ($max ?? 1));
+        $min = min(max(0, (int) ($min ?? 1)), $max);
+
+        return [$min, $max];
+    }
+
+    /** @param array<string, mixed> $g */
+    private function grupo(array $g, bool $obligatorio, string $origen): array
+    {
+        return [
+            'id' => (int) $g['id'],
+            'codigo' => (string) $g['codigo'],
+            'codigo_externo' => self::texto($g['codigo_externo'] ?? null),
+            'nombre' => (string) $g['nombre'],
+            'exclusivo' => self::bool($g['exclusivo'] ?? true),
+            'obligatorio' => $obligatorio,
+            'origen' => $origen,
+            'opcionales' => [],
+        ];
+    }
+
+    private static function entero($v): ?int
+    {
+        return $v === null || $v === '' ? null : (int) $v;
     }
 
     /**

@@ -29,17 +29,19 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * one query for the flows, one for their conditions and one for their actions,
  * so the count never grows with the number of applicable flows.
  *
- * Deterministic order (FLC-06 / AD-7, locked): family-scope flows first, then
- * article-scope; within a scope `prioridad` ascending, then `id` ascending.
+ * Deterministic order (FLC-06): family-scope (legacy) flows first, then
+ * configurador-scope, then article-scope; within a scope `prioridad` ascending, then `id` ascending.
  * The later entry wins, so an article-scoped flow overrides a family-scoped one.
  */
 class FlujoResolver
 {
     public const SCOPE_FAMILIA = 'familia';
     public const SCOPE_ARTICULO = 'articulo';
+    public const SCOPE_CONFIGURADOR = 'configurador';
 
     private const TBL_ARTICULOS = 'catalogo_flujo_articulos';
     private const TBL_FAMILIAS = 'catalogo_flujo_familias';
+    private const TBL_CONFIGURADOR = 'catalogo_configurador_flujos';
     private const TBL_FLUJOS = 'catalogo_flujos';
     private const TBL_CONDICIONES = 'catalogo_flujo_condiciones';
     private const TBL_ACCIONES = 'catalogo_flujo_acciones';
@@ -55,7 +57,7 @@ class FlujoResolver
      *   acciones:list<array{accion:string, sujeto_tipo:string, sujeto_codigo:string}>
      * }>
      */
-    public function get_aplicables(string $referencia, string $codfamilia): array
+    public function get_aplicables(string $referencia, string $codfamilia, int $idConfigurador = 0): array
     {
         $referencia = trim($referencia);
         $codfamilia = trim($codfamilia);
@@ -69,13 +71,19 @@ class FlujoResolver
             . ' WHERE codfamilia = ' . $this->var2str($codfamilia) . ' ORDER BY id_flujo ASC;'
         );
 
-        $candidateIds = array_values(array_unique(array_merge($articleIds, $familyIds)));
+        // Only the article's active configurador contributes (FLC-06); the caller resolves it.
+        $configIds = $idConfigurador <= 0 ? [] : $this->flow_ids(
+            'SELECT id_flujo FROM ' . self::TBL_CONFIGURADOR
+            . ' WHERE id_configurador = ' . $idConfigurador . ' ORDER BY id_flujo ASC;'
+        );
+
+        $candidateIds = array_values(array_unique(array_merge($articleIds, $configIds, $familyIds)));
         if ($candidateIds === []) {
             return [];
         }
 
         $flowMap = [];
-        $flowRows = (array) $this->db()->select(
+        $flowRows = $this->rows(
             'SELECT * FROM ' . self::TBL_FLUJOS . ' WHERE id IN (' . $this->in_list($candidateIds) . ')'
             . ' AND activo = TRUE ORDER BY prioridad ASC, id ASC;'
         );
@@ -96,11 +104,11 @@ class FlujoResolver
             return [];
         }
 
-        $conditions = $this->group_by_flow((array) $this->db()->select(
+        $conditions = $this->group_by_flow($this->rows(
             'SELECT * FROM ' . self::TBL_CONDICIONES
             . ' WHERE id_flujo IN (' . $this->in_list($activeIds) . ') ORDER BY id ASC;'
         ));
-        $actions = $this->group_by_flow((array) $this->db()->select(
+        $actions = $this->group_by_flow($this->rows(
             'SELECT * FROM ' . self::TBL_ACCIONES
             . ' WHERE id_flujo IN (' . $this->in_list($activeIds) . ') ORDER BY id ASC;'
         ));
@@ -112,16 +120,18 @@ class FlujoResolver
                 'id' => $id,
                 'codigo' => (string) ($row['codigo'] ?? ''),
                 'prioridad' => (int) ($row['prioridad'] ?? 0),
-                // A flow assigned to the article is article-scope even when it
-                // is also assigned to the family: the article scope wins.
-                'scope' => in_array($id, $articleIds, true) ? self::SCOPE_ARTICULO : self::SCOPE_FAMILIA,
+                // A flow assigned at several scopes takes the most specific one
+                // (artículo > configurador > familia), so the article wins.
+                'scope' => in_array($id, $articleIds, true)
+                    ? self::SCOPE_ARTICULO
+                    : (in_array($id, $configIds, true) ? self::SCOPE_CONFIGURADOR : self::SCOPE_FAMILIA),
                 'condiciones' => array_map([$this, 'map_condicion'], $conditions[$id] ?? []),
                 'acciones' => array_map([$this, 'map_accion'], $actions[$id] ?? []),
             ];
         }
 
         usort($entries, static function (array $a, array $b): int {
-            $rank = [self::SCOPE_FAMILIA => 0, self::SCOPE_ARTICULO => 1];
+            $rank = [self::SCOPE_FAMILIA => 0, self::SCOPE_CONFIGURADOR => 1, self::SCOPE_ARTICULO => 2];
             $scope = $rank[$a['scope']] <=> $rank[$b['scope']];
             if ($scope !== 0) {
                 return $scope;
@@ -148,7 +158,7 @@ class FlujoResolver
     private function flow_ids(string $sql): array
     {
         $ids = [];
-        foreach ((array) $this->db()->select($sql) as $row) {
+        foreach ($this->rows($sql) as $row) {
             $id = (int) ($row['id_flujo'] ?? 0);
             if ($id > 0) {
                 $ids[] = $id;
@@ -234,6 +244,18 @@ class FlujoResolver
     private function var2str($value): string
     {
         return (string) $this->db()->var2str($value);
+    }
+
+    /**
+     * fs_db2::select() returns false when there are no rows: never cast it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rows(string $sql): array
+    {
+        $data = $this->db()->select($sql);
+
+        return is_array($data) ? $data : [];
     }
 
     /**

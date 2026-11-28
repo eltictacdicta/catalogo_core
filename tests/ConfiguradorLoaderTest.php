@@ -45,8 +45,8 @@ final class ConfiguradorLoaderFakeDb
     {
         $this->selects[] = $sql;
         // Orden: la consulta de sueltos menciona la tabla puente en su NOT EXISTS.
-        foreach (['catalogo_opcional_precios', 'catalogo_articulo_opcional', 'catalogo_opcional_grupo_rel',
-            'catalogo_articulo_opcional_grupo', 'articulos'] as $tabla) {
+        foreach (['catalogo_opcional_precios', 'catalogo_configurador_opcionales', 'catalogo_configurador_grupos',
+            'catalogo_articulo_opcional', 'catalogo_opcional_grupo_rel', 'catalogo_articulo_opcional_grupo', 'articulos'] as $tabla) {
             if (str_contains($sql, 'FROM ' . $tabla . ' ') || str_contains($sql, 'JOIN ' . $tabla . ' ')) {
                 // Como fs_db2: sin filas devuelve false, no [].
                 return ($this->tablas[$tabla] ?? []) ?: false;
@@ -77,7 +77,9 @@ final class ConfiguradorLoaderTest extends TestCase
                 'exclusivo' => 't', 'obligatorio_en_articulo' => 'f'];
             for ($j = 1; $j <= $porGrupo; $j++) {
                 $id = $i * 100 + $j;
-                $m[] = ['id_grupo' => $i, 'rel_codigo_externo' => null, 'id' => $id, 'codigo' => 'O' . $id,
+                // id_grupo is the frozen legacy column of catalogo_opcionales (always 1 here);
+                // the membership comes from the bridge alias rel_id_grupo.
+                $m[] = ['id_grupo' => 1, 'rel_id_grupo' => $i, 'rel_codigo_externo' => null, 'id' => $id, 'codigo' => 'O' . $id,
                     'nombre' => 'O' . $id, 'precio' => 10, 'tipo_precio' => 'fijo', 'porcentaje' => null,
                     'cantidad_min' => 1, 'cantidad_max' => 1];
                 $precios[] = ['id_opcional' => $id, 'precio' => 12, 'porcentaje' => null];
@@ -129,6 +131,66 @@ final class ConfiguradorLoaderTest extends TestCase
         $this->assertSame([], $datos['grupos']);
         $this->assertSame([], $datos['sueltos']);
         $this->assertSame('', $datos['codfamilia']);
+    }
+
+    /** Configurador 9 con el grupo 1 (no obligatorio) y el suelto 50; el artículo tiene el grupo 1 obligatorio y el grupo 2. */
+    private function tablasConConfigurador(bool $activo = true): array
+    {
+        $tablas = $this->tablas(2, 1);
+        $tablas['articulos'] = [['codfamilia' => 'FAM', 'id_configurador' => 9, 'configurador_activo' => $activo ? 't' : 'f']];
+        $tablas['catalogo_configurador_grupos'] = [$tablas['catalogo_articulo_opcional_grupo'][0] + ['obligatorio_cfg' => 'f']];
+        $tablas['catalogo_articulo_opcional_grupo'][0]['obligatorio_en_articulo'] = 't';
+        $tablas['catalogo_configurador_opcionales'] = [[
+            'id' => 50, 'codigo' => 'ALF', 'nombre' => 'Alfombra', 'precio' => 5, 'tipo_precio' => 'fijo', 'porcentaje' => null,
+            'cantidad_min' => 1, 'cantidad_max' => 9, 'obligatorio_cfg' => 't', 'cantidad_min_cfg' => 2, 'cantidad_max_cfg' => null,
+        ]];
+
+        return $tablas;
+    }
+
+    public function test_configurador_and_direct_assignments_are_merged_and_direct_wins(): void
+    {
+        $datos = $this->loader(new ConfiguradorLoaderFakeDb($this->tablasConConfigurador()))->cargar('REF', 'GEN', 100.0);
+
+        $this->assertSame(9, $datos['id_configurador']);
+        $this->assertSame([1, 2], array_column($datos['grupos'], 'id'), 'configurador groups first, then the missing direct ones');
+        $this->assertTrue($datos['grupos'][0]['obligatorio'], 'the direct obligatorio wins');
+        $this->assertSame('articulo', $datos['grupos'][0]['origen']);
+        $this->assertSame('articulo', $datos['grupos'][1]['origen']);
+        $suelto = $datos['sueltos'][0];
+        $this->assertSame(['configurador', true, 2, 9], [$suelto['origen'], $suelto['obligatorio'], $suelto['cantidad_min'], $suelto['cantidad_max']],
+            'configurador min, opcional max (null in the configurador = inherit)');
+    }
+
+    public function test_inactive_configurador_is_ignored(): void
+    {
+        $datos = $this->loader(new ConfiguradorLoaderFakeDb($this->tablasConConfigurador(false)))->cargar('REF', 'GEN', 100.0);
+
+        $this->assertSame(0, $datos['id_configurador']);
+        $this->assertSame([], $datos['sueltos']);
+        $this->assertSame([1, 2], array_column($datos['grupos'], 'id'), 'only the direct groups remain');
+        $this->assertSame(['articulo', 'articulo'], array_column($datos['grupos'], 'origen'));
+    }
+
+    public function test_query_count_stays_fixed_with_a_configurador(): void
+    {
+        $small = new ConfiguradorLoaderFakeDb($this->tablasConConfigurador());
+        $this->loader($small)->cargar('REF', 'GEN', 100.0);
+        $big = new ConfiguradorLoaderFakeDb($this->tablas(20, 10) + []);
+        $big->tablas['articulos'] = [['codfamilia' => 'FAM', 'id_configurador' => 9, 'configurador_activo' => 't']];
+        $big->tablas['catalogo_configurador_grupos'] = array_slice($big->tablas['catalogo_articulo_opcional_grupo'], 0, 10);
+        $big->tablas['catalogo_configurador_opcionales'] = $small->tablas['catalogo_configurador_opcionales'];
+        $this->loader($big)->cargar('REF', 'GEN', 100.0);
+
+        $this->assertSame(count($small->selects), count($big->selects));
+    }
+
+    public function test_range_resolution_is_field_by_field(): void
+    {
+        $this->assertSame([1, 4], ConfiguradorLoader::resolver_rango([null, 4], [null, null], [1, 6]));
+        $this->assertSame([2, 6], ConfiguradorLoader::resolver_rango([null, null], [2, null], [1, 6]));
+        $this->assertSame([3, 3], ConfiguradorLoader::resolver_rango([5, 3]), 'min > max collapses to max');
+        $this->assertSame([1, 1], ConfiguradorLoader::resolver_rango([null, null]), 'nothing set = exactly one');
     }
 
     public function test_list_price_wins_and_percentage_uses_the_base(): void
