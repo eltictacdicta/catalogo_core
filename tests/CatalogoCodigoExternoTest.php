@@ -126,6 +126,9 @@ final class CatalogoCodigoExternoTest extends TestCase
                 $this->activo = true;
                 $this->orden = 0;
                 $this->codigo_externo = null;
+                $this->cantidad_min = null;
+                $this->cantidad_max = null;
+                $this->codigo_externo_cantidad = null;
             }
         };
 
@@ -230,5 +233,25 @@ final class CatalogoCodigoExternoTest extends TestCase
                 $tabla
             );
         }
+    }
+
+    public function test_group_unit_range_is_validated_and_empty_means_no_range(): void
+    {
+        $grupo = $this->grupo(null);
+        $grupo->cantidad_min = '';
+        $grupo->cantidad_max = '';
+        $this->assertTrue($grupo->test());
+        $this->assertNull($grupo->cantidad_min);
+
+        $grupo->cantidad_min = 5;
+        $grupo->cantidad_max = 2;
+        $this->assertFalse($grupo->test(), 'OPG-14: min > max is rejected');
+
+        $grupo = $this->grupo(null);
+        $grupo->cantidad_min = 1;
+        $grupo->cantidad_max = 6;
+        $grupo->codigo_externo_cantidad = ' BALDA_CANT ';
+        $this->assertTrue($grupo->test());
+        $this->assertSame('BALDA_CANT', $grupo->codigo_externo_cantidad);
     }
 }

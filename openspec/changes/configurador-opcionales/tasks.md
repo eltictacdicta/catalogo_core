@@ -73,7 +73,7 @@ Orden: 11.1 → 11.2 → 11.3 → (11.4, 11.5, 11.6) → 11.7 → 11.8 → 11.10
 - [x] 11.5 Página `ventas_configuradores` (lista + edición con `?id=`, una sola página como `ventas_flujos`) (CFG-18): tests de contrato (token antes de mutar, permiso de borrado, CSRF en cada form, sin `|raw`); controladores, vistas, traducciones; `ControllerModelImportsTest` en verde.
 - [x] 11.6 Editor de reglas (FLC-04/10): panel Configuradores en vez de Familias; filas de familia heredadas solo con «quitar»; «Nueva regla» con `configurador=`; tests.
 - [x] 11.7 Ficha del artículo (CFG-19): selector de configurador (hx-post `set_configurador`, guard común), tabla de solo lectura de lo heredado, simulador con la unión; tests + smoke en navegador.
-- [ ] 11.8 tarifario (CFG-22): línea de solo lectura en la celda con lectura en lote; tests; suite tarifario.
+- [x] 11.8 tarifario (CFG-22): línea de solo lectura en la celda con lectura en lote; tests; suite tarifario.
 - [ ] 11.10 Rangos de cantidad (CFG-23..26, OPG-14, AD-14): columnas + migración + validación en modelos; `resolver_rango()`; evaluador (total del grupo, error nuevo, máximo por valor en grupo exclusivo); par de cantidad; interfaz (grupo, configurador, pestaña, simulador); tpvmod (cantidad propia en el modal, línea = cantidad × padre, validación de rangos). Tests en cada paso.
 - [ ] 11.9 Cierre: suites catalogo_core, tarifario, tpvmod y raíz Plugins; phpstan; smoke completo en ddev (crear configurador, asignar en bloque a una familia, regla del configurador anulada por una del artículo, simulador y endpoint del TPV); actualizar `verify-report.md`. Versiones: catalogo_core y tarifario siguen sin publicar (1.26.0 / 3.12.0), no se vuelven a subir salvo que se publique antes.
 

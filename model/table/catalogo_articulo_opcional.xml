@@ -31,6 +31,11 @@
         <nulo>NO</nulo>
         <defecto>1</defecto>
     </columna>
+    <columna>
+        <nombre>cantidad_min</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_articulo_opcional_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>

@@ -41,6 +41,21 @@
         <tipo>character varying(30)</tipo>
         <nulo>YES</nulo>
     </columna>
+    <columna>
+        <nombre>cantidad_min</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
+    <columna>
+        <nombre>cantidad_max</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
+    <columna>
+        <nombre>codigo_externo_cantidad</nombre>
+        <tipo>character varying(30)</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_opcional_grupos_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>

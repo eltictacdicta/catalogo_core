@@ -1005,6 +1005,10 @@ final class CatalogLegacyTableMigrationTest extends TestCase
         $this->assertStringContainsString('ALTER TABLE `catalogo_articulo_opcional` ADD `cantidad_max` INT NOT NULL DEFAULT 1', $added);
         $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupos` ADD `codigo_externo` VARCHAR(30) NULL', $added);
         $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupo_rel` ADD `codigo_externo` VARCHAR(30) NULL', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupos` ADD `cantidad_max` INT NULL', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupos` ADD `codigo_externo_cantidad` VARCHAR(30) NULL', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_articulo_opcional_grupo` ADD `cantidad_min` INT NULL', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_articulo_opcional` ADD `cantidad_min` INT NULL', $added);
 
         $db->executed = [];
         CatalogLegacyTableMigration::migrateIfNeeded($db);

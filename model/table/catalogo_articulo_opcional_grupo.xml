@@ -25,6 +25,16 @@
         <nulo>NO</nulo>
         <defecto>false</defecto>
     </columna>
+    <columna>
+        <nombre>cantidad_min</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
+    <columna>
+        <nombre>cantidad_max</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_articulo_opcional_grupo_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>

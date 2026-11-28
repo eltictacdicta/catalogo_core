@@ -84,13 +84,25 @@ final class CatalogLegacyTableMigration
      */
     private static function syncCodigoExternoColumns(\fs_db2 $db): void
     {
-        foreach (['catalogo_opcional_grupos', 'catalogo_opcional_grupo_rel'] as $table) {
-            if (self::tableExists($db, $table) && self::addColumnIfMissing(
-                $db,
-                $table,
-                'codigo_externo',
-                self::isPostgres($db) ? 'character varying(30) NULL' : 'VARCHAR(30) NULL'
-            )) {
+        $pg = self::isPostgres($db);
+        $texto = $pg ? 'character varying(30) NULL' : 'VARCHAR(30) NULL';
+        $entero = $pg ? 'integer NULL' : 'INT NULL';
+        // Rangos de cantidad (CFG-23/24, OPG-14): nulos = se hereda.
+        $columnas = [
+            'catalogo_opcional_grupos' => ['codigo_externo' => $texto, 'cantidad_min' => $entero, 'cantidad_max' => $entero, 'codigo_externo_cantidad' => $texto],
+            'catalogo_opcional_grupo_rel' => ['codigo_externo' => $texto],
+            'catalogo_articulo_opcional_grupo' => ['cantidad_min' => $entero, 'cantidad_max' => $entero],
+            'catalogo_articulo_opcional' => ['cantidad_min' => $entero],
+        ];
+        foreach ($columnas as $table => $defs) {
+            if (!self::tableExists($db, $table)) {
+                continue;
+            }
+            $changed = false;
+            foreach ($defs as $column => $definition) {
+                $changed = self::addColumnIfMissing($db, $table, $column, $definition) || $changed;
+            }
+            if ($changed) {
                 self::invalidateCheckedTableCache($table);
             }
         }

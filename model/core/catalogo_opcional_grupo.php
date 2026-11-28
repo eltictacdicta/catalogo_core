@@ -5,6 +5,8 @@
  */
 namespace FSFramework\model;
 
+require_once __DIR__ . '/catalogo_configurador.php';
+
 /**
  * Grupo de opcionales (p. ej. Color con variantes Blanco, Rojo).
  */
@@ -20,6 +22,12 @@ class catalogo_opcional_grupo extends \fs_model
     public $orden;
     /** @var string|null Código del grupo en un sistema externo (p. ej. característica ATNAM de SAP). */
     public $codigo_externo;
+    /** @var int|null Unidades del grupo: mínimo y máximo de la suma de cantidades elegidas (CFG-24); null = sin rango. */
+    public $cantidad_min;
+    /** @var int|null */
+    public $cantidad_max;
+    /** @var string|null Código externo de la cantidad (≈ característica numérica de SAP, CFG-25). */
+    public $codigo_externo_cantidad;
     /** @var bool Solo relevante al cargar grupos asignados a un artículo concreto. */
     public $obligatorio_en_articulo = false;
 
@@ -35,6 +43,9 @@ class catalogo_opcional_grupo extends \fs_model
             $this->activo = $this->str2bool($data['activo'] ?? true);
             $this->orden = intval($data['orden'] ?? 0);
             $this->codigo_externo = self::normalizar_codigo_externo($data['codigo_externo'] ?? null);
+            $this->cantidad_min = isset($data['cantidad_min']) && $data['cantidad_min'] !== '' ? (int) $data['cantidad_min'] : null;
+            $this->cantidad_max = isset($data['cantidad_max']) && $data['cantidad_max'] !== '' ? (int) $data['cantidad_max'] : null;
+            $this->codigo_externo_cantidad = self::normalizar_codigo_externo($data['codigo_externo_cantidad'] ?? null);
             if (array_key_exists('obligatorio_en_articulo', $data)) {
                 $this->obligatorio_en_articulo = $this->str2bool($data['obligatorio_en_articulo']);
             } elseif (array_key_exists('obligatorio', $data)) {
@@ -166,6 +177,20 @@ class catalogo_opcional_grupo extends \fs_model
             }
         }
 
+        $this->cantidad_min = $this->cantidad_min === null || $this->cantidad_min === '' ? null : (int) $this->cantidad_min;
+        $this->cantidad_max = $this->cantidad_max === null || $this->cantidad_max === '' ? null : (int) $this->cantidad_max;
+        $error = catalogo_configurador::validar_rango($this->cantidad_min, $this->cantidad_max);
+        if ($error !== '') {
+            $this->new_error_msg($error);
+            return false;
+        }
+        $this->codigo_externo_cantidad = self::normalizar_codigo_externo($this->codigo_externo_cantidad);
+        $error = self::validar_codigo_externo($this->codigo_externo_cantidad);
+        if ($error !== '') {
+            $this->new_error_msg($error);
+            return false;
+        }
+
         return true;
     }
 
@@ -183,15 +208,21 @@ class catalogo_opcional_grupo extends \fs_model
                 . ', activo = ' . $this->var2str($this->activo)
                 . ', orden = ' . $this->var2str($this->orden)
                 . ', codigo_externo = ' . $this->var2str($this->codigo_externo)
+                . ', cantidad_min = ' . $this->var2str($this->cantidad_min)
+                . ', cantidad_max = ' . $this->var2str($this->cantidad_max)
+                . ', codigo_externo_cantidad = ' . $this->var2str($this->codigo_externo_cantidad)
                 . ' WHERE id = ' . $this->intval($this->id) . ';';
         } else {
-            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, nombre, exclusivo, activo, orden, codigo_externo) VALUES ('
+            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, nombre, exclusivo, activo, orden, codigo_externo, cantidad_min, cantidad_max, codigo_externo_cantidad) VALUES ('
                 . $this->var2str($this->codigo) . ','
                 . $this->var2str($this->nombre) . ','
                 . $this->var2str($this->exclusivo) . ','
                 . $this->var2str($this->activo) . ','
                 . $this->var2str($this->orden) . ','
-                . $this->var2str($this->codigo_externo) . ');';
+                . $this->var2str($this->codigo_externo) . ','
+                . $this->var2str($this->cantidad_min) . ','
+                . $this->var2str($this->cantidad_max) . ','
+                . $this->var2str($this->codigo_externo_cantidad) . ');';
         }
 
         if ($this->db->exec($sql)) {
@@ -542,5 +573,8 @@ class catalogo_opcional_grupo extends \fs_model
         $this->activo = true;
         $this->orden = 0;
         $this->codigo_externo = null;
+        $this->cantidad_min = null;
+        $this->cantidad_max = null;
+        $this->codigo_externo_cantidad = null;
     }
 }

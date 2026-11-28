@@ -151,6 +151,21 @@ class catalogo_articulo_opcional extends \fs_model
         );
     }
 
+    /** Mínimo por producto; null = se hereda (CFG-23). */
+    public function set_cantidad_min(string $referencia, int $idOpcional, ?int $cantidadMin): bool
+    {
+        if ($cantidadMin !== null && $cantidadMin < 0) {
+            return false;
+        }
+
+        return (bool) $this->db->exec(
+            'UPDATE ' . $this->table_name
+            . ' SET cantidad_min = ' . $this->var2str($cantidadMin)
+            . ' WHERE referencia = ' . $this->var2str($referencia)
+            . ' AND id_opcional = ' . $this->intval($idOpcional) . ';'
+        );
+    }
+
     /**
      * Máximo por artículo de cada opcional asignado: [id_opcional => max].
      *

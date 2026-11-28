@@ -5,6 +5,8 @@
  */
 namespace FSFramework\model;
 
+require_once __DIR__ . '/catalogo_configurador.php';
+
 /**
  * Relación artículo ↔ grupo de opcionales.
  */
@@ -66,6 +68,22 @@ class catalogo_articulo_opcional_grupo extends \fs_model
             . ' WHERE referencia = ' . $this->var2str($referencia)
             . ' AND id_grupo = ' . $this->intval($idGrupo) . ';'
         );
+    }
+
+    /** Rango de unidades del grupo en este artículo; null = se hereda (CFG-23). */
+    public function set_rango(string $referencia, int $idGrupo, ?int $min, ?int $max): string
+    {
+        $error = catalogo_configurador::validar_rango($min, $max);
+        if ($error !== '') {
+            return $error;
+        }
+
+        return $this->db->exec(
+            'UPDATE ' . $this->table_name
+            . ' SET cantidad_min = ' . $this->var2str($min) . ', cantidad_max = ' . $this->var2str($max)
+            . ' WHERE referencia = ' . $this->var2str($referencia)
+            . ' AND id_grupo = ' . $this->intval($idGrupo) . ';'
+        ) ? '' : 'No se pudo guardar el rango.';
     }
 
     public function remove(string $referencia, int $idGrupo): bool
