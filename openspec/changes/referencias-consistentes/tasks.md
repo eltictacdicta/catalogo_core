@@ -9,9 +9,9 @@ copia (`ddev snapshot`) y se ensaya allí.
 
 ## WU-1 — Esquema y migración (REF-01, REF-06)
 - [x] 1.1 `ddev snapshot` de la base (`antes-referencias-40`).
-- [ ] 1.2 Tests de la migración: `articulos.id` añadido, rellenado y único; idempotente.
-- [ ] 1.3 Migración (`Services/ReferenciasMigration.php`) + `articulos.xml` con `id`; modelo `articulo` lee `id` (nunca lo escribe).
-- [ ] 1.4 Ensayo en ddev.
+- [x] 1.2 Tests de la migración: `articulos.id` añadido, rellenado y único; idempotente.
+- [x] 1.3 Migración (`Services/ReferenciasMigration.php`) + `articulos.xml` con `id`; modelo `articulo` lee `id` (nunca lo escribe).
+- [x] 1.4 Ensayo en ddev.
 
 ## WU-2 — Renombrado seguro (REF-02)
 - [ ] 2.1 `ReferenciaCoberturaTest`: recorre el esquema y exige cobertura de cada columna `referencia`.

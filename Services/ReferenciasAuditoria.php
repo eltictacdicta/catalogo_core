@@ -59,7 +59,7 @@ class ReferenciasAuditoria
     }
 
     /**
-     * «Ref SAP» de tarifario (`tarif_articulos.ref`) frente a la referencia: será
+     * «Ref SAP» de la tabla `tarif_articulos` (columna `ref`) frente a la referencia: será
      * la misma cosa (REF-03), así que todo lo que no coincida hay que decidirlo.
      *
      * @return array<string, mixed>
