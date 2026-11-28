@@ -26,7 +26,7 @@ require_once __DIR__ . '/ConfiguradorLoader.php';
 
 /**
  * Configurador de opcionales (configurador-opcionales CFG-01): punto de
- * entrada para el simulador, tarifario y tpvmod. No escribe nada.
+ * entrada para el simulador de la ficha y para los plugins consumidores. No escribe nada.
  *
  * `evaluar()` devuelve el contrato documentado en ConfiguradorEvaluador.
  */
