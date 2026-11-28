@@ -44,6 +44,8 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_articulo_imagen.php
 require_once FS_FOLDER . '/plugins/catalogo_core/extras/CaracteristicaHookContextTrait.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaResolver.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaValorStore.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorService.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/ArticuloOpcionalAsignacionService.php';
 require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
@@ -95,6 +97,8 @@ class VentasArticulo extends PageController
      */
     public array $descripciones_idioma = [];
     public array $articulo_opcionales = [];
+    /** @var array<int, int> id_opcional => máximo por producto de los sueltos */
+    public array $cantidades_max = [];
     public array $articulo_grupos = [];
     public array $opcionales_disponibles = [];
     public array $grupos_disponibles = [];
@@ -121,6 +125,15 @@ class VentasArticulo extends PageController
 
     /** TRUE once an htmx fragment response was echoed; run() then skips the page. */
     protected bool $htmxHandled = false;
+
+    /** TRUE al devolver la pestaña como fragmento htmx: el usuario está en ella. */
+    public bool $opcionales_pane_activo = false;
+
+    /** @var array<string, mixed>|null resultado del simulador del configurador (CFG-11) */
+    public ?array $simulacion = null;
+    /** @var list<catalogo_lista_precio> listas activas que ofrece el simulador */
+    public array $sim_listas = [];
+    public string $sim_codlista = '';
 
     /**
      * Family-structure capability flag (familias-jerarquia D3 lifecycle gate).
@@ -181,6 +194,12 @@ class VentasArticulo extends PageController
             return;
         }
 
+        if ($this->isAjaxRequest() && $this->request->query->get('partial') === 'configurador_simulador') {
+            $this->renderSimulador();
+
+            return;
+        }
+
         if ($this->isOpcionalesPartialRequest()) {
             if ($this->shouldRenderOpcionalesPartial()) {
                 $this->renderOpcionalesPartial();
@@ -236,6 +255,12 @@ class VentasArticulo extends PageController
             $this->toggleObligatorioGrupo($this->request);
         } elseif ($this->request->request->has('toggle_obligatorio_opcional')) {
             $this->toggleObligatorioOpcional($this->request);
+        } elseif ($this->request->request->has('set_cantidad_max_opcional')) {
+            $this->setCantidadMaxOpcional($this->request);
+        } elseif ($this->request->request->has('crear_opcional_rapido')) {
+            $this->crearOpcionalRapido($this->request);
+        } elseif ($this->request->request->has('copiar_configuracion')) {
+            $this->copiarConfiguracion($this->request);
         } elseif ($this->request->request->has('upload_imagen')) {
             $this->uploadImagen($this->articulo);
         } elseif ($this->request->request->has('delete_imagen')) {
@@ -1010,6 +1035,7 @@ class VentasArticulo extends PageController
 
         $rel = new catalogo_articulo_opcional();
         $this->articulo_opcionales = $rel->get_opcionales_sueltos_from_articulo($this->articulo->referencia);
+        $this->cantidades_max = $rel->get_cantidades_max_from_articulo((string) $this->articulo->referencia);
 
         $grupoRel = new catalogo_articulo_opcional_grupo();
         $this->articulo_grupos = $grupoRel->get_grupos_from_articulo($this->articulo->referencia);
@@ -1485,6 +1511,173 @@ class VentasArticulo extends PageController
         $this->respondToggleObligatorio(false, 'No se pudo actualizar la obligatoriedad del opcional.');
     }
 
+    /**
+     * Guard común de las mutaciones del configurador: token, permiso y artículo.
+     * Devuelve la referencia o null tras responder con el error.
+     */
+    private function referenciaEditable(Request $request): ?string
+    {
+        if (!$this->validateFormToken()) {
+            $this->respondAjax(false, 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.');
+            return null;
+        }
+
+        $referencia = (string) $request->request->get('sreferencia', '');
+        if (!$this->puedeEditarArticulo($referencia, $this->codtarifa)) {
+            $this->respondAjax(false, 'No tienes permiso para modificar este artículo.');
+            return null;
+        }
+
+        $art = $this->articulo->get($referencia);
+        if (!$art) {
+            $this->respondAjax(false, 'Artículo no encontrado.');
+            return null;
+        }
+        $this->articulo = $art;
+
+        return $referencia;
+    }
+
+    protected function asignacion_service(): \FSFramework\Plugins\catalogo_core\Services\ArticuloOpcionalAsignacionService
+    {
+        return new \FSFramework\Plugins\catalogo_core\Services\ArticuloOpcionalAsignacionService();
+    }
+
+    private function setCantidadMaxOpcional(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        $error = $this->asignacion_service()->set_cantidad_max(
+            $referencia,
+            $request->request->getInt('id_opcional'),
+            (string) $request->request->get('cantidad_max', '')
+        );
+        $this->respondAjax($error === '', $error ?: 'Máximo guardado.', ['reload_opcionales_tab' => true]);
+    }
+
+    private function crearOpcionalRapido(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        [$id, $error] = $this->asignacion_service()->crear_opcional_rapido(
+            (string) $request->request->get('nombre_opcional_rapido', ''),
+            (string) $request->request->get('precio_opcional_rapido', ''),
+            $this->lista_precio_defecto
+        );
+        if ($error === '') {
+            $rel = new catalogo_articulo_opcional();
+            $error = $rel->add($referencia, $id) ? '' : ((string) ($rel->get_errors()[0] ?? 'No se pudo asociar el opcional'));
+        }
+        $this->respondAjax($error === '', $error ?: 'Opcional creado y añadido al artículo.', ['reload_opcionales_tab' => true]);
+    }
+
+    private function copiarConfiguracion(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        [$error, $cuenta] = $this->asignacion_service()->copiar(
+            trim((string) $request->request->get('referencia_origen', '')),
+            $referencia
+        );
+        $copiados = $cuenta['grupos'] + $cuenta['sueltos'] + $cuenta['flujos'];
+        $mensaje = $error !== '' ? $error : ($copiados === 0
+            ? 'No había nada nuevo que copiar.'
+            : 'Copiados: ' . $cuenta['grupos'] . ' grupo(s), ' . $cuenta['sueltos'] . ' opcional(es) y ' . $cuenta['flujos'] . ' flujo(s).');
+        $this->respondAjax($error === '', $mensaje, ['reload_opcionales_tab' => true]);
+    }
+
+    /**
+     * Simulador del configurador (CFG-11): solo lectura, sin permiso de edición.
+     * La primera carga (sin `s=1`) parte de los preseleccionados.
+     */
+    private function renderSimulador(): void
+    {
+        $referencia = (string) ($this->articulo->referencia ?? '');
+        if ($referencia === '') {
+            $this->sendAjaxJson(['ok' => false, 'message' => 'Artículo no encontrado.'], 404);
+        }
+
+        $this->sim_listas = array_values(array_filter(
+            (new catalogo_lista_precio())->all(),
+            static fn ($l): bool => (bool) $l->activa
+        ));
+        $pedida = (string) $this->request->query->get('codlista', '');
+        $this->sim_codlista = $this->lista_precio_defecto;
+        foreach ($this->sim_listas as $lista) {
+            if ((string) $lista->codlista === $pedida) {
+                $this->sim_codlista = $pedida;
+            }
+        }
+
+        $servicio = new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorService();
+        if ($this->request->query->get('s') === '1') {
+            $seleccion = self::seleccionDesdeQuery($this->request->query->all());
+        } else {
+            $seleccion = self::preseleccion($servicio->evaluar($referencia, $this->sim_codlista, []));
+        }
+        $this->simulacion = $servicio->evaluar($referencia, $this->sim_codlista, $seleccion);
+
+        header('Content-Type: text/html; charset=UTF-8');
+        echo $this->renderPartialHtml('partials/articulos/configurador_simulador');
+        $this->htmxHandled = true;
+    }
+
+    /**
+     * `sel[<id_grupo>_<id_opcional>]=cantidad` y, para grupos exclusivos,
+     * `sel_g[<id_grupo>]=<id_opcional>`.
+     *
+     * @param array<string, mixed> $query
+     * @return list<array{id_grupo:int, id_opcional:int, cantidad:int}>
+     */
+    public static function seleccionDesdeQuery(array $query): array
+    {
+        $seleccion = [];
+        foreach ((array) ($query['sel'] ?? []) as $clave => $cantidad) {
+            if (preg_match('/^(\d+)_(\d+)$/', (string) $clave, $m) === 1) {
+                $seleccion[] = ['id_grupo' => (int) $m[1], 'id_opcional' => (int) $m[2], 'cantidad' => (int) $cantidad];
+            }
+        }
+        foreach ((array) ($query['sel_g'] ?? []) as $idGrupo => $idOpcional) {
+            if ((int) $idOpcional > 0) {
+                $seleccion[] = ['id_grupo' => (int) $idGrupo, 'id_opcional' => (int) $idOpcional, 'cantidad' => 1];
+            }
+        }
+
+        return $seleccion;
+    }
+
+    /**
+     * @param array<string, mixed> $resultado
+     * @return list<array{id_grupo:int, id_opcional:int, cantidad:int}>
+     */
+    public static function preseleccion(array $resultado): array
+    {
+        $seleccion = [];
+        foreach ($resultado['grupos'] as $g) {
+            foreach ($g['opcionales'] as $o) {
+                if ($o['preseleccionado'] && $o['visible'] && !$o['deshabilitado']) {
+                    $seleccion[] = ['id_grupo' => $g['id'], 'id_opcional' => $o['id'], 'cantidad' => max(1, $o['cantidad_min'])];
+                }
+            }
+        }
+        foreach ($resultado['sueltos'] as $o) {
+            if ($o['preseleccionado'] && $o['visible'] && !$o['deshabilitado']) {
+                $seleccion[] = ['id_grupo' => 0, 'id_opcional' => $o['id'], 'cantidad' => max(1, $o['cantidad_min'])];
+            }
+        }
+
+        return $seleccion;
+    }
+
     private function isAjaxRequest(): bool
     {
         return $this->request->isXmlHttpRequest()
@@ -1511,6 +1704,7 @@ class VentasArticulo extends PageController
             return false;
         }
 
+        $this->opcionales_pane_activo = true;
         header('Content-Type: text/html; charset=UTF-8');
         header('HX-Trigger: ' . json_encode([
             'tarifarioMessage' => ['ok' => $ok, 'message' => $message],
@@ -1544,6 +1738,9 @@ class VentasArticulo extends PageController
     private function respondAjax(bool $ok, string $message, array $extra = []): void
     {
         if ($this->isHtmxRequest()) {
+            if ($ok && !empty($extra['reload_opcionales_tab'])) {
+                $this->loadCatalogData();
+            }
             $this->respondHtmx($ok, $message);
             return;
         }

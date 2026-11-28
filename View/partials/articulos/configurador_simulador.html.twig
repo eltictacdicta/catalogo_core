@@ -1,0 +1,124 @@
+{#- Simulador del configurador (configurador-opcionales CFG-11). Solo lectura:
+    todo el cálculo lo hace ConfiguradorService en el servidor. -#}
+{% set r = fsc.simulacion %}
+<input type="hidden" name="s" value="1"/>
+<div class="form-inline" style="margin-bottom: 10px;">
+    <div class="form-group">
+        <label for="sim_codlista">{{ 'catalogo-core-lista-selector'|trans }}</label>
+        <select class="form-control input-sm" id="sim_codlista" name="codlista">
+            {% for lista in fsc.sim_listas %}
+                <option value="{{ lista.codlista }}"{% if lista.codlista == fsc.sim_codlista %} selected{% endif %}>{{ lista.codlista }} — {{ lista.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+
+{% if r.grupos is empty and r.sueltos is empty %}
+    <p class="text-muted">{{ 'catalogo-configurador-sin-opciones'|trans }}</p>
+{% else %}
+<div class="row">
+    <div class="col-md-7">
+        {% for g in r.grupos %}
+            {% if g.visible %}
+            <fieldset class="form-group"{% if g.deshabilitado %} disabled{% endif %}>
+                <legend style="font-size: 1em; margin-bottom: 5px;">
+                    {{ g.nombre }}
+                    {% if g.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
+                    {% if g.codigo_externo %}<small class="text-muted">({{ g.codigo_externo }})</small>{% endif %}
+                </legend>
+                {% if g.exclusivo %}
+                    {% set elegido = 0 %}
+                    {% for o in g.opcionales %}{% if o.cantidad > 0 %}{% set elegido = o.id %}{% endif %}{% endfor %}
+                    <select class="form-control input-sm" name="sel_g[{{ g.id }}]" aria-label="{{ g.nombre }}">
+                        <option value="0">—</option>
+                        {% for o in g.opcionales %}
+                            {% if o.visible %}
+                            <option value="{{ o.id }}"{% if o.id == elegido %} selected{% endif %}{% if o.deshabilitado %} disabled{% endif %}>
+                                {{ o.nombre }}{% if o.precio != 0 %} (+{{ o.precio|number_format(2, ',', '.') }}){% endif %}
+                            </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    {% for o in g.opcionales %}
+                        {% if o.visible %}
+                        <div class="checkbox"{% if o.deshabilitado %} style="opacity: .5;"{% endif %}>
+                            <label>
+                                {% if o.cantidad_max > 1 %}
+                                    <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                                           name="sel[{{ g.id }}_{{ o.id }}]" min="0" max="{{ o.cantidad_max }}" value="{{ o.cantidad }}"
+                                           {% if o.deshabilitado %}disabled{% endif %}/>
+                                {% else %}
+                                    <input type="checkbox" name="sel[{{ g.id }}_{{ o.id }}]" value="1"
+                                           {% if o.cantidad > 0 %}checked{% endif %}{% if o.deshabilitado %} disabled{% endif %}/>
+                                {% endif %}
+                                {{ o.nombre }}{% if o.precio != 0 %} (+{{ o.precio|number_format(2, ',', '.') }}){% endif %}
+                            </label>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </fieldset>
+            {% endif %}
+        {% endfor %}
+
+        {% if r.sueltos is not empty %}
+        <fieldset class="form-group">
+            <legend style="font-size: 1em; margin-bottom: 5px;">{{ 'article-optionals-loose'|trans }}</legend>
+            {% for o in r.sueltos %}
+                {% if o.visible %}
+                <div class="checkbox"{% if o.deshabilitado %} style="opacity: .5;"{% endif %}>
+                    <label>
+                        {% if o.cantidad_max > 1 %}
+                            <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                                   name="sel[0_{{ o.id }}]" min="0" max="{{ o.cantidad_max }}" value="{{ o.cantidad }}"
+                                   {% if o.deshabilitado %}disabled{% endif %}/>
+                        {% else %}
+                            <input type="checkbox" name="sel[0_{{ o.id }}]" value="1"
+                                   {% if o.cantidad > 0 %}checked{% endif %}{% if o.deshabilitado %} disabled{% endif %}/>
+                        {% endif %}
+                        {{ o.nombre }}{% if o.precio != 0 %} (+{{ o.precio|number_format(2, ',', '.') }}){% endif %}
+                        {% if o.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
+                    </label>
+                </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+        {% endif %}
+    </div>
+
+    <div class="col-md-5">
+        {% if r.valido %}
+            <div class="alert alert-success" role="status">{{ 'catalogo-configurador-valida'|trans }}</div>
+        {% else %}
+            <div class="alert alert-warning" role="status">
+                <ul style="margin: 0; padding-left: 1.2em;">
+                    {% for e in r.errores %}<li>{{ e.mensaje }}</li>{% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        <table class="table table-condensed">
+            <tbody>
+                <tr><td>{{ 'catalogo-configurador-precio-base'|trans }}</td><td class="text-right">{{ r.precio_base|number_format(2, ',', '.') }}</td></tr>
+                {% for l in r.lineas %}
+                    {% set nombre = '' %}
+                    {% for g in r.grupos %}{% for o in g.opcionales %}{% if o.id == l.id_opcional %}{% set nombre = o.nombre %}{% endif %}{% endfor %}{% endfor %}
+                    {% for o in r.sueltos %}{% if o.id == l.id_opcional %}{% set nombre = o.nombre %}{% endif %}{% endfor %}
+                    <tr><td>{{ nombre }}{% if l.cantidad > 1 %} × {{ l.cantidad }}{% endif %}</td><td class="text-right">{{ l.importe|number_format(2, ',', '.') }}</td></tr>
+                {% endfor %}
+                <tr><th>{{ 'catalogo-configurador-precio-total'|trans }}</th><th class="text-right">{{ r.precio_total|number_format(2, ',', '.') }}</th></tr>
+            </tbody>
+        </table>
+
+        {% if r.valores is not empty %}
+        <p class="small text-muted" style="margin-bottom: 2px;">{{ 'catalogo-configurador-valores'|trans }}</p>
+        <code class="small" style="display: block; white-space: pre-wrap;">{% for v in r.valores %}{{ v.caracteristica ?? '—' }} = {{ v.valor }}{% if v.cantidad > 1 %} ×{{ v.cantidad }}{% endif %}{% if v.sin_equivalente_externo %} *{% endif %}
+{% endfor %}</code>
+        {% if r.valores|filter(v => v.sin_equivalente_externo)|length > 0 %}
+            <p class="small text-muted">* {{ 'catalogo-configurador-sin-equivalente'|trans }}</p>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endif %}

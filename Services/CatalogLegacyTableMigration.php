@@ -141,6 +141,16 @@ final class CatalogLegacyTableMigration
                 'obligatorio',
                 self::isPostgres($db) ? 'boolean NOT NULL DEFAULT FALSE' : 'TINYINT(1) NOT NULL DEFAULT 0'
             );
+            // Máximo por producto (v1.24.0): solo estaba en el XML y la caché
+            // fs_checked_tables impedía que llegara a instalaciones existentes.
+            if (self::addColumnIfMissing(
+                $db,
+                'catalogo_articulo_opcional',
+                'cantidad_max',
+                self::isPostgres($db) ? 'integer NOT NULL DEFAULT 1' : 'INT NOT NULL DEFAULT 1'
+            )) {
+                self::invalidateCheckedTableCache('catalogo_articulo_opcional');
+            }
         }
 
         if (self::tableExists($db, 'catalogo_articulo_opcional_grupo')) {

@@ -1,10 +1,14 @@
-<div role="tabpanel" class="tab-pane" id="opcionales"
+<div role="tabpanel" class="tab-pane{% if fsc.opcionales_pane_activo %} active{% endif %}" id="opcionales"
      data-articulo-url="{{ fsc.articulo.url()|e('html_attr') }}"
      data-articulo-ref="{{ fsc.articulo.referencia|e('html_attr') }}">
     <div class="panel panel-default">
         <div class="panel-heading">
             <h3 class="panel-title">
-                {{ 'article-optionals'|trans }}
+                {{ 'catalogo-configurador'|trans }}
+                <a href="index.php?page=ventas_flujos&amp;referencia={{ fsc.articulo.referencia|url_encode }}" class="btn btn-xs btn-default pull-right" title="{{ 'catalogo-configurador-flujos'|trans }}" style="margin-left: 5px;">
+                    <span class="glyphicon glyphicon-random"></span>
+                    <span class="hidden-xs">&nbsp;{{ 'catalogo-configurador-flujos'|trans }}</span>
+                </a>
                 <a href="index.php?page=ventas_opcional_grupos" class="btn btn-xs btn-default pull-right" title="{{ 'optional-groups-manage'|trans }}" style="margin-left: 5px;">
                     <span class="glyphicon glyphicon-th-large"></span>
                     <span class="hidden-xs">&nbsp;{{ 'optional-groups-manage'|trans }}</span>
@@ -131,6 +135,7 @@
                             <th>{{ 'optional-name'|trans }}</th>
                             <th class="text-right">{{ 'price'|trans }}</th>
                             <th class="text-right">{{ 'optional-calculated-price'|trans }}</th>
+                            <th class="text-center">{{ 'catalogo-configurador-maximo'|trans }}</th>
                             <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
                             <th class="text-right">{{ 'actions'|trans }}</th>
                         </tr>
@@ -142,6 +147,16 @@
                             <td>{{ opcional.nombre }}</td>
                             <td class="text-right">{{ opcional.etiqueta_precio_base() }}</td>
                             <td class="text-right">{{ opcional.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}</td>
+                            <td class="text-center">
+                                <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                                       min="1" max="9999" step="1" name="cantidad_max"
+                                       value="{{ fsc.cantidades_max[opcional.id] ?? 1 }}"
+                                       aria-label="{{ 'catalogo-configurador-maximo'|trans }}"
+                                       hx-post="{{ fsc.url() }}" hx-trigger="change"
+                                       hx-vals='{"set_cantidad_max_opcional": "1", "id_opcional": "{{ opcional.id }}"}'
+                                       hx-include="closest form"
+                                       hx-target="#opcionales" hx-swap="outerHTML"/>
+                            </td>
                             <td class="text-center">
                                 <button type="button"
                                         class="btn btn-xs {{ opcional.obligatorio_en_articulo ? 'btn-warning' : 'btn-default' }}"
@@ -209,6 +224,51 @@
             {% else %}
                 <p class="help-block">{{ 'no-optionals-available'|trans }}</p>
             {% endif %}
+
+            <div class="form-inline" style="margin-top: 10px;">
+                <div class="form-group">
+                    <label for="nombre_opcional_rapido">{{ 'catalogo-configurador-crear-rapido'|trans }}</label>
+                    <input type="text" class="form-control" id="nombre_opcional_rapido" name="nombre_opcional_rapido" maxlength="100" autocomplete="off"
+                           placeholder="{{ 'optional-name'|trans }}"/>
+                    <input type="text" class="form-control" id="precio_opcional_rapido" name="precio_opcional_rapido" inputmode="decimal" autocomplete="off"
+                           style="width: 7em;" placeholder="{{ 'price'|trans }}" aria-label="{{ 'price'|trans }}"/>
+                </div>
+                <button type="button" class="btn btn-default"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"crear_opcional_rapido": "1"}'
+                        hx-include="#nombre_opcional_rapido, #precio_opcional_rapido, closest form"
+                        hx-target="#opcionales" hx-swap="outerHTML">
+                    <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
+                </button>
+            </div>
+
+            <hr/>
+            <h4>{{ 'catalogo-configurador-copiar'|trans }}</h4>
+            <div class="form-inline">
+                <div class="form-group">
+                    <label for="referencia_origen" class="sr-only">{{ 'reference'|trans }}</label>
+                    <input type="text" class="form-control" id="referencia_origen" name="referencia_origen" maxlength="18" autocomplete="off"
+                           placeholder="{{ 'reference'|trans }}"/>
+                </div>
+                <button type="button" class="btn btn-default"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"copiar_configuracion": "1"}'
+                        hx-include="#referencia_origen, closest form"
+                        hx-target="#opcionales" hx-swap="outerHTML">
+                    <span class="glyphicon glyphicon-duplicate"></span>&nbsp; {{ 'catalogo-configurador-copiar-boton'|trans }}
+                </button>
+                <p class="help-block">{{ 'catalogo-configurador-copiar-help'|trans }}</p>
+            </div>
+
+            <hr/>
+            <h4>{{ 'catalogo-configurador-simulador'|trans }}</h4>
+            <div id="configurador-simulador"
+                 hx-get="{{ fsc.url() }}&amp;partial=configurador_simulador&amp;ajax=1"
+                 hx-trigger="load, change"
+                 hx-include="#configurador-simulador"
+                 hx-target="#configurador-simulador" hx-swap="innerHTML">
+                <p class="text-muted">{{ 'catalogo-configurador-cargando'|trans }}</p>
+            </div>
         </div>
     </div>
 </div>

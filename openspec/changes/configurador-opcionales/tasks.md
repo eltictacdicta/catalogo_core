@@ -36,11 +36,12 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 4.3 Tests y código de `copiar()` (sin pisar, idempotente, A=B y A inexistente → error sin escribir).
 
 ## WU-5 — Pestaña Configurador (CFG-11) · catalogo_core
-- [ ] 5.1 Los handlers de `VentasArticulo` (add/remove/toggle de grupo y opcional) delegan en el servicio; los tests actuales de la pestaña siguen en verde.
-- [ ] 5.2 Endpoints `set_cantidad_max_opcional`, `crear_opcional_rapido`, `copiar_configuracion` (POST + permiso + CSRF) con tests de rechazo sin token o sin permiso.
-- [ ] 5.3 `partial=configurador_simulador` (GET, de lectura) + plantilla del simulador; test de render con errores y precio.
-- [ ] 5.4 Renombrar la pestaña a "Configurador" (traducción), enlace a `ventas_flujos?referencia=`.
-- [ ] 5.5 Smoke manual en el navegador: asignar, copiar, simular con un flujo ocultar/requerir/preseleccionar.
+- [x] 5.1 ~~Delegar add/remove/toggle~~: ya son una llamada al modelo; se dejan (ver CFG-09). Los tests actuales siguen en verde.
+- [x] 5.2 Endpoints `set_cantidad_max_opcional`, `crear_opcional_rapido`, `copiar_configuracion` (POST + permiso + CSRF) con tests de rechazo sin token o sin permiso.
+- [x] 5.3 `partial=configurador_simulador` (GET, de lectura) + plantilla del simulador; test de render con errores y precio.
+- [x] 5.4 Renombrar la pestaña a "Configurador" (traducción), enlace a `ventas_flujos?referencia=`.
+- [~] 5.5 Smoke en el navegador (ddev, artículo 0021): pestaña, simulador (error de obligatorio → válido al elegir, precio), copiar con referencia inexistente. Pendiente: simular con un flujo (no hay editor hasta WU-6).
+- [x] 5.6 Corregido al hacer el smoke: la columna `catalogo_articulo_opcional.cantidad_max` (v1.24.0) no existía en instalaciones previas → añadida a la migración; y la pestaña se ocultaba tras cualquier acción htmx (fragmento sin `active`) → `opcionales_pane_activo`.
 
 ## WU-6 — Editor de flujos (FLC-10) · catalogo_core
 - [ ] 6.1 Tests del controlador: lista, filtro `referencia`, crear/editar con errores de validación y de ciclo, borrar con permiso, CSRF.

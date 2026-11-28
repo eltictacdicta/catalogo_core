@@ -995,6 +995,22 @@ final class CatalogLegacyTableMigrationTest extends TestCase
         }
     }
 
+    public function test_per_product_max_and_external_code_columns_reach_existing_tables(): void
+    {
+        $db = $this->freshDb();
+
+        CatalogLegacyTableMigration::migrateIfNeeded($db);
+
+        $added = implode("\n", $this->executedContaining($db, 'ALTER TABLE'));
+        $this->assertStringContainsString('ALTER TABLE `catalogo_articulo_opcional` ADD `cantidad_max` INT NOT NULL DEFAULT 1', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupos` ADD `codigo_externo` VARCHAR(30) NULL', $added);
+        $this->assertStringContainsString('ALTER TABLE `catalogo_opcional_grupo_rel` ADD `codigo_externo` VARCHAR(30) NULL', $added);
+
+        $db->executed = [];
+        CatalogLegacyTableMigration::migrateIfNeeded($db);
+        $this->assertSame([], $this->executedContaining($db, 'ALTER TABLE'), 'the second run adds nothing');
+    }
+
     public function test_cantidad_min_max_and_imagen_columns_are_added_guarded_by_a_pre_check(): void
     {
         $db = $this->freshDb();
