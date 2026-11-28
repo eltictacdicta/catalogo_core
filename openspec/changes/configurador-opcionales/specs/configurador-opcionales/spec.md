@@ -318,8 +318,8 @@ compatible con el contrato CFG-08.
 
 ### Requirement: CFG-18 — Página del configurador
 
-`catalogo_core` MUST ofrecer `ventas_configuradores` (lista, en el menú
-Catálogo) y `ventas_configurador` (edición): cabecera; grupos (añadir, quitar,
+`catalogo_core` MUST ofrecer `ventas_configuradores` (en el menú Catálogo:
+lista y, con `?id=`, edición): cabecera; grupos (añadir, quitar,
 obligatorio, orden); sueltos (añadir, quitar, obligatorio, máximo); reglas
 (asignar una existente por código, quitar, crear una nueva ya asignada, enlace
 a `ventas_flujos`); artículos (lista, añadir por referencia, quitar) y
@@ -334,7 +334,7 @@ sus artículos.
 La pestaña Configurador (CFG-11) MUST mostrar un selector del configurador del
 artículo (asignar, cambiar, quitar; POST + permiso de edición + CSRF). Lo que
 viene del configurador MUST verse en **solo lectura** con enlace a
-`ventas_configurador`; lo directo sigue editable como hasta ahora. El simulador
+`ventas_configuradores`; lo directo sigue editable como hasta ahora. El simulador
 MUST reflejar la unión (CFG-17).
 
 - Test: `plugins/catalogo_core/tests/VentasArticuloConfiguradorTabTest.php`
