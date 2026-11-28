@@ -191,9 +191,21 @@ class catalogo_flujo extends \fs_model
             $this->db->exec('DELETE FROM ' . catalogo_flujo_accion::TABLE . ' WHERE id_flujo = ' . $id . ';');
             $this->db->exec('DELETE FROM ' . catalogo_flujo_articulo::TABLE . ' WHERE id_flujo = ' . $id . ';');
             $this->db->exec('DELETE FROM ' . catalogo_flujo_familia::TABLE . ' WHERE id_flujo = ' . $id . ';');
+            $this->configurador_model()?->delete_all_from_flujo((int) $this->id);
         }
 
         return (bool) $this->db->exec('DELETE FROM ' . $this->table_name . ' WHERE id = ' . $this->intval($this->id) . ';');
+    }
+
+    /**
+     * Configurador seam (configurador-opcionales CFG-21). Overridable so the
+     * delete cascade is unit-testable without a database.
+     */
+    protected function configurador_model(): ?catalogo_configurador
+    {
+        require_once __DIR__ . '/catalogo_configurador.php';
+
+        return new catalogo_configurador();
     }
 
     public function all()

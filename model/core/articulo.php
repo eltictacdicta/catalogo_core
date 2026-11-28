@@ -1116,6 +1116,18 @@ class articulo extends \fs_model
         }
 
         $this->flujo_articulo_model()->delete_all_from_referencia((string) $this->referencia);
+        $this->configurador_model()?->delete_all_from_articulo((string) $this->referencia);
+    }
+
+    /**
+     * Configurador seam (configurador-opcionales CFG-21). Overridable so the
+     * delete cascade is unit-testable without a database.
+     */
+    protected function configurador_model(): ?catalogo_configurador
+    {
+        require_once __DIR__ . '/catalogo_configurador.php';
+
+        return new catalogo_configurador();
     }
 
     /**
