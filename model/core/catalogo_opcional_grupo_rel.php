@@ -196,7 +196,7 @@ class catalogo_opcional_grupo_rel extends \fs_model
             'SELECT id_opcional, id_grupo, codigo_externo FROM ' . $this->table_name
             . ' WHERE id_grupo IN (' . implode(',', $ids) . ') AND codigo_externo IS NOT NULL;'
         );
-        foreach ((array) $data as $d) {
+        foreach (is_array($data) ? $data : [] as $d) {
             $map[(int) $d['id_grupo']][(int) $d['id_opcional']] = (string) $d['codigo_externo'];
         }
 

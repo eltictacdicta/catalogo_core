@@ -37,11 +37,12 @@ ConfiguradorService::evaluar(ref, codlista, seleccion)
    apariciones.
 5. Validación en este orden por nodo: `desconocido` → `no_disponible` →
    `cantidad_fuera_de_rango`; luego por grupo `exclusivo_multiple` y
-   `obligatorio_sin_elegir`; luego sueltos `obligatorio_sin_elegir`. Los
-   mensajes, en español, salen de claves de traducción con prefijo
-   `catalogo-configurador-`.
+   `obligatorio_sin_elegir`; luego, por opcional obligatorio (suelto obligatorio
+   o `requerir`) sin elegir en ninguna aparición, `obligatorio_sin_elegir`. Los
+   mensajes van en español en el propio motor, como los de los modelos.
 6. Precio y pares (CFG-06/07): precio con dedupe por `id_opcional` (máx.
-   cantidad); pares sin dedupe.
+   cantidad); pares sin dedupe. Solo se valoran las entradas conocidas.
+   `precio_total` = base + suma de importes ya redondeados (lo que ve el usuario).
 
 Sin punto fijo: los ciclos ya se rechazan al guardar (FLC-07), y las
 preselecciones no disparan flujos. Es una diferencia consciente con los

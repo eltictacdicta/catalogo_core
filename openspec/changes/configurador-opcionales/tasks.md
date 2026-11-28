@@ -22,13 +22,13 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [x] 2.2 `catalogo_flujo::ACTIONS` + validación; comprobar que import/export lo acepta (`FlujoExcelImportTest`).
 
 ## WU-3 — Motor (CFG-01..08) · catalogo_core
-- [ ] 3.1 Resolver Q1 (design): ver si `precio_para_articulo()` consulta por opcional.
-- [ ] 3.2 Tests del evaluador puro con arrays: estado base, orden/ganador de flujos, condiciones sobre grupo y opcional, oculto⇒no obligatorio, preseleccionado.
-- [ ] 3.3 `Services/ConfiguradorEvaluador.php`.
-- [ ] 3.4 Tests de consistencia (los 5 códigos) y de precio (fijo, %, negativo, dedupe OPG-09, redondeo).
-- [ ] 3.5 Tests de pares (códigos externos, fallback a interno, suelto y cantidad>1 `sin_equivalente_externo`, dos pares para dos grupos).
-- [ ] 3.6 `Services/ConfiguradorLoader.php` + test de consultas constantes (1 vs 20 grupos) y de paridad de precio si aplica.
-- [ ] 3.7 `Services/ConfiguradorService.php` (fachada) + `ConfiguradorContractTest` (forma del resultado) + test de solo lectura.
+- [x] 3.1 Resolver Q1: `precio_para_articulo()` sí consulta por opcional → el cargador precarga `catalogo_opcional_precios` y aplica la misma fórmula (`ConfiguradorLoader::precio_unitario`). Paridad con tpvmod sobre la BD de ddev: 0 diferencias (solo 1 artículo configurado).
+- [x] 3.2 Tests del evaluador puro con arrays: estado base, orden/ganador de flujos, condiciones sobre grupo y opcional, oculto⇒no obligatorio, preseleccionado.
+- [x] 3.3 `Services/ConfiguradorEvaluador.php`.
+- [x] 3.4 Tests de consistencia (los 5 códigos) y de precio (fijo, %, negativo, dedupe OPG-09, redondeo).
+- [x] 3.5 Tests de pares (códigos externos, fallback a interno, suelto y cantidad>1 `sin_equivalente_externo`, dos pares para dos grupos).
+- [x] 3.6 `Services/ConfiguradorLoader.php` + test de consultas constantes (1 vs 20 grupos) y de paridad de precio si aplica.
+- [x] 3.7 `Services/ConfiguradorService.php` (fachada) + test de contrato (en `ConfiguradorEvaluadorTest`) + test de solo lectura (en `ConfiguradorLoaderTest`).
 
 ## WU-4 — Servicio de asignación (CFG-09/10) · catalogo_core
 - [ ] 4.1 Tests: add/remove suelto y grupo, obligatorio, máximo (≥1), alta rápida, propagar sin reescribir `obligatorio`, quitar de una lista, mensajes literales actuales.
