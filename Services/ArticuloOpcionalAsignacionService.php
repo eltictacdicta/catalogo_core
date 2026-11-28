@@ -122,11 +122,11 @@ class ArticuloOpcionalAsignacionService
      * que B no tiene, sin tocar lo que ya tiene. Aditiva: repetirla completa lo
      * que haya fallado.
      *
-     * @return array{0:string, 1:array{grupos:int, sueltos:int, flujos:int, fallos:int}}
+     * @return array{0:string, 1:array{grupos:int, sueltos:int, flujos:int, configurador:int, fallos:int}}
      */
     public function copiar(string $origen, string $destino): array
     {
-        $cuenta = ['grupos' => 0, 'sueltos' => 0, 'flujos' => 0, 'fallos' => 0];
+        $cuenta = ['grupos' => 0, 'sueltos' => 0, 'flujos' => 0, 'configurador' => 0, 'fallos' => 0];
         $origen = trim($origen);
         $destino = trim($destino);
         if ($origen === '' || $origen === $destino) {
@@ -163,6 +163,12 @@ class ArticuloOpcionalAsignacionService
                 continue;
             }
             $flujos->add((int) $f['id_flujo'], $destino) ? $cuenta['flujos']++ : $cuenta['fallos']++;
+        }
+
+        // El configurador se copia solo si el destino no tiene ninguno (CFG-20).
+        $configuradores = $this->configuradores_de([$origen, $destino]);
+        if (isset($configuradores[$origen]) && !isset($configuradores[$destino])) {
+            $this->fijar_configurador($destino, $configuradores[$origen]) ? $cuenta['configurador']++ : $cuenta['fallos']++;
         }
 
         $error = $cuenta['fallos'] > 0
@@ -204,6 +210,24 @@ class ArticuloOpcionalAsignacionService
         $db = new \fs_db2();
 
         return (bool) $db->select('SELECT referencia FROM articulos WHERE referencia = ' . $db->var2str($referencia) . ';');
+    }
+
+    /**
+     * @param list<string> $referencias
+     * @return array<string, int>
+     */
+    protected function configuradores_de(array $referencias): array
+    {
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
+
+        return (new \FSFramework\model\catalogo_configurador())->ids_de_articulos($referencias);
+    }
+
+    protected function fijar_configurador(string $referencia, int $idConfigurador): bool
+    {
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
+
+        return (new \FSFramework\model\catalogo_configurador())->set_de_articulo($referencia, $idConfigurador);
     }
 
     protected function articulo_opcional(): catalogo_articulo_opcional

@@ -29,6 +29,8 @@ final class AsignacionStore
     public array $flujos = [];
     /** @var list<string> */
     public array $articulos = [];
+    /** @var array<string, int> */
+    public array $configuradores = [];
     /** @var list<string> */
     public array $falla = [];
     public int $escrituras = 0;
@@ -60,6 +62,19 @@ final class AsignacionServiceDouble extends ArticuloOpcionalAsignacionService
         }
 
         return $out;
+    }
+
+    protected function configuradores_de(array $referencias): array
+    {
+        return array_intersect_key($this->s->configuradores, array_flip($referencias));
+    }
+
+    protected function fijar_configurador(string $referencia, int $idConfigurador): bool
+    {
+        $this->s->escrituras++;
+        $this->s->configuradores[$referencia] = $idConfigurador;
+
+        return true;
     }
 
     protected function existe_articulo(string $referencia): bool
@@ -270,12 +285,12 @@ final class ArticuloOpcionalAsignacionServiceTest extends TestCase
         [$error, $cuenta] = $srv->copiar('A', 'B');
 
         $this->assertSame('', $error);
-        $this->assertSame(['grupos' => 1, 'sueltos' => 1, 'flujos' => 1, 'fallos' => 0], $cuenta);
+        $this->assertSame(['grupos' => 1, 'sueltos' => 1, 'flujos' => 1, 'configurador' => 0, 'fallos' => 0], $cuenta);
         $this->assertSame([2 => false, 1 => true], $srv->s->grupos['B'], 'G2 keeps its obligatorio, G1 arrives mandatory');
         $this->assertSame(['obligatorio' => true, 'cantidad_max' => 4], $srv->s->opcionales['B'][5]);
 
         [, $otra] = $srv->copiar('A', 'B');
-        $this->assertSame(['grupos' => 0, 'sueltos' => 0, 'flujos' => 0, 'fallos' => 0], $otra, 'idempotent');
+        $this->assertSame(['grupos' => 0, 'sueltos' => 0, 'flujos' => 0, 'configurador' => 0, 'fallos' => 0], $otra, 'idempotent');
     }
 
     public function test_copiar_rejects_same_or_missing_article_without_writing(): void
@@ -287,6 +302,18 @@ final class ArticuloOpcionalAsignacionServiceTest extends TestCase
         $this->assertNotSame('', $srv->copiar('NOEXISTE', 'B')[0]);
         $this->assertNotSame('', $srv->copiar('', 'B')[0]);
         $this->assertSame(0, $srv->s->escrituras);
+    }
+
+    public function test_copiar_takes_the_configurador_only_when_the_target_has_none(): void
+    {
+        $srv = $this->servicio();
+        $srv->s->configuradores = ['A' => 9, 'C' => 4];
+
+        $this->assertSame(1, $srv->copiar('A', 'B')[1]['configurador']);
+        $this->assertSame(9, $srv->s->configuradores['B']);
+
+        $this->assertSame(0, $srv->copiar('A', 'C')[1]['configurador']);
+        $this->assertSame(4, $srv->s->configuradores['C'], 'an existing configurador is kept');
     }
 
     public function test_copiar_reports_failures(): void
