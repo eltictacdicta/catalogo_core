@@ -38,7 +38,7 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *   grupos: list<{id, codigo, codigo_externo, nombre, exclusivo, visible,
  *           obligatorio, deshabilitado, opcionales: list<Nodo>}>
  *   sueltos: list<Nodo>
- *     Nodo = {id, codigo, codigo_externo, nombre, visible, obligatorio,
+ *     Nodo = {id, codigo, codigo_externo, nombre, descripcion, visible, obligatorio,
  *             deshabilitado, preseleccionado, cantidad_min, cantidad_max,
  *             precio, cantidad}
  *   errores: list<{codigo, id_grupo, id_opcional, mensaje}>
@@ -198,6 +198,7 @@ final class ConfiguradorEvaluador
             'codigo' => (string) $o['codigo'],
             'codigo_externo' => $o['codigo_externo'] ?? null,
             'nombre' => (string) $o['nombre'],
+            'descripcion' => (string) ($o['descripcion'] ?? ''),
             'visible' => true,
             'obligatorio' => $obligatorio,
             'deshabilitado' => false,

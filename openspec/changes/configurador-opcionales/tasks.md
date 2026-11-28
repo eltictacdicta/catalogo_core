@@ -52,15 +52,15 @@ conocidos preexistentes no cuentan) y `ddev exec composer phpstan:plugins`.
 - [ ] 7.1 phpstan plugins + suite completa; subir versión menor en `fsframework.ini`; changelog.
 
 ## WU-8 — tarifario delega (CFG-12)
-- [ ] 8.1 `CatalogoOpcionalesCeldaTest` en verde antes del cambio (red de seguridad).
-- [ ] 8.2 `mutar_opcional`, `crear_opcional_rapido` y la rama `maximo` delegan en el servicio; borrar el código duplicado.
-- [ ] 8.3 `require`/`min_version` de catalogo_core en `fsframework.ini`; suite tarifario + versión.
+- [x] 8.1 `CatalogoOpcionalesCeldaTest` en verde antes del cambio (red de seguridad).
+- [x] 8.2 `mutar_opcional`, `crear_opcional_rapido` y la rama `maximo` delegan en el servicio; borrar el código duplicado.
+- [x] 8.3 Suite tarifario 373 OK. `require` del ini no admite versión: la dependencia de catalogo_core v1.26.0 queda en el commit y la release.
 
 ## WU-9 — tpvmod usa el motor (CFG-13)
-- [ ] 9.1 Resolver Q2 (design): ¿el TPV recalcula en el cliente?
-- [ ] 9.2 Tests: misma forma del payload con los flags nuevos, ocultos fuera, validación con los mensajes del motor, fallback sin catalogo_core, dedupe intacto.
-- [ ] 9.3 `tpvmod_opcionales_for_articulo` / `tpvmod_validate_obligatorios_post` sobre el motor; endpoint de evaluación si Q2 lo pide; JS del TPV aplicando visible/deshabilitado.
-- [ ] 9.4 Smoke en el TPV con un flujo activo; nota en la release: "los flujos activos empiezan a tener efecto".
+- [x] 9.1 Q2: el TPV cargaba los opcionales una vez (cacheados) y solo validaba obligatorios. Ahora el endpoint `opcionales_articulo` acepta `sel[g_o]` y el modal lo vuelve a pedir tras cada elección; no hace falta endpoint nuevo.
+- [x] 9.2 Tests: misma forma del payload con los flags nuevos, ocultos fuera, validación con los mensajes del motor, fallback sin catalogo_core, dedupe intacto.
+- [x] 9.3 `tpvmod_opcionales_for_articulo` / `tpvmod_validate_obligatorios_post` sobre el motor; endpoint de evaluación si Q2 lo pide; JS del TPV aplicando visible/deshabilitado.
+- [~] 9.4 Smoke del endpoint del TPV con una regla activa (preseleccionado, obligatorio, válido con selección). Pendiente: probar el modal del TPV a mano. Nota de release incluida en el commit de tpvmod.
 
 ## WU-10 — Verify y archive
 - [ ] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).

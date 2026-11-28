@@ -348,7 +348,7 @@ final class ConfiguradorEvaluadorTest extends TestCase
             array_keys($r['grupos'][0])
         );
         $this->assertSame(
-            ['id', 'codigo', 'codigo_externo', 'nombre', 'visible', 'obligatorio', 'deshabilitado', 'preseleccionado',
+            ['id', 'codigo', 'codigo_externo', 'nombre', 'descripcion', 'visible', 'obligatorio', 'deshabilitado', 'preseleccionado',
                 'cantidad_min', 'cantidad_max', 'precio', 'cantidad'],
             array_keys($r['grupos'][0]['opcionales'][0])
         );

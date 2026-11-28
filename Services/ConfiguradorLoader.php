@@ -146,6 +146,7 @@ final class ConfiguradorLoader
             'id' => (int) $o['id'],
             'codigo' => (string) $o['codigo'],
             'nombre' => (string) $o['nombre'],
+            'descripcion' => (string) ($o['descripcion'] ?? ''),
             'cantidad_min' => (int) ($o['cantidad_min'] ?? 1),
             'cantidad_max' => max(1, (int) ($o['cantidad_max'] ?? 1)),
             'precio_unitario' => self::precio_unitario($o, $precios[(int) $o['id']] ?? null, $base),
