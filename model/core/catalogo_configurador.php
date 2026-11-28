@@ -373,6 +373,39 @@ class catalogo_configurador extends \fs_model
     }
 
     /**
+     * Resumen del configurador de varios artículos en una sola consulta (vistas
+     * que no editan, como la celda de opcionales de un catálogo).
+     *
+     * @param list<string> $referencias
+     * @return array<string, array{id:int, codigo:string, nombre:string, activo:bool, grupos:int, opcionales:int}>
+     */
+    public function resumenes_de_articulos(array $referencias): array
+    {
+        $refs = array_values(array_unique(array_filter(array_map('strval', $referencias), static fn ($r) => $r !== '')));
+        if ($refs === []) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($this->rows('SELECT a.referencia, c.id, c.codigo, c.nombre, c.activo,'
+            . ' (SELECT COUNT(*) FROM ' . self::T_GRUPOS . ' g WHERE g.id_configurador = c.id) AS grupos,'
+            . ' (SELECT COUNT(*) FROM ' . self::T_OPCIONALES . ' o WHERE o.id_configurador = c.id) AS opcionales'
+            . ' FROM ' . self::TABLE . ' c INNER JOIN ' . self::T_ARTICULOS . ' a ON a.id_configurador = c.id'
+            . ' WHERE a.referencia IN (' . implode(',', array_map([$this, 'var2str'], $refs)) . ');') as $r) {
+            $map[(string) $r['referencia']] = [
+                'id' => (int) $r['id'],
+                'codigo' => (string) $r['codigo'],
+                'nombre' => (string) $r['nombre'],
+                'activo' => $this->str2bool($r['activo']),
+                'grupos' => (int) $r['grupos'],
+                'opcionales' => (int) $r['opcionales'],
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
      * @param list<string> $referencias
      * @return array<string, int> referencia => id_configurador (solo las que tienen)
      */
