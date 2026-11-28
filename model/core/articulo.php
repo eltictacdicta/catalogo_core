@@ -114,6 +114,14 @@ class articulo extends \fs_model
     public $publico;
 
     /**
+     * Identificador interno, automático y no editable (referencias-consistentes
+     * REF-01). Es la clave de las importaciones; la referencia es la clave
+     * primaria y se puede corregir.
+     * @var int|null
+     */
+    public $id;
+
+    /**
      * Código de equivalencia. Varchar (18).
      * Dos artículos o más son equivalentes si tienen el mismo código de equivalencia.
      * @var string 
@@ -211,6 +219,8 @@ class articulo extends \fs_model
         }
 
         if ($data) {
+            // Identificador interno (REF-01): se lee, nunca se escribe.
+            $this->id = isset($data['id']) ? (int) $data['id'] : null;
             $this->referencia = $data['referencia'];
             $this->tipo = $data['tipo'];
             $this->codfamilia = $data['codfamilia'];
@@ -388,7 +398,7 @@ class articulo extends \fs_model
      */
     public function get($ref)
     {
-        $data = $this->db->select("SELECT " . self::$column_list . " FROM " . $this->table_name . self::PK_REFERENCIA . $this->var2str($ref) . ";");
+        $data = $this->db->select("SELECT " . self::$column_list . ",id FROM " . $this->table_name . self::PK_REFERENCIA . $this->var2str($ref) . ";");
         if ($data) {
             return new \articulo($data[0]);
         }
@@ -492,7 +502,7 @@ class articulo extends \fs_model
         $artilist = array();
 
         if (isset($this->equivalencia)) {
-            $data = $this->db->select("SELECT " . self::$column_list . " FROM " . $this->table_name .
+            $data = $this->db->select("SELECT " . self::$column_list . ",id FROM " . $this->table_name .
                 " WHERE equivalencia = " . $this->var2str($this->equivalencia) . " ORDER BY referencia ASC;");
             if ($data) {
                 foreach ($data as $d) {
@@ -1339,7 +1349,7 @@ class articulo extends \fs_model
      */
     public function search_by_codbar($cod, $offset = 0, $limit = FS_ITEM_LIMIT)
     {
-        $sql = "SELECT " . self::$column_list . " FROM " . $this->table_name
+        $sql = "SELECT " . self::$column_list . ",id FROM " . $this->table_name
             . " WHERE codbarras = " . $this->var2str($cod)
             . self::ORDER_BY_REF;
 
@@ -1356,7 +1366,7 @@ class articulo extends \fs_model
      */
     public function all($offset = 0, $limit = FS_ITEM_LIMIT)
     {
-        $sql = "SELECT " . self::$column_list . " FROM " . $this->table_name
+        $sql = "SELECT " . self::$column_list . ",id FROM " . $this->table_name
             . self::ORDER_BY_REF;
 
         return $this->all_from($sql, $offset, $limit);
@@ -1372,7 +1382,7 @@ class articulo extends \fs_model
      */
     public function all_publico($offset = 0, $limit = FS_ITEM_LIMIT)
     {
-        $sql = "SELECT " . self::$column_list . " FROM " . $this->table_name
+        $sql = "SELECT " . self::$column_list . ",id FROM " . $this->table_name
             . " WHERE publico" . self::ORDER_BY_REF;
 
         return $this->all_from($sql, $offset, $limit);
@@ -1389,7 +1399,7 @@ class articulo extends \fs_model
      */
     public function all_from_familia($cod, $offset = 0, $limit = FS_ITEM_LIMIT)
     {
-        $sql = "SELECT " . self::$column_list . " FROM " . $this->table_name . " WHERE codfamilia = "
+        $sql = "SELECT " . self::$column_list . ",id FROM " . $this->table_name . " WHERE codfamilia = "
             . $this->var2str($cod) . self::ORDER_BY_REF;
 
         return $this->all_from($sql, $offset, $limit);

@@ -24,13 +24,13 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * Auditoría de referencias (referencias-consistentes WU-0): solo lectura.
  *
  * Informa de lo que impediría que la referencia de artículos y opcionales sea
- * obligatoria, única y de hasta 40 caracteres (REF-01/04/06) y de las tablas que
+ * obligatoria, única y de hasta 18 caracteres (REF-01/04/06) y de las tablas que
  * guardan la referencia del artículo sin clave foránea (REF-02). No escribe
  * nada; las tablas que no existen se informan, no fallan.
  */
 class ReferenciasAuditoria
 {
-    public const LONGITUD = 40;
+    public const LONGITUD = 18;
     private const MUESTRA = 200;
 
     public function __construct(private object $db)
@@ -55,7 +55,7 @@ class ReferenciasAuditoria
         $largas = array_column($this->rows('SELECT referencia FROM articulos WHERE ' . $this->len('referencia') . ' > '
             . self::LONGITUD . ' ORDER BY referencia LIMIT ' . self::MUESTRA . ';'), 'referencia');
 
-        return ['total' => $total, 'mas_de_40' => $largas];
+        return ['total' => $total, 'mas_de_18' => $largas];
     }
 
     /**
@@ -82,7 +82,7 @@ class ReferenciasAuditoria
             // Renombrar a esa Ref SAP chocaría con otro artículo que ya la tiene como referencia.
             'chocan' => $this->rows('SELECT t.referencia, t.ref FROM tarif_articulos t INNER JOIN articulos a'
                 . ' ON a.referencia = TRIM(t.ref) WHERE TRIM(t.ref) <> t.referencia ORDER BY t.referencia LIMIT ' . self::MUESTRA . ';'),
-            'mas_de_40' => $this->rows('SELECT referencia, ref FROM tarif_articulos WHERE ' . $this->len('TRIM(ref)') . ' > '
+            'mas_de_18' => $this->rows('SELECT referencia, ref FROM tarif_articulos WHERE ' . $this->len('TRIM(ref)') . ' > '
                 . self::LONGITUD . ' LIMIT ' . self::MUESTRA . ';'),
         ];
     }
@@ -104,7 +104,7 @@ class ReferenciasAuditoria
                 . ' ON e.id_opcional = o.id WHERE NOT (' . $conRef . ') OR e.id_opcional IS NULL ORDER BY o.id LIMIT ' . self::MUESTRA . ';'),
             'repetidas' => $this->rows('SELECT TRIM(e.ref_sap) AS ref, COUNT(*) AS n FROM tarif_opcional_ext e WHERE ' . $conRef
                 . ' GROUP BY TRIM(e.ref_sap) HAVING COUNT(*) > 1 ORDER BY 1 LIMIT ' . self::MUESTRA . ';'),
-            'mas_de_40' => $this->rows('SELECT e.id_opcional, e.ref_sap FROM tarif_opcional_ext e WHERE ' . $this->len('TRIM(e.ref_sap)')
+            'mas_de_18' => $this->rows('SELECT e.id_opcional, e.ref_sap FROM tarif_opcional_ext e WHERE ' . $this->len('TRIM(e.ref_sap)')
                 . ' > ' . self::LONGITUD . ' LIMIT ' . self::MUESTRA . ';'),
         ];
     }

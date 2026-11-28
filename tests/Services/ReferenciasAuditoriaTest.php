@@ -75,7 +75,7 @@ final class ReferenciasAuditoriaTest extends TestCase
         $r = (new ReferenciasAuditoria($this->db()))->informe();
 
         $this->assertSame(3, $r['articulos']['total']);
-        $this->assertSame([], $r['articulos']['mas_de_40'], 'select() false is not a row');
+        $this->assertSame([], $r['articulos']['mas_de_18'], 'select() false is not a row');
         $this->assertSame([['referencia' => 'A1', 'ref' => 'SAP-1']], $r['ref_sap']['distinta']);
         $this->assertSame([['ref' => 'SAP-9', 'n' => 2]], $r['ref_sap']['repetidas']);
         $this->assertSame([['referencia' => 'A2', 'ref' => 'A3']], $r['ref_sap']['chocan']);

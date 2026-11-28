@@ -4,14 +4,14 @@ TDD estricto. Cambio de clave primaria: antes de tocar la base de ddev se hace
 copia (`ddev snapshot`) y se ensaya allí.
 
 ## WU-0 — Auditoría (solo lectura)
-- [x] 0.1 Servicio + comando de informe: artículos con «Ref SAP» distinta de la referencia, vacías o repetidas; referencias > 40; opcionales sin REF o con REF repetida; tablas con `referencia` sin clave foránea.
-- [ ] 0.2 Revisar el informe con el usuario y decidir cada conflicto antes de migrar.
+- [x] 0.1 Servicio + comando de informe: artículos con «Ref SAP» distinta de la referencia, vacías o repetidas; referencias > 18; opcionales sin REF o con REF repetida; tablas con `referencia` sin clave foránea.
+- [x] 0.2 Informe revisado (ddev): 3 opcionales sin REF → se les pone su código actual. Sin tarif_articulos en esta base. Referencia de artículos se queda en 18.
 
 ## WU-1 — Esquema y migración (REF-01, REF-06)
-- [ ] 1.1 `ddev snapshot` de la base.
-- [ ] 1.2 Tests de la migración: `id` rellenado y único, `referencia` a 40 en todas las tablas, claves foráneas recreadas con `ON UPDATE CASCADE`, idempotente.
-- [ ] 1.3 Migración (`Services/ReferenciasMigration.php`) + XML de catalogo_core, tarifario y clientes_facturacion a varchar(40); validaciones de longitud en los modelos (18 → 40).
-- [ ] 1.4 Ensayo en ddev y comprobación de claves foráneas en `information_schema`.
+- [x] 1.1 `ddev snapshot` de la base (`antes-referencias-40`).
+- [ ] 1.2 Tests de la migración: `articulos.id` añadido, rellenado y único; idempotente.
+- [ ] 1.3 Migración (`Services/ReferenciasMigration.php`) + `articulos.xml` con `id`; modelo `articulo` lee `id` (nunca lo escribe).
+- [ ] 1.4 Ensayo en ddev.
 
 ## WU-2 — Renombrado seguro (REF-02)
 - [ ] 2.1 `ReferenciaCoberturaTest`: recorre el esquema y exige cobertura de cada columna `referencia`.
@@ -22,7 +22,7 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [ ] 3.2 Excel de tarifario: «Codigo (No editar)» → `id`; «Ref SAP» → `referencia`.
 
 ## WU-4 — Opcionales (REF-04)
-- [ ] 4.1 `catalogo_opcionales.referencia` (40, obligatoria, única) desde `ref_sap`; `codigo` no editable ni visible en las fichas y listados.
+- [ ] 4.1 `catalogo_opcionales.referencia` (18, obligatoria, única) desde `ref_sap`; `codigo` no editable ni visible en las fichas y listados.
 - [ ] 4.2 Tests: corregir la referencia no rompe reglas; unicidad.
 
 ## WU-5 — Importaciones (REF-05)

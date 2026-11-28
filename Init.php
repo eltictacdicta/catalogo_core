@@ -580,6 +580,8 @@ final class Init
             $db = self::plugin_db();
             if ($db instanceof \fs_db2) {
                 CatalogLegacyTableMigration::migrateIfNeeded($db);
+                require_once FS_FOLDER . '/plugins/catalogo_core/Services/ReferenciasMigration.php';
+                \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::migrateIfNeeded($db);
             }
             if ($db instanceof \fs_db2) {
                 // After the legacy rename, so codes copied from tarif_idiomas are covered too.

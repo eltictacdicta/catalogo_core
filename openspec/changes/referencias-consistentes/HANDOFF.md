@@ -1,0 +1,153 @@
+# Handoff — referencias consistentes + sincronización con WooCommerce
+
+Fecha: 2026-11-28. Documento para retomar el trabajo en otra sesión o máquina.
+
+## 1. Estado general
+
+| Trabajo | Dónde | Estado |
+|---|---|---|
+| Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y commiteado. **Sin push** ni archivar (SDD `configurador-opcionales`). |
+| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0 hecho; WU-1 casi (ver §2); WU-2..6 pendientes. |
+| Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/openspec/` | Solo SDD (exploración, propuesta, spec XIO-01..07, design, tasks). **Sin código y sin repositorio git** (los plugins están ignorados por el core): crear repo antes de cambiar de máquina. |
+| Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/openspec/` | `config.yaml` + propuesta y tareas (`changes/exportar-importar-json/`). **Sin código y sin git.** |
+
+Commits sin push: catalogo_core (~29), tarifario (4), tpvmod (4).
+
+Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore antes-referencias-40`.
+
+## 2. Decisiones del usuario (no reabrir)
+
+1. **SKU de WooCommerce = número de SAP = `referencia`** de artículos y opcionales.
+2. Artículos: `referencia` sigue siendo **clave primaria**, obligatoria, única y
+   **editable** (renombrado en cascada). Se añade **`articulos.id`** interno
+   (automático, único, nunca editable): clave de las importaciones.
+3. Opcionales: `codigo` pasa a **interno, no editable y oculto** (lo usan las
+   reglas); **`referencia`** visible (hoy `tarif_opcional_ext.ref_sap`),
+   obligatoria, única, editable, **varchar 18**.
+4. Referencia **18 caracteres** (no 40: revertido por el usuario).
+5. Líneas de documentos (presupuestos, pedidos, albaranes, facturas) conservan la
+   referencia con la que se vendieron (sin FK).
+6. Opcionales sin REF al migrar → su `codigo` actual como REF inicial
+   (en ddev: Roble, Blanco, OPC0003).
+7. Importaciones: `id` + `referencia` obligatorios y sin repetir en el fichero;
+   emparejar por `id`; si cambia la referencia, renombrado seguro; conflictos
+   rechazados con motivo.
+8. Importación/exportación con la tienda: plugin aparte **`export_import_opciones`**
+   (guiones bajos: el nombre va en el namespace PHP), `require = "catalogo_core"`,
+   sin tocar catalogo_core. No se sustituye TM EPO: complemento en WordPress
+   **`artesanos-epo-sync`** que lee/escribe `tm_meta`.
+9. Configurador: un configurador por artículo; nada se asigna por familia (solo
+   acción puntual en bloque); reglas configurador → artículo (gana el artículo);
+   rangos con herencia artículo → configurador → base (vacío = hereda).
+
+## 3. referencias-consistentes — lo hecho y lo que queda
+
+### Hecho
+- **WU-0** (commit `a8dd01c7`): `Services/ReferenciasAuditoria.php` +
+  `tools/auditar_referencias.php` (solo lectura; `--json`). Resultado ddev: 326
+  artículos OK; `tarif_articulos` no existe en esta base; 3 opcionales sin REF;
+  FKs activas (15 tablas); sin FK: `articulosprov`, `catalogo_articulo_configurador`,
+  `catalogo_articulo_opcional_grupo`, `tarif_articulo_precios` + 4 `lineas*cli`.
+  Límite ya ajustado a 18.
+- **WU-1** (commiteado como WIP, suite completa **no pasada**):
+  - `Services/ReferenciasMigration.php`: añade `articulos.id` (MySQL:
+    `ADD id INT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY articulos_id_unique (id)`
+    en una sola sentencia; PG: SERIAL + UNIQUE). Idempotente. Llamada desde
+    `Init::migrateLegacyTables()` tras `CatalogLegacyTableMigration`.
+  - `model/table/articulos.xml`: columna `id` serial + `UNIQUE (id)`.
+  - `model/core/articulo.php`: propiedad `$id`, las 6 lecturas piden `,id`; el
+    INSERT/UPDATE no lo toca.
+  - `tests/Services/ReferenciasMigrationTest.php` (4 tests OK).
+  - Verificado en ddev: 326 ids únicos 1..326; un artículo nuevo recibe id y lo
+    conserva al renombrar.
+  - **Pendiente**: pasar la suite completa de catalogo_core (algún test con BD
+    simulada podría fijar el SQL de lectura del modelo).
+
+### Queda
+- **WU-2 — Renombrado seguro (REF-02)**
+  - `ReferenciaCoberturaTest`: recorre el esquema (information_schema) y exige que
+    cada columna `referencia` tenga FK con `ON UPDATE CASCADE`, o esté en la lista
+    explícita de `set_referencia()`, o en la de históricos (`lineas*cli`).
+  - `articulo::set_referencia()`: validar unicidad y longitud (18) con mensaje;
+    rechazar si las FKs no están activas (comprobar en information_schema que
+    existe al menos la FK de `stocks` o `catalogo_articulo_opcional`); tras el
+    UPDATE de `articulos`, actualizar a mano `catalogo_articulo_opcional_grupo`,
+    `catalogo_articulo_configurador`, `tarif_articulo_precios`, `articulosprov`
+    (las que existan). Prueba contra MariaDB con grupos, configurador y precios.
+- **WU-3 — Ref SAP única (REF-03)**: `tarif_articulos.ref` deja de editarse
+  (tarifario muestra la referencia como «Ref SAP»); migrar con la auditoría donde
+  exista la tabla (staging). Excel de tarifario: «Codigo (No editar)» → `id`,
+  «Ref SAP» → `referencia`.
+- **WU-4 — Opcionales (REF-04)**: columna `catalogo_opcionales.referencia`
+  varchar(18) (migración aditiva vía `CatalogLegacyTableMigration` — recordar que
+  `fs_checked_tables` impide adoptar columnas nuevas desde el XML); rellenar desde
+  `ref_sap` y, si falta, desde `codigo`; activar `UNIQUE` cuando no haya
+  repetidas; `test()` exige referencia; `codigo` fuera de formularios
+  (`ventas_opcional`, `tarif_opcional_edit`, `ventas_opcionales` alta) y se genera
+  solo; `ref_sap` deja de usarse (mantener la tabla por compatibilidad o leer de la
+  nueva columna). Test: corregir la REF no rompe reglas.
+- **WU-5 — Importaciones (REF-05)**: Excel de artículos
+  (`ArticuloExcelImportWizardService`), CSV opcionales (`OpcionalCsvFormat`
+  columnas `sku_producto,codigo_opcional,...` → añadir `id` y `referencia`), Excel
+  de opcionales, Excel de tarifario. Reglas: `id`+`referencia` obligatorios y sin
+  repetir; por `id` actualiza y renombra; sin `id` crea si la referencia no existe;
+  referencia ya usada por otro → rechazo. Exportaciones con ambas columnas.
+- **WU-6 — Cierre**: suites catalogo_core, tarifario, tpvmod, clientes_facturacion
+  y raíz `--testsuite Plugins`; `composer phpstan:plugins`; verify-report; archivar
+  `configurador-opcionales` y este change; push (con OK del usuario).
+
+## 4. Sincronización con WooCommerce (TM EPO)
+
+### Datos de TM EPO (v7.6.2, comercial, no modificar)
+- `tm_meta['tmfbuilder']` (array PHP serializado) en el producto y en formularios
+  globales (post type `tm_global_cp`); `tm_meta_cpf['global_forms']` en el producto
+  lista los globales; asignación global por `tm_meta_apply_mode`,
+  `tm_meta_product_ids`, categorías.
+- Formato por columnas: `element_type[]` (orden), `sections[]` (nº de elementos por
+  sección), `<tipo>_<campo>[k]` (k = índice entre los de ese tipo), opciones en
+  listas paralelas `multiple_<tipo>_options_title|value|price|price_type|enabled`.
+  Ids: `<tipo>_uniqid`, `sections_uniqid`.
+- Reglas: `<tipo>_logicrules` = `{"toggle":"show|hide","rules":[[{"section":<uniqid>,
+  "element":<posición en la sección>,"operator":..., "value":<texto urlencoded>}]]}`
+  (OR entre grupos externos, AND dentro). Mismos operadores que catalogo_core.
+- Elemento `product`: `product_productids` (ids WC), `product_quantity_min/max`,
+  `product_priced_individually`, `product_default_value`.
+- Ejemplo: Berna suspendido (WP 14467) + global 14384 «Colores rústicos». Ningún
+  producto tiene SKU todavía → hay que rellenarlos con la referencia.
+- El CSV nativo de TM EPO sale con avisos PHP de `otter-blocks` antes de la
+  cabecera: no usarlo.
+
+### Formato de intercambio `opciones-intercambio` v1 (dueño: export_import_opciones)
+Ver `plugins/export_import_opciones/openspec/changes/importar-exportar-tm-epo/specs/intercambio-opciones/spec.md`
+(XIO-01..07). **Ajustes pendientes tras las decisiones de §2**:
+- Productos: emparejar por **`sku` = `referencia`**; sin SKU → rechazo (se quita
+  la tabla de emparejado a mano de XIO-04 y del design AD-2/AD-5).
+- Opcionales: llevar su **`referencia`** (SKU/REF) además del código; un opcional
+  que es producto (`producto`) apunta por SKU.
+- Reimportaciones propias de panel-ab: por `id` (tabla de correspondencias
+  `origen_id ↔ id local` sigue valiendo para objetos de TM EPO sin SKU: grupos,
+  configuradores, reglas).
+
+### Plan
+1. Terminar `referencias-consistentes` (§3).
+2. `export_import_opciones`: WU-0..7 de su `tasks.md` (formato → importador con
+   simulación e idempotencia → exportador con ida y vuelta → página AdminOnly).
+3. `artesanos-epo-sync`: exportar primero, importar después (ver su propuesta).
+4. Change aparte en catalogo_core «opcional enlazado a artículo» (para los
+   elementos `product`, ≈ componente de BOM en SAP). Mientras, se importan como
+   opcional normal con aviso.
+5. Fase 2: API en vez de ficheros.
+
+## 5. Avisos técnicos aprendidos
+- `fs_db2::select()` devuelve **false** sin filas: nunca `(array)`.
+- `fs_checked_tables` impide que columnas nuevas de tablas existentes lleguen
+  desde el XML: añadirlas con `CatalogLegacyTableMigration::addColumnIfMissing`.
+- `Init::ensureCatalogTables()` solo corre en `upgrade()`.
+- `SELECT r.x, o.*`: `o.*` puede pisar columnas homónimas; usar alias.
+- `tpvmod.js` se versiona con la fecha: cambios del mismo día quedan en caché.
+- Controladores namespaced: `use` para cada modelo instanciado
+  (`ControllerModelImportsTest`).
+- catalogo_core nunca debe mencionar «tarifario» (`CatalogoCoreHookMarkersTest`).
+- Contexto local: `panel-ab/CLAUDE.local.md` y `.claude/settings.local.json`
+  (acceso a los plugins de artesanos), ambos excluidos de git en
+  `.git/info/exclude`.

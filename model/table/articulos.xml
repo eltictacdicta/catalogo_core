@@ -171,6 +171,11 @@
         <nulo>YES</nulo>
         <defecto>false</defecto>
     </columna>
+    <columna>
+        <nombre>id</nombre>
+        <tipo>serial</tipo>
+        <nulo>NO</nulo>
+    </columna>
     <restriccion>
         <nombre>ca_articulos_impuestos</nombre>
         <consulta>FOREIGN KEY (codimpuesto)
@@ -192,5 +197,9 @@
     <restriccion>
         <nombre>articulos_pkey</nombre>
         <consulta>PRIMARY KEY (referencia)</consulta>
+    </restriccion>
+    <restriccion>
+        <nombre>articulos_id_unique</nombre>
+        <consulta>UNIQUE (id)</consulta>
     </restriccion>
 </tabla>

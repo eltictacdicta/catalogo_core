@@ -5,7 +5,7 @@
 ### Requirement: REF-01 — Identidad del artículo
 
 Un artículo MUST tener `id` (entero, único, asignado automáticamente, nunca
-editable ni reutilizado) y `referencia` (clave primaria, varchar(40), obligatoria,
+editable ni reutilizado) y `referencia` (clave primaria, varchar(18), obligatoria,
 única, editable). La `referencia` es el número de SAP y el SKU de WooCommerce.
 
 #### Scenario: El id no cambia al corregir la referencia
@@ -21,7 +21,7 @@ referencia: las tablas con clave foránea por la cascada y las demás
 (`catalogo_articulo_opcional_grupo`, `catalogo_articulo_configurador`,
 `tarif_articulo_precios`, `articulosprov`) explícitamente. Las líneas de
 documentos de venta MUST conservar la referencia histórica. MUST rechazar el
-cambio si la referencia nueva ya existe, está vacía, supera 40 caracteres o si las
+cambio si la referencia nueva ya existe, está vacía, supera 18 caracteres o si las
 claves foráneas de la base de datos no están activas, sin modificar nada.
 
 #### Scenario: Grupos y configurador siguen al artículo
@@ -45,7 +45,7 @@ MUST mostrarse la referencia.
 ### Requirement: REF-04 — Identidad del opcional
 
 Un opcional MUST tener `id` (interno), `codigo` (interno, único, generado, **no
-editable** y no visible) y `referencia` (varchar(40), obligatoria, única,
+editable** y no visible) y `referencia` (varchar(18), obligatoria, única,
 editable: la REF / SKU). Las reglas MUST seguir apuntando por `codigo`, de modo que
 corregir la `referencia` nunca afecte a una regla.
 
@@ -79,9 +79,10 @@ motivo sin impedir el resto.
 
 ### Requirement: REF-06 — Migración sin inventar datos
 
-La migración MUST: añadir `id` y rellenarlo; ampliar `referencia` a 40 en todas las
-tablas que la guardan (quitando y recreando las claves foráneas en orden); crear
-`catalogo_opcionales.referencia` copiando `ref_sap`. Las referencias vacías o
+La migración MUST: añadir `id` y rellenarlo; crear `catalogo_opcionales.referencia`
+copiando `ref_sap` y, donde no haya, el `codigo` actual (decisión del usuario:
+el código es único y la REF se puede corregir después). La referencia de artículos
+no cambia de tipo (varchar 18). Las referencias vacías o
 repetidas MUST quedar en el informe de auditoría y la restricción de unicidad
 correspondiente MUST activarse solo cuando no quede ninguna. MUST ser idempotente.
 

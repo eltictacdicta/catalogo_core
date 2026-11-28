@@ -20,8 +20,9 @@ y de cualquier sincronización.
 3. Las líneas de documentos (presupuestos, pedidos, albaranes, facturas)
    **conservan la referencia con la que se vendieron** (no hay producción; se toma
    la opción recomendada).
-4. La referencia pasa de 18 a **40 caracteres** (número de material de SAP
-   S/4HANA).
+4. ~~La referencia pasa a 40 caracteres~~ **Revisado (2026-11-28): se queda en
+   18** (las referencias actuales no lo necesitan). La referencia de los opcionales
+   también es de 18, para que un SKU valga igual para artículo u opcional.
 
 ## Problemas que corrige (revisión 2026-11-28)
 
@@ -42,16 +43,15 @@ y de cualquier sincronización.
 
 1. **Auditoría previa (solo lectura)**: informe de referencias de artículo y de
    opcional que no cuadran (Ref SAP distinta de la referencia, vacías, repetidas,
-   de más de 40). Se revisa antes de migrar.
+   de más de 18 en el caso de las REF de opcionales). Se revisa antes de migrar.
 2. **Artículos**: columna `id` (entero, único, automático, rellenado para los
-   existentes); `referencia` a varchar(40) en `articulos` y en todas las tablas que
-   la guardan (catalogo_core, tarifario y clientes_facturacion).
+   existentes). La `referencia` no cambia de tipo (varchar 18).
 3. **Renombrado seguro** (`articulo::set_referencia`): actualiza también las
    tablas sin clave foránea, se niega si las claves foráneas no están activas y un
    test de esquema falla si aparece una tabla con `referencia` no cubierta.
 4. **Ref SAP única**: la referencia es el número de SAP; `tarif_articulos.ref` deja
    de editarse y se migra según el informe (lo que no cuadre se resuelve a mano).
-5. **Opcionales**: `catalogo_opcionales.referencia` (varchar 40, obligatoria,
+5. **Opcionales**: `catalogo_opcionales.referencia` (varchar 18, obligatoria,
    única, editable) desde `tarif_opcional_ext.ref_sap`; `codigo` no editable y
    fuera de la interfaz.
 6. **Importaciones** (Excel de artículos, CSV y Excel de opcionales, Excel de
