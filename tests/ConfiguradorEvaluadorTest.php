@@ -344,7 +344,8 @@ final class ConfiguradorEvaluadorTest extends TestCase
             array_keys($r)
         );
         $this->assertSame(
-            ['id', 'codigo', 'codigo_externo', 'nombre', 'exclusivo', 'visible', 'obligatorio', 'deshabilitado', 'origen', 'opcionales'],
+            ['id', 'codigo', 'codigo_externo', 'nombre', 'exclusivo', 'visible', 'obligatorio', 'deshabilitado', 'origen',
+                'cantidad_min', 'cantidad_max', 'cantidad_total', 'codigo_externo_cantidad', 'opcionales'],
             array_keys($r['grupos'][0])
         );
         $this->assertSame(
@@ -353,5 +354,73 @@ final class ConfiguradorEvaluadorTest extends TestCase
             array_keys($r['grupos'][0]['opcionales'][0])
         );
         $this->assertSame(['codigo', 'id_grupo', 'id_opcional', 'mensaje'], array_keys($r['errores'][0]));
+    }
+
+    // ---- CFG-24/25 unidades de un grupo ----
+
+    private function baldas(bool $exclusivo, ?int $min, ?int $max, ?string $codigoCantidad = null): array
+    {
+        return [
+            'precio_base' => 100.0,
+            'grupos' => [$this->grupo(5, 'BALDAS', [
+                $this->opc(51, 'A', 10.0, ['codigo_externo' => 'A']),
+                $this->opc(52, 'B', 12.0),
+            ], ['exclusivo' => $exclusivo, 'cantidad_min' => $min, 'cantidad_max' => $max,
+                'codigo_externo' => 'BALDA_TIPO', 'codigo_externo_cantidad' => $codigoCantidad])],
+            'sueltos' => [],
+            'flujos' => [],
+        ];
+    }
+
+    public function test_mixed_shelves_out_of_range(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(false, 1, 4), [$this->sel(5, 51, 3), $this->sel(5, 52, 2)]);
+
+        $this->assertSame(5, $r['grupos'][0]['cantidad_total']);
+        $this->assertSame(['cantidad_grupo_fuera_de_rango'], $this->codigosError($r));
+        $this->assertTrue($this->nodo($r, 5, 51)['cantidad_max'] >= 4, 'each value may take up to the group maximum');
+    }
+
+    public function test_mixed_shelves_in_range_are_priced_per_unit(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(false, 1, 4), [$this->sel(5, 51, 2), $this->sel(5, 52, 1)]);
+
+        $this->assertTrue($r['valido']);
+        $this->assertSame(132.0, $r['precio_total']);
+    }
+
+    public function test_min_of_one_makes_the_group_mandatory(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(true, 1, 6), []);
+
+        $this->assertTrue($r['grupos'][0]['obligatorio']);
+        $this->assertSame(['obligatorio_sin_elegir'], $this->codigosError($r));
+    }
+
+    public function test_group_without_range_behaves_as_before(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(false, null, null), [$this->sel(5, 51, 1), $this->sel(5, 52, 1)]);
+
+        $this->assertNull($r['grupos'][0]['cantidad_max']);
+        $this->assertTrue($r['valido']);
+    }
+
+    public function test_three_shelves_of_type_a_export_type_and_count(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(true, 1, 6, 'BALDA_CANT'), [$this->sel(5, 51, 3)]);
+
+        $this->assertTrue($r['valido']);
+        $this->assertSame([
+            ['caracteristica' => 'BALDA_TIPO', 'valor' => 'A', 'cantidad' => 3, 'sin_equivalente_externo' => false],
+            ['caracteristica' => 'BALDA_CANT', 'valor' => '3', 'cantidad' => 3, 'sin_equivalente_externo' => false],
+        ], $r['valores']);
+    }
+
+    public function test_without_quantity_code_a_quantity_stays_without_equivalent(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->baldas(true, 1, 6), [$this->sel(5, 51, 3)]);
+
+        $this->assertCount(1, $r['valores']);
+        $this->assertTrue($r['valores'][0]['sin_equivalente_externo']);
     }
 }

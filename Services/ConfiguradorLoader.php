@@ -74,16 +74,17 @@ final class ConfiguradorLoader
         $grupos = [];
         if ($idConfigurador > 0) {
             foreach ($this->rows(
-                'SELECT g.*, cg.obligatorio AS obligatorio_cfg FROM catalogo_opcional_grupos g'
+                'SELECT g.*, cg.obligatorio AS obligatorio_cfg, cg.cantidad_min AS cmin_cfg, cg.cantidad_max AS cmax_cfg FROM catalogo_opcional_grupos g'
                 . ' INNER JOIN catalogo_configurador_grupos cg ON g.id = cg.id_grupo'
                 . ' WHERE cg.id_configurador = ' . $idConfigurador . ' AND g.activo = TRUE'
                 . ' ORDER BY cg.orden ASC, g.nombre ASC;'
             ) as $g) {
                 $grupos[(int) $g['id']] = $this->grupo($g, self::bool($g['obligatorio_cfg'] ?? false), 'configurador');
+                $grupos[(int) $g['id']]['rango_cfg'] = [self::entero($g['cmin_cfg'] ?? null), self::entero($g['cmax_cfg'] ?? null)];
             }
         }
         foreach ($this->rows(
-            'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo FROM catalogo_opcional_grupos g'
+            'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo, ag.cantidad_min AS cmin_art, ag.cantidad_max AS cmax_art FROM catalogo_opcional_grupos g'
             . ' INNER JOIN catalogo_articulo_opcional_grupo ag ON g.id = ag.id_grupo'
             . ' WHERE ag.referencia = ' . $ref . ' AND g.activo = TRUE'
             . ' ORDER BY g.orden ASC, g.nombre ASC;'
@@ -95,6 +96,15 @@ final class ConfiguradorLoader
             } else {
                 $grupos[(int) $g['id']] = $this->grupo($g, $obligatorio, 'articulo');
             }
+            $grupos[(int) $g['id']]['rango_art'] = [self::entero($g['cmin_art'] ?? null), self::entero($g['cmax_art'] ?? null)];
+        }
+
+        // Rango de unidades del grupo: artículo → configurador → grupo; todo nulo = sin rango (CFG-23/24).
+        foreach ($grupos as $gid => $g) {
+            $niveles = [$g['rango_art'] ?? [null, null], $g['rango_cfg'] ?? [null, null], $g['rango_base']];
+            $informado = array_filter(array_merge(...$niveles), static fn ($v) => $v !== null) !== [];
+            [$grupos[$gid]['cantidad_min'], $grupos[$gid]['cantidad_max']] = $informado ? self::resolver_rango(...$niveles) : [null, null];
+            unset($grupos[$gid]['rango_art'], $grupos[$gid]['rango_cfg'], $grupos[$gid]['rango_base']);
         }
 
         $miembros = $grupos === [] ? [] : $this->rows(
@@ -112,7 +122,7 @@ final class ConfiguradorLoader
             . ' ORDER BY o.nombre ASC;'
         );
         $sueltosArt = $this->rows(
-            'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo'
+            'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo, ao.cantidad_min AS cantidad_min_articulo'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_articulo_opcional ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ' . $ref . ' AND o.activo = TRUE'
             . ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = o.id)'
@@ -161,7 +171,7 @@ final class ConfiguradorLoader
             $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase) + ['codigo_externo' => null];
             // El máximo directo (máximo por producto) siempre existe y siempre gana (CFG-23).
             $base['cantidad_max'] = max(1, (int) ($o['cantidad_max_articulo'] ?? $base['cantidad_max']));
-            $base['cantidad_min'] = min($base['cantidad_min'], $base['cantidad_max']);
+            $base['cantidad_min'] = min(self::entero($o['cantidad_min_articulo'] ?? null) ?? $base['cantidad_min'], $base['cantidad_max']);
             $base['obligatorio'] = self::bool($o['obligatorio_en_articulo'] ?? false);
             $base['origen'] = 'articulo';
             $sueltos[$id] = $base;
@@ -211,6 +221,8 @@ final class ConfiguradorLoader
             'exclusivo' => self::bool($g['exclusivo'] ?? true),
             'obligatorio' => $obligatorio,
             'origen' => $origen,
+            'codigo_externo_cantidad' => self::texto($g['codigo_externo_cantidad'] ?? null),
+            'rango_base' => [self::entero($g['cantidad_min'] ?? null), self::entero($g['cantidad_max'] ?? null)],
             'opcionales' => [],
         ];
     }

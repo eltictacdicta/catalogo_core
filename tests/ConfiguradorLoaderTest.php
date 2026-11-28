@@ -185,6 +185,18 @@ final class ConfiguradorLoaderTest extends TestCase
         $this->assertSame(count($small->selects), count($big->selects));
     }
 
+    public function test_group_range_is_narrowed_by_the_article(): void
+    {
+        $tablas = $this->tablasConConfigurador();
+        // Grupo 1: base 1–6; configurador sin rango; artículo con máximo 4.
+        $tablas['catalogo_configurador_grupos'][0] += ['cantidad_min' => 1, 'cantidad_max' => 6, 'cmin_cfg' => null, 'cmax_cfg' => null];
+        $tablas['catalogo_articulo_opcional_grupo'][0] += ['cantidad_min' => 1, 'cantidad_max' => 6, 'cmin_art' => null, 'cmax_art' => 4];
+        $datos = $this->loader(new ConfiguradorLoaderFakeDb($tablas))->cargar('REF', 'GEN', 100.0);
+
+        $this->assertSame([1, 4], [$datos['grupos'][0]['cantidad_min'], $datos['grupos'][0]['cantidad_max']]);
+        $this->assertSame([null, null], [$datos['grupos'][1]['cantidad_min'], $datos['grupos'][1]['cantidad_max']], 'no range anywhere = no range');
+    }
+
     public function test_range_resolution_is_field_by_field(): void
     {
         $this->assertSame([1, 4], ConfiguradorLoader::resolver_rango([null, 4], [null, null], [1, 6]));

@@ -36,7 +36,9 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *
  * Resultado (contrato CFG-08; añadir claves es compatible, quitar o renombrar no):
  *   grupos: list<{id, codigo, codigo_externo, nombre, exclusivo, visible,
- *           obligatorio, deshabilitado, origen, opcionales: list<Nodo>}>
+ *           obligatorio, deshabilitado, origen, cantidad_min, cantidad_max,
+ *           cantidad_total, codigo_externo_cantidad, opcionales: list<Nodo>}>
+ *     cantidad_min/max nulos = el grupo no tiene rango de unidades
  *   sueltos: list<Nodo>
  *     Nodo = {id, codigo, codigo_externo, nombre, descripcion, visible, obligatorio,
  *             deshabilitado, preseleccionado, cantidad_min, cantidad_max,
@@ -44,7 +46,8 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *     origen ∈ configurador | articulo (CFG-17)
  *   errores: list<{codigo, id_grupo, id_opcional, mensaje}>
  *     codigo ∈ obligatorio_sin_elegir | exclusivo_multiple |
- *              cantidad_fuera_de_rango | no_disponible | desconocido
+ *              cantidad_fuera_de_rango | cantidad_grupo_fuera_de_rango |
+ *              no_disponible | desconocido
  *   valido: bool
  *   precio_base: float
  *   lineas: list<{id_opcional, cantidad, precio_unitario, importe}> (una por opcional)
@@ -75,9 +78,16 @@ final class ConfiguradorEvaluador
                 continue;
             }
             $id = (int) $g['id'];
+            $gMin = isset($g['cantidad_min']) ? (int) $g['cantidad_min'] : null;
+            $gMax = isset($g['cantidad_max']) ? (int) $g['cantidad_max'] : null;
             $nodos = [];
             foreach ($g['opcionales'] as $o) {
-                $nodos[(int) $o['id']] = $this->nodo($o + ['origen' => $g['origen'] ?? 'articulo'], false, $sel[$id . ':' . (int) $o['id']] ?? 0);
+                $nodo = $this->nodo($o + ['origen' => $g['origen'] ?? 'articulo'], false, $sel[$id . ':' . (int) $o['id']] ?? 0);
+                if ($gMax !== null) {
+                    // Las unidades del grupo pueden ir todas en un valor («3 baldas tipo A»).
+                    $nodo['cantidad_max'] = max($nodo['cantidad_max'], $gMax);
+                }
+                $nodos[(int) $o['id']] = $nodo;
             }
             $grupos[$id] = [
                 'id' => $id,
@@ -86,9 +96,13 @@ final class ConfiguradorEvaluador
                 'nombre' => (string) $g['nombre'],
                 'exclusivo' => (bool) $g['exclusivo'],
                 'visible' => true,
-                'obligatorio' => (bool) $g['obligatorio'],
+                'obligatorio' => (bool) $g['obligatorio'] || ($gMin !== null && $gMin >= 1),
                 'deshabilitado' => false,
                 'origen' => (string) ($g['origen'] ?? 'articulo'),
+                'cantidad_min' => $gMin,
+                'cantidad_max' => $gMax,
+                'cantidad_total' => array_sum(array_column($nodos, 'cantidad')),
+                'codigo_externo_cantidad' => $g['codigo_externo_cantidad'] ?? null,
                 'opcionales' => $nodos,
             ];
             $grupoPorCodigo[(string) $g['codigo']] = $id;
@@ -406,6 +420,17 @@ final class ConfiguradorEvaluador
             if ($g['obligatorio'] && ($elegidosPorGrupo[$gid] ?? 0) === 0) {
                 $errores[] = $this->error('obligatorio_sin_elegir', $gid, 0, 'Hay que elegir una opción en «' . $g['nombre'] . '».');
             }
+            if ($g['cantidad_max'] !== null && $g['visible'] && $g['cantidad_total'] > 0) {
+                $min = max(1, (int) $g['cantidad_min']);
+                if ($g['cantidad_total'] < $min || $g['cantidad_total'] > $g['cantidad_max']) {
+                    $errores[] = $this->error(
+                        'cantidad_grupo_fuera_de_rango',
+                        $gid,
+                        0,
+                        'Las unidades de «' . $g['nombre'] . '» deben estar entre ' . $min . ' y ' . $g['cantidad_max'] . '.'
+                    );
+                }
+            }
             foreach ($g['opcionales'] as $oid => $n) {
                 if ($n['obligatorio'] && !isset($opcionalObligatorio[$oid])) {
                     $opcionalObligatorio[$oid] = [$gid, $n['nombre']];
@@ -451,12 +476,22 @@ final class ConfiguradorEvaluador
                 $porOpcional[$oid] = ['cantidad' => $cantidad, 'precio' => $nodo['precio']] + ($porOpcional[$oid] ?? []);
             }
 
+            // Grupo exclusivo con código de cantidad: tipo = valor y, aparte, cantidad = N (CFG-25).
+            $cantidadAparte = $gid > 0 && $grupos[$gid]['exclusivo'] && ($grupos[$gid]['codigo_externo_cantidad'] ?? null) !== null;
             $valores[] = [
                 'caracteristica' => $gid === 0 ? null : (($grupos[$gid]['codigo_externo'] ?? null) ?: $grupos[$gid]['codigo']),
                 'valor' => ($nodo['codigo_externo'] ?? null) ?: $nodo['codigo'],
                 'cantidad' => $cantidad,
-                'sin_equivalente_externo' => $gid === 0 || $cantidad > 1,
+                'sin_equivalente_externo' => $gid === 0 || ($cantidad > 1 && !$cantidadAparte),
             ];
+            if ($cantidadAparte) {
+                $valores[] = [
+                    'caracteristica' => $grupos[$gid]['codigo_externo_cantidad'],
+                    'valor' => (string) $cantidad,
+                    'cantidad' => $cantidad,
+                    'sin_equivalente_externo' => false,
+                ];
+            }
         }
 
         $lineas = [];
