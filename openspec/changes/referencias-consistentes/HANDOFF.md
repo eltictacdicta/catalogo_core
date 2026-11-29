@@ -8,8 +8,8 @@ Fecha: 2026-11-29 (actualizado). Documento para retomar el trabajo en otra sesi�
 |---|---|---|
 | Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y subido. Falta archivar el SDD `configurador-opcionales`. |
 | Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0, WU-1, WU-2 y WU-4 hechos; WU-3, WU-5 y WU-6 pendientes. |
-| Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/` | Formato, planificador, aplicador y exportador sobre puertos (65 tests). Faltan WU-8 (adaptadores reales de catalogo_core), WU-6 (página) y 7.2. Repo git local **sin remoto**. |
-| Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/` | Exportar, importar con simulación, copia y deshacer, CLI y página (80 tests). Falta 0.2 (SKU de SAP en WooCommerce). Repo git local **sin remoto**. |
+| Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/` | Formato, planificador, aplicador y exportador sobre puertos (65 tests). Faltan WU-8 (adaptadores reales de catalogo_core), WU-6 (página) y 7.2. Repo privado `eltictacdicta/export_import_opciones`. |
+| Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/` | Exportar, importar con simulación, copia y deshacer, CLI y página (80 tests). Falta 0.2 (SKU de SAP en WooCommerce). Repo privado `eltictacdicta/artesanos-epo-sync`. |
 
 Copias de la base de ddev: `antes-referencias-40` (antes de WU-1) y `antes-referencia-opcionales` (antes de WU-4): `ddev snapshot restore <nombre>`.
 
