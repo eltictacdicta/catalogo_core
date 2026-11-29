@@ -50,4 +50,11 @@ final class ImportacionIdReferenciaTest extends TestCase
         $this->assertSame('id repetido en el fichero', R::decidir('2', 'Z', 'Z', '2', $rep)['motivo']);
         $this->assertSame(R::CREAR, R::decidir('', 'Y', null, null, $rep)['accion'], 'empty ids are not repeats');
     }
+
+    public function test_ids_are_compared_by_value(): void
+    {
+        $rep = R::repetidos([['id' => '1', 'referencia' => 'A'], ['id' => '01', 'referencia' => 'B']]);
+        $this->assertSame('id repetido en el fichero', R::decidir('01', 'B', 'X', null, $rep)['motivo']);
+        $this->assertSame(R::ACTUALIZAR, R::decidir('01', 'OLD', 'OLD', '1', self::SIN)['accion'], 'its own reference');
+    }
 }

@@ -37,7 +37,7 @@ final class ImportacionIdReferencia
     {
         $vistos = ['id' => [], 'referencia' => []];
         foreach ($filas as $f) {
-            foreach (['id' => trim((string) ($f['id'] ?? '')), 'referencia' => mb_strtolower(trim((string) ($f['referencia'] ?? '')))] as $campo => $valor) {
+            foreach (['id' => self::id((string) ($f['id'] ?? '')), 'referencia' => mb_strtolower(trim((string) ($f['referencia'] ?? '')))] as $campo => $valor) {
                 if ($valor !== '') {
                     $vistos[$campo][$valor] = ($vistos[$campo][$valor] ?? 0) + 1;
                 }
@@ -50,6 +50,14 @@ final class ImportacionIdReferencia
         ];
     }
 
+    /** One spelling per id: "01" and "1" are the same row of the database. Non-digits stay as given. */
+    public static function id(string $id): string
+    {
+        $id = trim($id);
+
+        return ctype_digit($id) ? (ltrim($id, '0') ?: '0') : $id;
+    }
+
     /**
      * @param ?string $referenciaDelId referencia actual del objeto con ese id (null: no existe)
      * @param ?string $idDeLaReferencia id del objeto que ya usa la referencia (null: libre)
@@ -58,7 +66,8 @@ final class ImportacionIdReferencia
      */
     public static function decidir(string $id, string $referencia, ?string $referenciaDelId, ?string $idDeLaReferencia, array $repetidos, bool $soloActualizar = false): array
     {
-        $id = trim($id);
+        $id = self::id($id);
+        $idDeLaReferencia = $idDeLaReferencia === null ? null : self::id($idDeLaReferencia);
         $referencia = trim($referencia);
         $rechazo = static fn (string $motivo): array => ['accion' => self::RECHAZAR, 'motivo' => $motivo, 'renombrar' => false];
 
