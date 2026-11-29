@@ -76,8 +76,8 @@ final class ReferenciasMigration
             return;
         }
 
-        $vacias = $db->select("SELECT id FROM catalogo_opcionales WHERE referencia IS NULL OR referencia = '' LIMIT 1;");
-        if (!$nueva && !$vacias) {
+        // Con la restricción única puesta, la migración está completa; si falló, se reintenta.
+        if (!$nueva && self::opcionalesConReferenciaUnica($db)) {
             return;
         }
 
@@ -129,16 +129,33 @@ final class ReferenciasMigration
                 continue;
             }
             $id = (int) $f['id'];
-            foreach ([trim((string) ($f['ref_sap'] ?? '')), trim((string) $f['codigo']), 'OPC' . $id] as $candidata) {
+            $elegida = null;
+            foreach ([trim((string) ($f['ref_sap'] ?? '')), trim((string) $f['codigo'])] as $candidata) {
                 if ($candidata !== '' && mb_strlen($candidata) <= 18 && !isset($usadas[mb_strtolower($candidata)])) {
-                    $usadas[mb_strtolower($candidata)] = true;
-                    $res[$id] = $candidata;
+                    $elegida = $candidata;
                     break;
                 }
             }
+            // Último recurso: OPC<id>, y OPC<id>-<n> si ya lo usa otro.
+            for ($n = 0; $elegida === null; $n++) {
+                $candidata = 'OPC' . $id . ($n > 0 ? '-' . $n : '');
+                if (!isset($usadas[mb_strtolower($candidata)])) {
+                    $elegida = $candidata;
+                }
+            }
+            $usadas[mb_strtolower($elegida)] = true;
+            $res[$id] = $elegida;
         }
 
         return $res;
+    }
+
+    private static function opcionalesConReferenciaUnica(\fs_db2 $db): bool
+    {
+        return (bool) (self::postgres()
+            ? $db->select("SELECT 1 FROM information_schema.table_constraints WHERE table_name = 'catalogo_opcionales'"
+                . " AND constraint_name = 'catalogo_opcionales_referencia_unique' LIMIT 1;")
+            : $db->select("SHOW INDEX FROM catalogo_opcionales WHERE Key_name = 'catalogo_opcionales_referencia_unique';"));
     }
 
     private static function columnaExiste(\fs_db2 $db, string $tabla, string $columna): bool

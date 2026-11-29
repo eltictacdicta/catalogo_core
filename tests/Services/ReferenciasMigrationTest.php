@@ -93,4 +93,12 @@ final class ReferenciasMigrationTest extends TestCase
             ['id' => 5, 'codigo' => 'Blanco', 'referencia' => null],
         ]));
     }
+
+    public function test_the_last_resort_reference_never_collides(): void
+    {
+        $this->assertSame([2 => 'OPC2-1'], ReferenciasMigration::referenciasIniciales([
+            ['id' => 1, 'codigo' => 'OPC2', 'referencia' => 'OPC2'],
+            ['id' => 2, 'codigo' => '1234567890123456789', 'referencia' => null, 'ref_sap' => 'opc2'],
+        ]));
+    }
 }

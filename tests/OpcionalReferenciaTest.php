@@ -67,6 +67,22 @@ final class OpcionalReferenciaTest extends TestCase
         $this->assertSame('OPC0042', $o->referencia);
     }
 
+    public function test_an_automatic_reference_skips_one_already_taken(): void
+    {
+        $o = $this->opcional(['id' => null, 'codigo' => 'OPC0002', 'referencia' => ''], ['OPC0002' => 1, 'OPC0002-1' => 4]);
+
+        $this->assertTrue($o->test());
+        $this->assertSame('OPC0002-2', $o->referencia);
+    }
+
+    public function test_an_automatic_reference_from_a_long_code_fits_in_18(): void
+    {
+        $o = $this->opcional(['id' => null, 'codigo' => 'ABCDEFGHIJKLMNOPQRST', 'referencia' => '']);
+
+        $this->assertTrue($o->test());
+        $this->assertSame('ABCDEFGHIJKLMN', $o->referencia);
+    }
+
     public function test_ref_sap_is_an_alias_of_the_reference(): void
     {
         $o = new class() extends \FSFramework\model\tarif_opcional {

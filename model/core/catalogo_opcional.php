@@ -709,6 +709,21 @@ class catalogo_opcional extends \fs_model
         return false;
     }
 
+    /**
+     * REF de un alta automática (alta rápida, importadores) que no la trae: el código si
+     * cabe en 18 y está libre; si no, el código recortado con un sufijo -n libre.
+     */
+    private function referencia_automatica(): string
+    {
+        $base = mb_substr($this->codigo, 0, 14);
+        $candidata = mb_strlen($this->codigo) <= 18 ? $this->codigo : $base;
+        for ($n = 1; ($otro = $this->get_by_referencia($candidata)) && $otro->id != $this->id; $n++) {
+            $candidata = $base . '-' . $n;
+        }
+
+        return $candidata;
+    }
+
     public function get_new_codigo()
     {
         $data = $this->db->select('SELECT MAX(id) as max_id FROM ' . $this->table_name . ';');
@@ -805,8 +820,7 @@ class catalogo_opcional extends \fs_model
         }
         $this->referencia = $this->no_html(trim((string) $this->referencia));
         if ($this->referencia === '') {
-            // Altas automáticas (alta rápida, importadores) sin REF: la del código, como en la migración.
-            $this->referencia = $this->codigo;
+            $this->referencia = $this->referencia_automatica();
         }
         $this->nombre = $this->no_html($this->nombre);
         $this->descripcion = $this->no_html($this->descripcion);
