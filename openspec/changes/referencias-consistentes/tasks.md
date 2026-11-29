@@ -29,6 +29,9 @@ copia (`ddev snapshot`) y se ensaya allí.
 
 ## WU-5 — Importaciones (REF-05)
 - [ ] 5.1 Excel de artículos, CSV y Excel de opcionales: columnas `id` + `referencia`, emparejado por id, renombrado seguro, rechazos con motivo.
+  - [x] Excel de artículos (`ImportacionIdReferencia` + `process_excel_wizard_dispatch.php`; exportación con «Id (No editar)»).
+  - [ ] CSV de opcionales (`opcionales_import_v1` identifica por `codigo_opcional` y puede renombrar el código: choca con REF-04).
+  - [ ] Excel de opcionales (`OpcionalExcelImportWizardService`).
 - [ ] 5.2 Exportaciones con `id` y `referencia`.
 
 ## WU-6 — Cierre
