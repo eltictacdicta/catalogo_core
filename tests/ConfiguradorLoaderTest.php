@@ -45,7 +45,7 @@ final class ConfiguradorLoaderFakeDb
     {
         $this->selects[] = $sql;
         // Orden: la consulta de sueltos menciona la tabla puente en su NOT EXISTS.
-        foreach (['catalogo_opcional_precios', 'catalogo_configurador_opcionales', 'catalogo_configurador_grupos',
+        foreach (['catalogo_articulo_opcional_precios', 'catalogo_opcional_precios', 'catalogo_configurador_opcionales', 'catalogo_configurador_grupos',
             'catalogo_articulo_opcional', 'catalogo_opcional_grupo_rel', 'catalogo_articulo_opcional_grupo', 'articulos'] as $tabla) {
             if (str_contains($sql, 'FROM ' . $tabla . ' ') || str_contains($sql, 'JOIN ' . $tabla . ' ')) {
                 // Como fs_db2: sin filas devuelve false, no [].
@@ -215,6 +215,27 @@ final class ConfiguradorLoaderTest extends TestCase
 
         $this->assertSame(12.0, $datos['grupos'][0]['opcionales'][0]['precio_unitario'], 'list price over base price');
         $this->assertSame(25.0, $datos['grupos'][0]['opcionales'][1]['precio_unitario'], 'list percentage over the base');
+    }
+
+    public function test_the_article_price_wins_over_the_list_and_the_percentage(): void
+    {
+        $tablas = $this->tablas(1, 3);
+        $tablas['catalogo_opcional_grupo_rel'][1]['tipo_precio'] = 'porcentaje';
+        $tablas['catalogo_opcional_grupo_rel'][1]['porcentaje'] = 5;
+        $tablas['catalogo_articulo_opcional_precios'] = [
+            ['id_opcional' => 101, 'precio' => 47],
+            ['id_opcional' => 102, 'precio' => 30],
+        ];
+        $db = new ConfiguradorLoaderFakeDb($tablas);
+        $datos = $this->loader($db)->cargar('REF', 'GEN', 250.0);
+
+        $opcionales = $datos['grupos'][0]['opcionales'];
+        $this->assertSame(47.0, $opcionales[0]['precio_unitario'], 'article price over the list price');
+        $this->assertSame(30.0, $opcionales[1]['precio_unitario'], 'article price over the percentage');
+        $this->assertSame(12.0, $opcionales[2]['precio_unitario'], 'no article price: the list price');
+        $consulta = implode("\n", array_filter($db->selects, fn ($q) => str_contains($q, 'catalogo_articulo_opcional_precios')));
+        $this->assertStringContainsString("referencia = 'REF'", $consulta);
+        $this->assertStringContainsString("codlista = 'GEN'", $consulta);
     }
 
     public function test_service_is_read_only_and_returns_the_contract(): void

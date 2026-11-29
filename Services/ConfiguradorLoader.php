@@ -27,7 +27,8 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * flujos (FlujoResolver, también en lote). Nunca una consulta por opcional.
  *
  * El precio unitario replica `catalogo_opcional::precio_para_articulo()` con
- * los precios ya leídos (ese método consulta por opcional).
+ * los precios ya leídos (ese método consulta por opcional); el precio del
+ * opcional para el artículo (catalogo_articulo_opcional_precios) gana a todo.
  */
 final class ConfiguradorLoader
 {
@@ -141,6 +142,15 @@ final class ConfiguradorLoader
                 . ' AND id_opcional IN (' . implode(',', $ids) . ');'
             ) as $p) {
                 $precios[(int) $p['id_opcional']] = $p;
+            }
+            // El precio del opcional para este artículo en la lista gana al de la lista.
+            foreach ($this->rows(
+                'SELECT id_opcional, precio FROM catalogo_articulo_opcional_precios'
+                . ' WHERE referencia = ' . $this->db()->var2str($referencia)
+                . ' AND codlista = ' . $this->db()->var2str($codlista)
+                . ' AND id_opcional IN (' . implode(',', $ids) . ');'
+            ) as $p) {
+                $precios[(int) $p['id_opcional']] = ['precio' => $p['precio'], 'porcentaje' => null, 'por_articulo' => true];
             }
         }
 
@@ -260,6 +270,9 @@ final class ConfiguradorLoader
      */
     public static function precio_unitario(array $o, ?array $lista, float $base): float
     {
+        if (!empty($lista['por_articulo'])) {
+            return (float) $lista['precio'];
+        }
         if (($o['tipo_precio'] ?? '') === 'porcentaje') {
             $porcentaje = ($lista !== null && $lista['porcentaje'] !== null && $lista['porcentaje'] !== '')
                 ? $lista['porcentaje']

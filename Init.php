@@ -317,6 +317,7 @@ final class Init
         self::touchNamespacedModel('catalogo_lista_precio');
         self::touchNamespacedModel('catalogo_opcional');
         self::touchNamespacedModel('catalogo_articulo_opcional');
+        self::touchNamespacedModel('catalogo_articulo_opcional_precio');
 
         // tarif_tarifas debe existir antes de las tablas con FK.
         self::ensureFamiliasTarifaTables();

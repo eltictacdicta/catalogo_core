@@ -85,6 +85,15 @@ Copias de la base de ddev: `antes-referencias-40` (antes de WU-1) y `antes-refer
   alias mágicos de `referencia`: `tarif_opcional_ext` ya no se lee ni se escribe
   (queda como origen de la migración y para `ReferenciasAuditoria`, que audita el
   estado anterior). Fichas y listado muestran REF; el código ya no se edita.
+- **Precio del opcional por artículo** (hecho, 2026-11-29; decisión del usuario: la misma
+  Ref ERP con distinto precio es UN opcional): tabla `catalogo_articulo_opcional_precios`
+  (referencia, id_opcional, codlista, precio; FK en cascada a artículo, opcional y lista).
+  Gana al precio de la lista en `ConfiguradorLoader` (configurador, simulador, TPV) y en
+  `tarif_catalogo_view` (celda, vista previa; editar la celda cambia el precio propio si lo
+  hay). Solo lo rellena `OpcionalExcelRowImporter`: identidad por REF sin espacios, la
+  primera fila fija el precio de la tarifa y las demás con otro importe fijo lo guardan por
+  artículo. Pendiente: las exportaciones por opcional (JSON del catálogo, CSV de opcionales)
+  siguen dando el precio general; no hay pantalla para editarlo.
 - **WU-5 — Importaciones (REF-05)**: Excel de artículos
   (`ArticuloExcelImportWizardService`), CSV opcionales (`OpcionalCsvFormat`
   columnas `sku_producto,codigo_opcional,...` → añadir `id` y `referencia`), Excel
