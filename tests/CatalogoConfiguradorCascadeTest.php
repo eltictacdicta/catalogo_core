@@ -28,7 +28,7 @@ final class CatalogoConfiguradorCascadeTest extends TestCase
             'grupo' => ['catalogo_opcional_grupo.php', 'delete', 'delete_all_from_grupo'],
             'opcional' => ['catalogo_opcional.php', 'delete', 'delete_all_from_opcional'],
             'flujo' => ['catalogo_flujo.php', 'delete', 'delete_all_from_flujo'],
-            'articulo' => ['articulo.php', 'deleteFlujoAssignments', 'delete_all_from_articulo'],
+            'articulo' => ['articulo.php', 'deleteOpcionalAssignments', 'delete_all_from_articulo'],
         ];
     }
 
@@ -49,6 +49,12 @@ final class CatalogoConfiguradorCascadeTest extends TestCase
                 $file . ': a failed DELETE must keep the configurator rows'
             );
         }
+    }
+
+    public function test_deleting_an_article_drops_its_direct_group_assignments(): void
+    {
+        $this->assertStringContainsString('$this->deleteOpcionalAssignments();', $this->methodBody('articulo.php', 'delete'));
+        $this->assertStringContainsString('DELETE FROM catalogo_articulo_opcional_grupo', $this->methodBody('articulo.php', 'deleteOpcionalAssignments'));
     }
 
     public function test_deleting_a_configurator_never_touches_shared_entities(): void

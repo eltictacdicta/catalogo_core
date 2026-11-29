@@ -1100,6 +1100,7 @@ class articulo extends \fs_model
         // FLC-09: only a successful owning DELETE may drop the flow
         // assignments, so a failed delete leaves the flow definitions intact.
         $this->deleteFlujoAssignments();
+        $this->deleteOpcionalAssignments();
         $this->set_imagen(FALSE);
         $this->exists = FALSE;
 
@@ -1127,7 +1128,20 @@ class articulo extends \fs_model
         }
 
         $this->flujo_articulo_model()->delete_all_from_referencia((string) $this->referencia);
+    }
+
+    /**
+     * Configurador asignado y grupos asignados directamente: sin clave foránea,
+     * así que se borran aquí; si no, un artículo nuevo con la misma referencia los heredaría.
+     */
+    private function deleteOpcionalAssignments(): void
+    {
         $this->configurador_model()?->delete_all_from_articulo((string) $this->referencia);
+
+        $sql = "DELETE FROM catalogo_articulo_opcional_grupo" . self::PK_REFERENCIA . $this->var2str($this->referencia) . ";";
+        if (!$this->db->exec($sql)) {
+            $this->new_error_msg('No se pudieron borrar los grupos de opcionales del artículo ' . $this->referencia . '.');
+        }
     }
 
     /**

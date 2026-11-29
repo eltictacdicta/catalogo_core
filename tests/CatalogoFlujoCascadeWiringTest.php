@@ -455,12 +455,13 @@ final class CatalogoFlujoCascadeWiringTest extends TestCase
             [
                 "DELETE FROM articulos WHERE referencia = 'ART1';",
                 "DELETE FROM articulosprov WHERE referencia = 'ART1';",
+                "DELETE FROM catalogo_articulo_opcional_grupo WHERE referencia = 'ART1';",
             ],
             $db->executed,
             'the MySQL driver prepares one statement per exec(): never chain them in a single call'
         );
         $this->assertSame(
-            ['exec', 'exec', 'cascade:referencia:ART1'],
+            ['exec', 'exec', 'cascade:referencia:ART1', 'exec'],
             $journal->events,
             'the article flow cleanup must run only after the owning row DELETE succeeds'
         );
