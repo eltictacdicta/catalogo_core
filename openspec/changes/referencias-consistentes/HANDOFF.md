@@ -7,7 +7,7 @@ Fecha: 2026-11-29 (actualizado). Documento para retomar el trabajo en otra sesi�
 | Trabajo | Dónde | Estado |
 |---|---|---|
 | Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y subido. Falta archivar el SDD `configurador-opcionales`. |
-| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0, WU-1, WU-2 y WU-4 hechos; WU-3, WU-5 y WU-6 pendientes. |
+| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0..WU-4 hechos (WU-3.3: migrar staging con `tarifario/tools/migrar_ref_sap.php`); WU-5 y WU-6 pendientes. |
 | Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/` | Formato, planificador, aplicador y exportador sobre puertos (65 tests). Faltan WU-8 (adaptadores reales de catalogo_core), WU-6 (página) y 7.2. Repo privado `eltictacdicta/export_import_opciones`. |
 | Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/` | Exportar, importar con simulación, copia y deshacer, CLI y página (80 tests). Falta 0.2 (SKU de SAP en WooCommerce). Repo privado `eltictacdicta/artesanos-epo-sync`. |
 
@@ -71,10 +71,18 @@ Copias de la base de ddev: `antes-referencias-40` (antes de WU-1) y `antes-refer
 
 ### Queda
 (WU-2 ya hecho, ver arriba.)
-- **WU-3 — Ref SAP única (REF-03)**: `tarif_articulos.ref` deja de editarse
-  (tarifario muestra la referencia como «Ref SAP»); migrar con la auditoría donde
-  exista la tabla (staging). Excel de tarifario: «Codigo (No editar)» → `id`,
-  «Ref SAP» → `referencia`.
+- **WU-3 — Ref SAP única (REF-03)** (hecho en código; falta 3.3, migrar staging):
+  la Ref SAP es la `referencia`. `tarif_articulos.ref` ya no se edita ni se escribe
+  (celda del listado de solo lectura con la referencia; la importación JSON lo ignora);
+  solo se lee como respaldo para artículos sin migrar (importador Excel, CSV de
+  opcionales, índice de modelos del importador de opcionales). Importador Excel del
+  catálogo: empareja por «Id (No editar)» (`articulos.id`), si no por referencia, si no
+  por la `ref` antigua, y renombra con el renombrado seguro cuando la referencia no es la
+  Ref SAP (importar también migra). Altas: referencia = Ref SAP (máx. 18). Exportaciones
+  Excel: «Id (No editar)» + «Ref SAP:» = referencia. **No** se usa «Codigo (No editar)»
+  como id: los ficheros antiguos llevan ahí la referencia y una numérica renombraría otro
+  artículo. Migración masiva: `tarifario/tools/migrar_ref_sap.php` (simula; `--apply`
+  renombra; omite larga/repetida/ocupada). En ddev no hay `tarif_articulos`.
 - **WU-4 — Opcionales (REF-04)** (hecho): `catalogo_opcionales.referencia`
   varchar(18), NOT NULL, UNIQUE, añadida y rellenada por
   `ReferenciasMigration::migrarOpcionalesIfNeeded()` (desde `ref_sap`; si falta, es
