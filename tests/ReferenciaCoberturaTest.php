@@ -22,8 +22,8 @@ final class ReferenciaCoberturaTest extends TestCase
 
         foreach ($this->tablasConReferencia() as $tabla => $xml) {
             ++$vistas;
-            if ($tabla === 'articulos') {
-                continue; // la propia clave primaria
+            if ($tabla === 'articulos' || $tabla === 'catalogo_opcionales') {
+                continue; // la propia clave primaria; la REF del opcional no apunta a un artículo (REF-04)
             }
             if ($this->tieneFkEnCascada($xml)) {
                 continue;

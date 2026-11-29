@@ -15,7 +15,10 @@ class catalogo_opcional extends \fs_model
     public const TIPO_PRECIO_PORCENTAJE = 'porcentaje';
 
     public $id;
+    /** @var string|null Código interno, generado y no editable: lo usan las reglas (REF-04). */
     public $codigo;
+    /** @var string|null REF / SKU visible: obligatoria, única, editable, 18 caracteres (REF-04). */
+    public $referencia;
     public $nombre;
     public $descripcion;
     public $precio;
@@ -38,6 +41,7 @@ class catalogo_opcional extends \fs_model
         if ($data) {
             $this->id = intval($data['id']);
             $this->codigo = $data['codigo'];
+            $this->referencia = $data['referencia'] ?? null;
             $this->nombre = $data['nombre'];
             $this->descripcion = $data['descripcion'];
             $this->precio = floatval($data['precio']);
@@ -61,6 +65,7 @@ class catalogo_opcional extends \fs_model
         } else {
             $this->id = null;
             $this->codigo = null;
+            $this->referencia = null;
             $this->nombre = '';
             $this->descripcion = '';
             $this->precio = 0.0;
@@ -693,6 +698,17 @@ class catalogo_opcional extends \fs_model
         return false;
     }
 
+    public function get_by_referencia($referencia)
+    {
+        $data = $this->db->select('SELECT * FROM ' . $this->table_name
+            . ' WHERE referencia = ' . $this->var2str($referencia) . ';');
+        if ($data) {
+            return new static($data[0]);
+        }
+
+        return false;
+    }
+
     public function get_new_codigo()
     {
         $data = $this->db->select('SELECT MAX(id) as max_id FROM ' . $this->table_name . ';');
@@ -784,6 +800,14 @@ class catalogo_opcional extends \fs_model
     public function test()
     {
         $this->codigo = $this->no_html(trim((string) $this->codigo));
+        if ($this->codigo === '') {
+            $this->codigo = $this->get_new_codigo();
+        }
+        $this->referencia = $this->no_html(trim((string) $this->referencia));
+        if ($this->referencia === '') {
+            // Altas automáticas (alta rápida, importadores) sin REF: la del código, como en la migración.
+            $this->referencia = $this->codigo;
+        }
         $this->nombre = $this->no_html($this->nombre);
         $this->descripcion = $this->no_html($this->descripcion);
 
@@ -800,6 +824,17 @@ class catalogo_opcional extends \fs_model
         $existente = $this->get_by_codigo($this->codigo);
         if ($existente && $existente->id != $this->id) {
             $this->new_error_msg('Ya existe un opcional con el código: ' . $this->codigo);
+            return false;
+        }
+
+        if (mb_strlen($this->referencia) > 18) {
+            $this->new_error_msg('Referencia de opcional no válida. Debe tener entre 1 y 18 caracteres.');
+            return false;
+        }
+
+        $existente = $this->get_by_referencia($this->referencia);
+        if ($existente && $existente->id != $this->id) {
+            $this->new_error_msg('Ya existe un opcional con la referencia: ' . $this->referencia);
             return false;
         }
 
@@ -855,6 +890,7 @@ class catalogo_opcional extends \fs_model
         if ($this->exists()) {
             $sql = 'UPDATE ' . $this->table_name . ' SET '
                 . 'codigo = ' . $this->var2str($this->codigo)
+                . ', referencia = ' . $this->var2str($this->referencia)
                 . ', nombre = ' . $this->var2str($this->nombre)
                 . ', descripcion = ' . $this->var2str($this->descripcion)
                 . ', precio = ' . $this->var2str($this->precio)
@@ -866,8 +902,9 @@ class catalogo_opcional extends \fs_model
                 . ', imagen = ' . $this->var2str($this->imagen)
                 . ' WHERE id = ' . $this->intval($this->id) . ';';
         } else {
-            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, nombre, descripcion, precio, tipo_precio, porcentaje, activo, cantidad_min, cantidad_max, imagen) VALUES ('
+            $sql = 'INSERT INTO ' . $this->table_name . ' (codigo, referencia, nombre, descripcion, precio, tipo_precio, porcentaje, activo, cantidad_min, cantidad_max, imagen) VALUES ('
                 . $this->var2str($this->codigo) . ','
+                . $this->var2str($this->referencia) . ','
                 . $this->var2str($this->nombre) . ','
                 . $this->var2str($this->descripcion) . ','
                 . $this->var2str($this->precio) . ','
@@ -1052,7 +1089,7 @@ class catalogo_opcional extends \fs_model
             }
 
             if ($query != '') {
-                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . ")";
+                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.referencia) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . ")";
             }
 
             if (count($where_conditions) > 0) {
@@ -1063,6 +1100,7 @@ class catalogo_opcional extends \fs_model
             $sql = 'SELECT * FROM ' . $this->table_name;
             if ($query != '') {
                 $sql .= " WHERE lower(codigo) LIKE '%" . $query . "%'"
+                    . " OR lower(referencia) LIKE '%" . $query . "%'"
                     . " OR lower(nombre) LIKE '%" . $query . "%'"
                     . ' OR ' . $this->nombre_idioma_match($this->table_name, $query);
             }

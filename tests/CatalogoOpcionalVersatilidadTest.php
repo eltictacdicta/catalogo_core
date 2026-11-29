@@ -89,6 +89,11 @@ final class CatalogoOpcionalVersatilidadTest extends TestCase
             {
                 return false;
             }
+
+            public function get_by_referencia($referencia)
+            {
+                return false;
+            }
         };
     }
 

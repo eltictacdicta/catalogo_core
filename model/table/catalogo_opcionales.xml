@@ -14,6 +14,11 @@
         <nulo>NO</nulo>
     </columna>
     <columna>
+        <nombre>referencia</nombre>
+        <tipo>character varying(18)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
         <nombre>nombre</nombre>
         <tipo>character varying(100)</tipo>
         <nulo>NO</nulo>
@@ -75,5 +80,9 @@
     <restriccion>
         <nombre>catalogo_opcionales_codigo_unique</nombre>
         <consulta>UNIQUE (codigo)</consulta>
+    </restriccion>
+    <restriccion>
+        <nombre>catalogo_opcionales_referencia_unique</nombre>
+        <consulta>UNIQUE (referencia)</consulta>
     </restriccion>
 </tabla>

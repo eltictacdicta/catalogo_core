@@ -194,9 +194,9 @@ final class OpcionalDomainModelOwnershipTest extends TestCase
 
         $tarifOpcional = $this->source('plugins/catalogo_core/model/tarif_opcional.php');
         $this->assertStringContainsString(
-            "protected \$ext_table = 'tarif_opcional_ext';",
+            "in_array(\$name, ['ref_sap', 'codigo2'], true) ? \$this->referencia",
             $tarifOpcional,
-            'tarif_opcional must read its extension columns from the 1:1 ext table'
+            'REF-04: ref_sap is an alias of catalogo_opcionales.referencia, no longer an ext column'
         );
     }
 }

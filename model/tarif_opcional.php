@@ -4,7 +4,7 @@
  * Copyright (C) 2025 FSFramework Team
  *
  * Extiende catalogo_opcional del plugin catalogo_core con URLs, precios por tarifa
- * y el campo de extensión ref_sap en tarif_opcional_ext.
+ * y el alias ref_sap de la referencia (REF-04).
  *
  * Catalog/tarifa visibility is no longer an opcional-owned flag
  * (`caracteristicas-producto` CAR-12 / D12): it is derived from the parent
@@ -19,71 +19,26 @@ require_once 'plugins/catalogo_core/model/tarif_opcional_ext.php';
 
 class tarif_opcional extends catalogo_opcional
 {
-    protected $ext_table = 'tarif_opcional_ext';
-
-    /** @var string|null Referencia SAP / SKU del opcional (solo tarifario). */
-    public $ref_sap;
-
     /**
-     * Process-wide cache of columnExists() probes, keyed by "table|column".
-     * @var array<string, bool>
-     */
-    private static array $column_exists_cache = [];
-
-    /**
-     * Legacy extension columns per source table, probed at most once per
-     * process (keyed by table name).
-     * @var array<string, array<int, string>>
-     */
-    private static array $legacy_columns_cache = [];
-
-    public function __construct($data = false)
-    {
-        parent::__construct($data);
-
-        if ($data) {
-            $this->ref_sap = $data['ref_sap'] ?? null;
-            if ($this->ref_sap === '') {
-                $this->ref_sap = null;
-            }
-        } else {
-            $this->ref_sap = null;
-        }
-
-        if ($data && $this->id) {
-            // Rows coming from the extension LEFT JOIN already carry the
-            // `ref_sap` key: trust the joined data and skip the per-row
-            // ext_exists() probe (N+1). Only rows without that key (e.g. from
-            // a query that did not join tarif_opcional_ext) need an explicit
-            // extension load.
-            if (!array_key_exists('ref_sap', $data)) {
-                $this->load_extension();
-            }
-        }
-    }
-
-    /**
-     * Alias retrocompatible usado por importadores legacy.
+     * `ref_sap` y `codigo2` son alias de `referencia` (REF-04): la REF vive en
+     * catalogo_opcionales y tarif_opcional_ext ya no se escribe.
      */
     public function __get($name)
     {
-        if ($name === 'codigo2') {
-            return $this->ref_sap;
-        }
-
-        return null;
+        return in_array($name, ['ref_sap', 'codigo2'], true) ? $this->referencia : null;
     }
 
-    /**
-     * Alias retrocompatible usado por importadores legacy.
-     *
-     * @param mixed $value
-     */
+    /** @param mixed $value */
     public function __set($name, $value)
     {
-        if ($name === 'codigo2') {
-            $this->ref_sap = $value === '' ? null : $value;
+        if (in_array($name, ['ref_sap', 'codigo2'], true)) {
+            $this->referencia = $value === '' ? null : $value;
         }
+    }
+
+    public function __isset($name)
+    {
+        return in_array($name, ['ref_sap', 'codigo2'], true) && $this->referencia !== null;
     }
 
     public function url()
@@ -95,109 +50,9 @@ class tarif_opcional extends catalogo_opcional
         return 'index.php?page=tarif_opcional_edit&id=' . $this->id;
     }
 
-    protected function load_extension(): void
-    {
-        if ($this->id === null) {
-            return;
-        }
-
-        $data = $this->db->select(
-            'SELECT * FROM ' . $this->ext_table
-            . ' WHERE id_opcional = ' . $this->intval($this->id) . ';'
-        );
-        if ($data) {
-            $this->ref_sap = $data[0]['ref_sap'] ?? null;
-
-            return;
-        }
-
-        $this->load_legacy_extension_columns();
-    }
-
-    /**
-     * Fallback: lee columnas legacy en catalogo_opcionales/tarif_opcionales antes de migrar.
-     */
-    protected function load_legacy_extension_columns(): void
-    {
-        $sourceTable = $this->table_name;
-        if (!$this->db->select('SELECT 1 FROM ' . $sourceTable . ' WHERE id = ' . $this->intval($this->id) . ' LIMIT 1;')) {
-            return;
-        }
-
-        // Probe the legacy columns at most once per process and reuse the
-        // result for every subsequently hydrated row.
-        if (!array_key_exists($sourceTable, self::$legacy_columns_cache)) {
-            $columns = ['id'];
-            foreach (['ref_sap', 'codigo2'] as $candidate) {
-                if ($this->columnExists($sourceTable, $candidate)) {
-                    $columns[] = $candidate;
-                }
-            }
-            self::$legacy_columns_cache[$sourceTable] = $columns;
-        }
-
-        $columns = self::$legacy_columns_cache[$sourceTable];
-        if (count($columns) === 1) {
-            return;
-        }
-
-        $data = $this->db->select(
-            'SELECT ' . implode(', ', $columns)
-            . ' FROM ' . $sourceTable
-            . ' WHERE id = ' . $this->intval($this->id) . ' LIMIT 1;'
-        );
-        if (!$data) {
-            return;
-        }
-
-        $row = $data[0];
-        $this->ref_sap = $row['ref_sap'] ?? ($row['codigo2'] ?? null);
-        if ($this->ref_sap === '') {
-            $this->ref_sap = null;
-        }
-    }
-
-    protected function ext_exists(): bool
-    {
-        if ($this->id === null) {
-            return false;
-        }
-
-        return (bool) $this->db->select(
-            'SELECT * FROM ' . $this->ext_table
-            . ' WHERE id_opcional = ' . $this->intval($this->id) . ';'
-        );
-    }
-
-    protected function save_extension(): bool
-    {
-        if ($this->id === null) {
-            return true;
-        }
-
-        $ext = new tarif_opcional_ext();
-        $ext->id_opcional = (int) $this->id;
-        $ext->ref_sap = $this->ref_sap;
-
-        return $ext->save();
-    }
-
-    protected function delete_extension(): bool
-    {
-        if ($this->id === null) {
-            return true;
-        }
-
-        $ext = new tarif_opcional_ext();
-        $ext->id_opcional = (int) $this->id;
-
-        return $ext->delete();
-    }
-
     public function get($id)
     {
-        $sql = 'SELECT o.*, e.ref_sap FROM ' . $this->table_name . ' o '
-            . 'LEFT JOIN ' . $this->ext_table . ' e ON o.id = e.id_opcional '
+        $sql = 'SELECT o.* FROM ' . $this->table_name . ' o '
             . 'WHERE o.id = ' . $this->intval($id) . ';';
         $data = $this->db->select($sql);
         if ($data) {
@@ -205,22 +60,6 @@ class tarif_opcional extends catalogo_opcional
         }
 
         return false;
-    }
-
-    public function save()
-    {
-        if (!parent::save()) {
-            return false;
-        }
-
-        return $this->save_extension();
-    }
-
-    public function delete()
-    {
-        $this->delete_extension();
-
-        return parent::delete();
     }
 
     /**
@@ -240,8 +79,7 @@ class tarif_opcional extends catalogo_opcional
         $grupo_condition = $this->where_id_grupo($id_grupo, 'o');
 
         if ($codfamilia != '' || $codtarifa != '' || $grupo_condition !== '') {
-            $joins = ' FROM ' . $this->table_name . ' o '
-                . 'LEFT JOIN ' . $this->ext_table . ' e ON o.id = e.id_opcional';
+            $joins = ' FROM ' . $this->table_name . ' o';
             $order_expr = null;
 
             if ($codfamilia != '') {
@@ -270,12 +108,12 @@ class tarif_opcional extends catalogo_opcional
             }
 
             if ($query != '') {
-                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . " OR lower(COALESCE(e.ref_sap, '')) LIKE '%" . $query . "%')";
+                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . " OR lower(o.referencia) LIKE '%" . $query . "%')";
             }
 
             // SELECT DISTINCT + an ORDER BY expression requires the expression
             // to be in the select list (MySQL error 3065 otherwise).
-            $sql = 'SELECT DISTINCT o.*, e.ref_sap';
+            $sql = 'SELECT DISTINCT o.*';
             if ($order_expr !== null) {
                 $sql .= ', ' . $order_expr . ' AS orden_tarifa';
             }
@@ -303,7 +141,7 @@ class tarif_opcional extends catalogo_opcional
 
     /**
      * Cuenta los opcionales que cumplen los mismos filtros que search():
-     * query, familia, tarifa (solo activos) y extensión ref_sap. Devuelve el
+     * query (también por referencia), familia, tarifa (solo activos) y grupo. Devuelve el
      * total real para paginar sin depender del número de filas de la página.
      *
      * @param string $query
@@ -320,8 +158,7 @@ class tarif_opcional extends catalogo_opcional
         $grupo_condition = $this->where_id_grupo($id_grupo, 'o');
 
         if ($codfamilia != '' || $codtarifa != '' || $grupo_condition !== '') {
-            $sql = 'SELECT COUNT(DISTINCT o.id) as total FROM ' . $this->table_name . ' o '
-                . 'LEFT JOIN ' . $this->ext_table . ' e ON o.id = e.id_opcional';
+            $sql = 'SELECT COUNT(DISTINCT o.id) as total FROM ' . $this->table_name . ' o';
 
             if ($codfamilia != '') {
                 $where_conditions[] = 'o.id IN (' . catalogo_articulo_opcional::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')';
@@ -342,7 +179,7 @@ class tarif_opcional extends catalogo_opcional
             }
 
             if ($query != '') {
-                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . " OR lower(COALESCE(e.ref_sap, '')) LIKE '%" . $query . "%')";
+                $where_conditions[] = "(lower(o.codigo) LIKE '%" . $query . "%' OR lower(o.nombre) LIKE '%" . $query . "%' OR " . $this->nombre_idioma_match('o', $query) . " OR lower(o.referencia) LIKE '%" . $query . "%')";
             }
 
             if (count($where_conditions) > 0) {
@@ -352,6 +189,7 @@ class tarif_opcional extends catalogo_opcional
             $sql = 'SELECT COUNT(*) as total FROM ' . $this->table_name;
             if ($query != '') {
                 $sql .= " WHERE lower(codigo) LIKE '%" . $query . "%'"
+                    . " OR lower(referencia) LIKE '%" . $query . "%'"
                     . " OR lower(nombre) LIKE '%" . $query . "%'"
                     . ' OR ' . $this->nombre_idioma_match($this->table_name, $query);
             }
@@ -365,8 +203,7 @@ class tarif_opcional extends catalogo_opcional
     public function all($offset = 0, $limit = FS_ITEM_LIMIT)
     {
         $list = [];
-        $sql = 'SELECT o.*, e.ref_sap FROM ' . $this->table_name . ' o '
-            . 'LEFT JOIN ' . $this->ext_table . ' e ON o.id = e.id_opcional '
+        $sql = 'SELECT o.* FROM ' . $this->table_name . ' o '
             . 'ORDER BY o.nombre ASC';
         $data = $this->db->select_limit($sql, $limit, $offset);
         if ($data) {
@@ -485,27 +322,5 @@ class tarif_opcional extends catalogo_opcional
     {
         $precio_model = new tarif_opcional_precio();
         return $precio_model->delete_from_opcional($this->id);
-    }
-
-    private function columnExists(string $table, string $column): bool
-    {
-        $cacheKey = $table . '|' . $column;
-        if (array_key_exists($cacheKey, self::$column_exists_cache)) {
-            return self::$column_exists_cache[$cacheKey];
-        }
-
-        if (defined('FS_DB_TYPE') && FS_DB_TYPE === 'postgresql') {
-            $data = $this->db->select(
-                'SELECT 1 FROM information_schema.columns '
-                . "WHERE table_schema = 'public' AND table_name = " . $this->var2str($table)
-                . ' AND column_name = ' . $this->var2str($column) . ' LIMIT 1;'
-            );
-        } else {
-            $data = $this->db->select(
-                'SHOW COLUMNS FROM `' . $table . '` LIKE ' . $this->var2str($column) . ';'
-            );
-        }
-
-        return self::$column_exists_cache[$cacheKey] = (bool) $data;
     }
 }

@@ -328,12 +328,8 @@ class VentasOpcional extends PageController
             return;
         }
 
-        $codigo = trim((string) $request->request->get('scodigo', ''));
-        if ($codigo === '') {
-            $codigo = $this->opcional->get_new_codigo();
-        }
-
-        $this->opcional->codigo = $codigo;
+        // El código es interno y no se edita (REF-04): el modelo lo genera en el alta.
+        $this->opcional->referencia = trim((string) $request->request->get('sreferencia', ''));
 
         // Mirror semantics: the base columns are the configured-default language.
         // The default slot of the language inputs is the one and only source for

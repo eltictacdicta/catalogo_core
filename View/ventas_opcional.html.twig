@@ -183,7 +183,7 @@ $(document).ready(function () {
                         {% if not fsc.is_new %}
                         <div class="ficha-cabecera-meta">
                             <div><span class="label label-default">{{ fsc.opcional.etiqueta_precio_base() }}</span></div>
-                            <div>{{ 'optional-code'|trans }}: <strong>{{ fsc.opcional.codigo }}</strong></div>
+                            <div>REF: <strong>{{ fsc.opcional.referencia }}</strong></div>
                         </div>
                         {% endif %}
                     </div>
@@ -220,8 +220,8 @@ $(document).ready(function () {
                             <div class="row">
                                 <div class="col-sm-4">
                                     <div class="form-group">
-                                        <label class="control-label" for="codigo_opcional">{{ 'optional-code'|trans }}</label>
-                                        <input class="form-control" type="text" id="codigo_opcional" name="scodigo" value="{{ fsc.opcional.codigo }}" maxlength="20" autocomplete="off"/>
+                                        <label class="control-label" for="referencia_opcional">REF</label>
+                                        <input class="form-control" type="text" id="referencia_opcional" name="sreferencia" value="{{ fsc.opcional.referencia }}" maxlength="18" required autocomplete="off" placeholder="SKU / Referencia SAP"/>
                                     </div>
                                 </div>
                                 <div class="col-sm-4">

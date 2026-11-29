@@ -304,16 +304,14 @@ class catalogo_articulo_opcional extends \fs_model
 
     /**
      * Optionals that reach at least one article of the family (directly or
-     * through a group), ordered by name. `ref_sap` is joined so tarif_opcional
-     * does not look it up row by row.
+     * through a group), ordered by name.
      *
      * @return array<int, tarif_opcional>
      */
     public function get_opcionales_from_familia($codfamilia)
     {
         $list = [];
-        $data = $this->db->select('SELECT o.*, e.ref_sap FROM ' . catalogo_opcional::TABLE . ' o'
-            . ' LEFT JOIN tarif_opcional_ext e ON e.id_opcional = o.id'
+        $data = $this->db->select('SELECT o.* FROM ' . catalogo_opcional::TABLE . ' o'
             . ' WHERE o.id IN (' . self::sql_ids_opcionales_de_familias($this->var2str($codfamilia)) . ')'
             . ' ORDER BY o.nombre ASC;');
         if ($data) {

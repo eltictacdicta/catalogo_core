@@ -1,19 +1,17 @@
 # Handoff — referencias consistentes + sincronización con WooCommerce
 
-Fecha: 2026-11-28. Documento para retomar el trabajo en otra sesión o máquina.
+Fecha: 2026-11-29 (actualizado). Documento para retomar el trabajo en otra sesión o máquina.
 
 ## 1. Estado general
 
 | Trabajo | Dónde | Estado |
 |---|---|---|
-| Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y commiteado. **Sin push** ni archivar (SDD `configurador-opcionales`). |
-| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0, WU-1 y WU-2 hechos; WU-3..6 pendientes. |
-| Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/openspec/` | Solo SDD (exploración, propuesta, spec XIO-01..07, design, tasks). **Sin código y sin repositorio git** (los plugins están ignorados por el core): crear repo antes de cambiar de máquina. |
-| Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/openspec/` | `config.yaml` + propuesta y tareas (`changes/exportar-importar-json/`). **Sin código y sin git.** |
+| Configurador de opcionales (WU-1..11) | `catalogo_core`, `tarifario`, `tpvmod` | Hecho y subido. Falta archivar el SDD `configurador-opcionales`. |
+| Referencias consistentes | `catalogo_core/openspec/changes/referencias-consistentes/` | WU-0, WU-1, WU-2 y WU-4 hechos; WU-3, WU-5 y WU-6 pendientes. |
+| Plugin `export_import_opciones` (panel-ab) | `plugins/export_import_opciones/` | Formato, planificador, aplicador y exportador sobre puertos (65 tests). Faltan WU-8 (adaptadores reales de catalogo_core), WU-6 (página) y 7.2. Repo git local **sin remoto**. |
+| Plugin `artesanos-epo-sync` (WordPress) | `artesanos/wp-content/plugins/artesanos-epo-sync/` | Exportar, importar con simulación, copia y deshacer, CLI y página (80 tests). Falta 0.2 (SKU de SAP en WooCommerce). Repo git local **sin remoto**. |
 
-Commits sin push: catalogo_core (~32), tarifario (5), tpvmod (4).
-
-Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore antes-referencias-40`.
+Copias de la base de ddev: `antes-referencias-40` (antes de WU-1) y `antes-referencia-opcionales` (antes de WU-4): `ddev snapshot restore <nombre>`.
 
 ## 2. Decisiones del usuario (no reabrir)
 
@@ -77,14 +75,16 @@ Copia de la base de ddev antes de tocar referencias: `ddev snapshot restore ante
   (tarifario muestra la referencia como «Ref SAP»); migrar con la auditoría donde
   exista la tabla (staging). Excel de tarifario: «Codigo (No editar)» → `id`,
   «Ref SAP» → `referencia`.
-- **WU-4 — Opcionales (REF-04)**: columna `catalogo_opcionales.referencia`
-  varchar(18) (migración aditiva vía `CatalogLegacyTableMigration` — recordar que
-  `fs_checked_tables` impide adoptar columnas nuevas desde el XML); rellenar desde
-  `ref_sap` y, si falta, desde `codigo`; activar `UNIQUE` cuando no haya
-  repetidas; `test()` exige referencia; `codigo` fuera de formularios
-  (`ventas_opcional`, `tarif_opcional_edit`, `ventas_opcionales` alta) y se genera
-  solo; `ref_sap` deja de usarse (mantener la tabla por compatibilidad o leer de la
-  nueva columna). Test: corregir la REF no rompe reglas.
+- **WU-4 — Opcionales (REF-04)** (hecho): `catalogo_opcionales.referencia`
+  varchar(18), NOT NULL, UNIQUE, añadida y rellenada por
+  `ReferenciasMigration::migrarOpcionalesIfNeeded()` (desde `ref_sap`; si falta, es
+  demasiado larga o está repetida, el `codigo`; último recurso `OPC<id>`). Se llama
+  en `Init::migrateOpcionalExtension()` tras `TarifOpcionalExtMigration`. El modelo
+  exige la referencia (vacía → la del código, para las altas automáticas), la
+  genera el `codigo` si llega vacío, y `tarif_opcional::$ref_sap`/`codigo2` son
+  alias mágicos de `referencia`: `tarif_opcional_ext` ya no se lee ni se escribe
+  (queda como origen de la migración y para `ReferenciasAuditoria`, que audita el
+  estado anterior). Fichas y listado muestran REF; el código ya no se edita.
 - **WU-5 — Importaciones (REF-05)**: Excel de artículos
   (`ArticuloExcelImportWizardService`), CSV opcionales (`OpcionalCsvFormat`
   columnas `sku_producto,codigo_opcional,...` → añadir `id` y `referencia`), Excel

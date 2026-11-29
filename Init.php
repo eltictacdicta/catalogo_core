@@ -681,6 +681,9 @@ final class Init
             $db = self::plugin_db();
             if ($db instanceof \fs_db2) {
                 TarifOpcionalExtMigration::migrateIfNeeded($db);
+                // Después de la copia a tarif_opcional_ext: de ahí sale la referencia inicial.
+                require_once FS_FOLDER . '/plugins/catalogo_core/Services/ReferenciasMigration.php';
+                \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::migrarOpcionalesIfNeeded($db);
             }
         } catch (\Throwable $e) {
             error_log('[catalogo_core] Opcional extension migration failed: ' . $e->getMessage());

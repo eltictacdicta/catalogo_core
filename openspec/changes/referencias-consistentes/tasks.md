@@ -22,8 +22,8 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [ ] 3.2 Excel de tarifario: «Codigo (No editar)» → `id`; «Ref SAP» → `referencia`.
 
 ## WU-4 — Opcionales (REF-04)
-- [ ] 4.1 `catalogo_opcionales.referencia` (18, obligatoria, única) desde `ref_sap`; `codigo` no editable ni visible en las fichas y listados.
-- [ ] 4.2 Tests: corregir la referencia no rompe reglas; unicidad.
+- [x] 4.1 `catalogo_opcionales.referencia` (18, obligatoria, única) desde `ref_sap`; `codigo` no editable ni visible en las fichas y listados.
+- [x] 4.2 Tests: corregir la referencia no rompe reglas; unicidad.
 
 ## WU-5 — Importaciones (REF-05)
 - [ ] 5.1 Excel de artículos, CSV y Excel de opcionales: columnas `id` + `referencia`, emparejado por id, renombrado seguro, rechazos con motivo.

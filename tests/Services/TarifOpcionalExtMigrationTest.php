@@ -180,8 +180,9 @@ final class TarifOpcionalExtMigrationTest extends TestCase
             FS_FOLDER . '/plugins/catalogo_core/model/tarif_opcional.php'
         );
 
-        $this->assertStringContainsString('tarif_opcional_ext', $source);
-        $this->assertStringContainsString('load_legacy_extension_columns', $source);
+        // REF-04: the REF now lives in catalogo_opcionales.referencia; the ext table is only a migration source.
+        $this->assertStringNotContainsString('load_legacy_extension_columns', $source);
+        $this->assertStringNotContainsString('e.ref_sap', $source);
     }
 
     public function testMigrationServiceRequiresMovedModelPath(): void

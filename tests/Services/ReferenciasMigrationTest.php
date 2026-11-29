@@ -77,4 +77,20 @@ final class ReferenciasMigrationTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/column_list = \'[^;]*\bid\b/', $modelo, 'id never goes into INSERT/UPDATE');
         $this->assertSame(6, substr_count($modelo, ',id FROM'), 'every read loads the id');
     }
+
+    public function test_initial_optional_references_prefer_ref_sap_then_code(): void
+    {
+        $this->assertSame([
+            1 => 'SAP-1',
+            2 => 'OPC0002',          // ref_sap demasiado larga
+            3 => 'OPC0003',          // ref_sap repetida (ya la tomó el 1, sin distinguir mayúsculas)
+            5 => 'OPC5',             // su código ya es la referencia del 4
+        ], ReferenciasMigration::referenciasIniciales([
+            ['id' => 1, 'codigo' => 'OPC0001', 'referencia' => null, 'ref_sap' => ' SAP-1 '],
+            ['id' => 2, 'codigo' => 'OPC0002', 'referencia' => '', 'ref_sap' => str_repeat('L', 19)],
+            ['id' => 3, 'codigo' => 'OPC0003', 'referencia' => null, 'ref_sap' => 'sap-1'],
+            ['id' => 4, 'codigo' => 'Roble', 'referencia' => 'Blanco', 'ref_sap' => null],
+            ['id' => 5, 'codigo' => 'Blanco', 'referencia' => null],
+        ]));
+    }
 }

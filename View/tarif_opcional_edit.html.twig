@@ -154,7 +154,7 @@
                      <div>
                         <span class="label label-default">{{ fsc.articulos|length }}</span> {{ 'optional-articles'|trans }}
                      </div>
-                     <div>{{ 'optional-code'|trans }}: <strong>{{ fsc.opcional.codigo }}</strong></div>
+                     <div>REF: <strong>{{ fsc.opcional.referencia }}</strong></div>
                   </div>
                </div>
 
@@ -189,16 +189,12 @@
                   <div class="panel-heading"><h3 class="panel-title">{{ 'optional-data'|trans }}</h3></div>
                   <div class="panel-body">
                      <div class="row">
-                        <div class="col-sm-4">
-                           <div class="form-group">
-                              <label class="control-label" for="codigo_opcional">{{ 'optional-code'|trans }}</label>
-                              <input class="form-control" type="text" id="codigo_opcional" name="codigo" value="{{ fsc.opcional.codigo }}" maxlength="30"/>
-                           </div>
-                        </div>
+                        {# El código es interno (REF-04): solo marca el envío del formulario. #}
+                        <input type="hidden" name="codigo" value="{{ fsc.opcional.codigo }}"/>
                         <div class="col-sm-4">
                            <div class="form-group">
                               <label class="control-label" for="ref_sap_opcional">REF</label>
-                              <input class="form-control" type="text" id="ref_sap_opcional" name="ref_sap" value="{{ fsc.opcional.ref_sap }}" maxlength="50" placeholder="SKU / Referencia SAP"/>
+                              <input class="form-control" type="text" id="ref_sap_opcional" name="ref_sap" value="{{ fsc.opcional.referencia }}" maxlength="18" required placeholder="SKU / Referencia SAP"/>
                            </div>
                         </div>
                      </div>

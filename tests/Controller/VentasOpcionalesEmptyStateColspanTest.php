@@ -33,9 +33,9 @@ final class VentasOpcionalesEmptyStateColspanTest extends TestCase
         $source = $this->viewSource();
 
         $this->assertStringContainsString(
-            'colspan="{{ 7 + fsc.visibilidad_activa|length }}"',
+            'colspan="{{ 6 + fsc.visibilidad_activa|length }}"',
             $source,
-            'the empty-state colspan must be derived from the 7 fixed columns plus the active visibility flags'
+            'the empty-state colspan must be derived from the 6 fixed columns plus the active visibility flags'
         );
     }
 
@@ -54,10 +54,10 @@ final class VentasOpcionalesEmptyStateColspanTest extends TestCase
     {
         $source = $this->viewSource();
 
-        // The fixed header cells the formula accounts for (Código, Ref ERP,
-        // Nombre, Familias, Grupo, Precio and Estado; the last column has no
-        // label). The two visibility columns are the only gated ones.
-        foreach (['Código', 'Ref ERP', 'Nombre', 'Familias', 'Grupo', 'Precio', 'Estado'] as $label) {
+        // The fixed header cells the formula accounts for (REF, Nombre,
+        // Familias, Grupo, Precio and Estado; the last column has no label).
+        // The two visibility columns are the only gated ones.
+        foreach (['>REF<', 'Nombre', 'Familias', 'Grupo', 'Precio', 'Estado'] as $label) {
             $this->assertStringContainsString($label, $source);
         }
 

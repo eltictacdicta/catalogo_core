@@ -63,6 +63,84 @@ final class ReferenciasMigration
             : ['ALTER TABLE `articulos` ADD `id` INT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `articulos_id_unique` (`id`);'];
     }
 
+    /**
+     * REF-04: `catalogo_opcionales.referencia` (18, obligatoria, única). Se rellena desde
+     * `tarif_opcional_ext.ref_sap` y, si falta, es demasiado larga o está repetida, desde
+     * el `codigo`. Rellena también las vacías (por si el comparador añadió la columna antes).
+     */
+    public static function migrarOpcionalesIfNeeded(\fs_db2 $db): void
+    {
+        $nueva = !self::columnaExiste($db, 'catalogo_opcionales', 'referencia');
+        if ($nueva && !$db->exec('ALTER TABLE catalogo_opcionales ADD COLUMN referencia VARCHAR(18) NULL;')) {
+            error_log('[catalogo_core] No se pudo añadir catalogo_opcionales.referencia');
+            return;
+        }
+
+        $vacias = $db->select("SELECT id FROM catalogo_opcionales WHERE referencia IS NULL OR referencia = '' LIMIT 1;");
+        if (!$nueva && !$vacias) {
+            return;
+        }
+
+        $conRefSap = self::postgres()
+            ? (bool) $db->select("SELECT 1 FROM information_schema.tables WHERE table_name = 'tarif_opcional_ext' LIMIT 1;")
+            : (bool) $db->select("SHOW TABLES LIKE 'tarif_opcional_ext';");
+        $filas = $db->select('SELECT o.id, o.codigo, o.referencia' . ($conRefSap ? ', e.ref_sap' : '')
+            . ' FROM catalogo_opcionales o'
+            . ($conRefSap ? ' LEFT JOIN tarif_opcional_ext e ON e.id_opcional = o.id' : '')
+            . ' ORDER BY o.id ASC;');
+
+        foreach (self::referenciasIniciales(is_array($filas) ? $filas : []) as $id => $ref) {
+            $db->exec('UPDATE catalogo_opcionales SET referencia = ' . $db->var2str($ref) . ' WHERE id = ' . (int) $id . ';');
+        }
+
+        $sentencias = self::postgres()
+            ? ['ALTER TABLE catalogo_opcionales ALTER COLUMN referencia SET NOT NULL;',
+                'ALTER TABLE catalogo_opcionales ADD CONSTRAINT catalogo_opcionales_referencia_unique UNIQUE (referencia);']
+            : ['ALTER TABLE catalogo_opcionales MODIFY referencia VARCHAR(18) NOT NULL, ADD UNIQUE KEY catalogo_opcionales_referencia_unique (referencia);'];
+        foreach ($sentencias as $sql) {
+            if (!$db->exec($sql)) {
+                error_log('[catalogo_core] No se pudo exigir la referencia única de opcionales: ' . $sql);
+            }
+        }
+        self::invalidarCache('catalogo_opcionales');
+    }
+
+    /**
+     * Referencia inicial de cada opcional que no la tiene: su `ref_sap` si cabe y está libre,
+     * si no su `codigo` (único), y como último recurso `OPC<id>`. Sin distinguir mayúsculas,
+     * como la colación de la base.
+     *
+     * @param list<array<string, mixed>> $filas id, codigo, referencia, ref_sap (opcional)
+     * @return array<int, string> id => referencia, solo las que hay que escribir
+     */
+    public static function referenciasIniciales(array $filas): array
+    {
+        $usadas = [];
+        foreach ($filas as $f) {
+            $ref = trim((string) ($f['referencia'] ?? ''));
+            if ($ref !== '') {
+                $usadas[mb_strtolower($ref)] = true;
+            }
+        }
+
+        $res = [];
+        foreach ($filas as $f) {
+            if (trim((string) ($f['referencia'] ?? '')) !== '') {
+                continue;
+            }
+            $id = (int) $f['id'];
+            foreach ([trim((string) ($f['ref_sap'] ?? '')), trim((string) $f['codigo']), 'OPC' . $id] as $candidata) {
+                if ($candidata !== '' && mb_strlen($candidata) <= 18 && !isset($usadas[mb_strtolower($candidata)])) {
+                    $usadas[mb_strtolower($candidata)] = true;
+                    $res[$id] = $candidata;
+                    break;
+                }
+            }
+        }
+
+        return $res;
+    }
+
     private static function columnaExiste(\fs_db2 $db, string $tabla, string $columna): bool
     {
         $data = self::postgres()

@@ -175,7 +175,7 @@
                             <tbody>
                                 {% for opcional in fsc.opcionales %}
                                 <tr{% if not opcional.activo %} class="danger"{% endif %}>
-                                    <td><a href="{{ opcional.url() }}">{{ opcional.codigo }}</a></td>
+                                    <td><a href="{{ opcional.url() }}">{{ opcional.referencia }}</a></td>
                                     <td>{{ opcional.nombre }}</td>
                                     <td class="text-right">{{ opcional.etiqueta_precio_base() }}</td>
                                     <td>
@@ -229,7 +229,7 @@
                             <select class="form-control" name="id_opcional" id="id_opcional" required>
                                 <option value="">{{ 'none'|trans }}</option>
                                 {% for opcional in fsc.opcionales_disponibles %}
-                                    <option value="{{ opcional.id }}">{{ opcional.codigo }} — {{ opcional.nombre }}</option>
+                                    <option value="{{ opcional.id }}">{{ opcional.referencia }} — {{ opcional.nombre }}</option>
                                 {% endfor %}
                             </select>
                         </div>
