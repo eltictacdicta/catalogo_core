@@ -305,6 +305,15 @@ function handleCatalogoStart(string $progressFile): void
         return;
     }
 
+    // REF-05: the file must carry both the id and the referencia (an empty id = new article).
+    if (!in_array('id', $mapping, true) || !in_array('referencia', $mapping, true)) {
+        \FSFramework\Core\ProgressStream::sendEvent('error', [
+            'message' => 'El fichero debe tener las columnas «Id (No editar)» y «Referencia» (Id vacío = artículo nuevo). Exporta los artículos para obtenerlas.',
+            'percent' => 0,
+        ]);
+        return;
+    }
+
     $stamp = 'catalogo_import_' . date('Ymd_His');
     $tmpDir = rtrim(FS_FOLDER, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR;
     if (!is_dir($tmpDir)) {
@@ -362,7 +371,7 @@ function handleCatalogoStart(string $progressFile): void
         usleep(10000);
     };
 
-    $rowHook = static function (array $mappedRow, int $rowIdx) use (
+    $rowHook = static function (array $mappedRow, int $rowIdx, array $repetidos = ['id' => [], 'referencia' => []]) use (
         &$stats,
         $hDesc,
         $defaultAction,
@@ -376,8 +385,7 @@ function handleCatalogoStart(string $progressFile): void
         $rowIsAdmin
     ): void {
         $referencia = trim((string) ($mappedRow['referencia'] ?? ''));
-        $rowSig = ['motivo_descarte' => '', 'referencia' => $referencia, 'detalle' => ''];
-
+        $id = trim((string) ($mappedRow['id'] ?? ''));
         // Per-row permission gate (R-CEXC-003): fires BEFORE every create/update
         // branch so a denial makes any pvp mutation and save() unreachable
         // (scenario 19). Admin rows skip the dispatch entirely (AD-5); only
@@ -394,67 +402,59 @@ function handleCatalogoStart(string $progressFile): void
             return;
         }
 
-        if ($defaultAction === 'create_if_missing') {
-            if ($referencia !== '') {
-                $existing = $articuloModel->get($referencia);
-                if ($existing) {
-                    catalogoApplyWizardFields($mappedRow, $existing, $stats, $rowIdx, true, $roundPrice, $targetCodidioma, $idiomasActivos, $mappedLocaleFields);
+        // REF-05: id + referencia decide create / update (+ safe rename) / reject.
+        $delId = $id !== '' && ctype_digit($id) ? $articuloModel->get_by_id((int) $id) : false;
+        $deLaReferencia = $referencia !== '' ? $articuloModel->get($referencia) : false;
+        $decision = \FSFramework\Plugins\catalogo_core\Services\ImportacionIdReferencia::decidir(
+            $id,
+            $referencia,
+            $delId ? (string) $delId->referencia : null,
+            $deLaReferencia ? (string) $deLaReferencia->id : null,
+            $repetidos,
+            $defaultAction === 'update_only'
+        );
+
+        if ($decision['accion'] === \FSFramework\Plugins\catalogo_core\Services\ImportacionIdReferencia::RECHAZAR) {
+            catalogoRechazarFila($hDesc, $stats, $referencia, $decision['motivo']);
+            return;
+        }
+
+        if ($decision['accion'] === \FSFramework\Plugins\catalogo_core\Services\ImportacionIdReferencia::ACTUALIZAR) {
+            $art = $delId;
+            if ($decision['renombrar']) {
+                $anterior = (string) $art->referencia;
+                $art = $art->set_referencia($referencia) ? $articuloModel->get($referencia) : false;
+                if (!$art) {
+                    catalogoRechazarFila($hDesc, $stats, $referencia, 'renombrado_fallido', 'No se pudo cambiar ' . $anterior . ' a ' . $referencia . '.');
                     return;
                 }
             }
-
-            if (trim((string) ($mappedRow['descripcion'] ?? '')) === '') {
-                $rowSig['motivo_descarte'] = 'descripcion_obligatoria';
-                catalogoFputcsvSafe($hDesc, array_values($rowSig), ';');
-                $stats['descartadas']++;
-                $stats['errores']++;
-                return;
+            $sinCambios = $stats['sin_cambios'];
+            catalogoApplyWizardFields($mappedRow, $art, $stats, $rowIdx, false, $roundPrice, $targetCodidioma, $idiomasActivos, $mappedLocaleFields);
+            if ($decision['renombrar'] && $stats['sin_cambios'] > $sinCambios) {
+                // The rename alone is an update.
+                $stats['sin_cambios']--;
+                $stats['actualizados']++;
             }
-
-            $newArt = \FSFramework\Plugins\catalogo_core\Services\ArticuloExcelImportWizardService::createArticuloFromRow(
-                $mappedRow,
-                $roundPrice,
-                $defaultCodimpuesto
-            );
-            if ($referencia !== '' && $articuloModel->get($newArt->referencia)) {
-                $rowSig['motivo_descarte'] = 'referencia_duplicada';
-                catalogoFputcsvSafe($hDesc, array_values($rowSig), ';');
-                $stats['descartadas']++;
-                $stats['errores']++;
-                return;
-            }
-
-            if ($newArt->save()) {
-                $stats['creados']++;
-                catalogoApplyLocaleFields($mappedRow, $newArt, $targetCodidioma, $idiomasActivos, $mappedLocaleFields);
-            } else {
-                $rowSig['motivo_descarte'] = 'create_failed';
-                catalogoFputcsvSafe($hDesc, array_values($rowSig), ';');
-                $stats['descartadas']++;
-                $stats['errores']++;
-            }
-
             return;
         }
 
-        if ($referencia === '') {
-            $rowSig['motivo_descarte'] = 'referencia_ausente';
-            catalogoFputcsvSafe($hDesc, array_values($rowSig), ';');
-            $stats['descartadas']++;
-            $stats['no_encontrados']++;
+        if (trim((string) ($mappedRow['descripcion'] ?? '')) === '') {
+            catalogoRechazarFila($hDesc, $stats, $referencia, 'descripcion_obligatoria');
             return;
         }
 
-        $art = $articuloModel->get($referencia);
-        if (!$art) {
-            $rowSig['motivo_descarte'] = 'no_encontrado';
-            catalogoFputcsvSafe($hDesc, array_values($rowSig), ';');
-            $stats['descartadas']++;
-            $stats['no_encontrados']++;
-            return;
+        $newArt = \FSFramework\Plugins\catalogo_core\Services\ArticuloExcelImportWizardService::createArticuloFromRow(
+            $mappedRow,
+            $roundPrice,
+            $defaultCodimpuesto
+        );
+        if ($newArt->save()) {
+            $stats['creados']++;
+            catalogoApplyLocaleFields($mappedRow, $newArt, $targetCodidioma, $idiomasActivos, $mappedLocaleFields);
+        } else {
+            catalogoRechazarFila($hDesc, $stats, $referencia, 'create_failed');
         }
-
-        catalogoApplyWizardFields($mappedRow, $art, $stats, $rowIdx, false, $roundPrice, $targetCodidioma, $idiomasActivos, $mappedLocaleFields);
     };
 
     \FSFramework\Core\ProgressStream::sendEvent('start', [
@@ -504,6 +504,14 @@ function handleCatalogoStart(string $progressFile): void
     }
 }
 
+/** A rejected row goes to the discarded CSV with its reason; the import goes on (REF-05). */
+function catalogoRechazarFila($hDesc, array &$stats, string $referencia, string $motivo, string $detalle = ''): void
+{
+    catalogoFputcsvSafe($hDesc, [$motivo, $referencia, $detalle], ';');
+    $stats['descartadas']++;
+    $stats['errores']++;
+}
+
 function catalogoApplyWizardFields(
     array $mappedRow,
     \FSFramework\model\articulo $art,
@@ -517,7 +525,7 @@ function catalogoApplyWizardFields(
 ): void {
     unset($rowIdx, $isCreatePathUpdate);
     $updateRow = $mappedRow;
-    unset($updateRow['referencia']);
+    unset($updateRow['referencia'], $updateRow['id']);
 
     $changed = \FSFramework\Plugins\catalogo_core\Services\ArticuloExcelRowUpdater::applyMappedFields($updateRow, $art, $roundPrice);
     if ($changed && $art->save()) {

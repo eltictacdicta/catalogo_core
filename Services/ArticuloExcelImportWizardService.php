@@ -17,6 +17,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaResolver.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaValorStore.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/ImportacionIdReferencia.php';
 
 /**
  * Transport-only Excel import wizard for catalogo_core articles.
@@ -40,6 +41,13 @@ class ArticuloExcelImportWizardService
     public const DEFAULT_CODIMPUESTO = 'IVA21';
 
     public const FIELD_CATALOG = [
+        'id' => [
+            'label' => 'Id (No editar)',
+            'column' => 'id',
+            'type' => 'int',
+            'req_create' => false,
+            'aliases' => ['id', 'id (no editar)'],
+        ],
         'referencia' => [
             'label' => 'Referencia',
             'column' => 'referencia',
@@ -557,6 +565,13 @@ class ArticuloExcelImportWizardService
         $totalDataRows = max(0, $highestRow - 1);
         $useCoarseGranularity = $totalDataRows >= self::GRANULARITY_THRESHOLD;
 
+        // REF-05: an id or a reference repeated in the file rejects every row that carries it.
+        $filas = [];
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $filas[] = $this->applyMapping($this->rowToStrings($sheet, $r), $headers, $mapping);
+        }
+        $repetidos = ImportacionIdReferencia::repetidos($filas);
+
         $processed = 0;
         $skipped = 0;
 
@@ -567,7 +582,7 @@ class ArticuloExcelImportWizardService
             if ($this->isEmptyMappedRow($mappedRow)) {
                 $skipped++;
             } else {
-                $rowHook($mappedRow, $r);
+                $rowHook($mappedRow, $r, $repetidos);
                 $processed++;
             }
 

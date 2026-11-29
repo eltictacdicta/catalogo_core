@@ -13,7 +13,7 @@ final class ArticuloExcelExportServiceTest extends TestCase
     public function testExportHeadersOrder(): void
     {
         $this->assertSame(
-            ['Referencia', 'Descripción', 'Precio', 'Cód. Familia', 'Cód. Fabricante', 'Impuesto', 'Bloqueado'],
+            ['Id (No editar)', 'Referencia', 'Descripción', 'Precio', 'Cód. Familia', 'Cód. Fabricante', 'Impuesto', 'Bloqueado'],
             ArticuloExcelExportService::EXPORT_HEADERS
         );
     }
@@ -23,9 +23,11 @@ final class ArticuloExcelExportServiceTest extends TestCase
         $service = new ArticuloExcelExportService();
         $ss = $service->buildSpreadsheet([], true);
         $sheet = $ss->getActiveSheet();
-        $this->assertSame('Referencia', $sheet->getCell('A1')->getValue());
-        $this->assertSame('EJEMPLO-001', $sheet->getCell('A2')->getValue());
-        $this->assertSame('Artículo de ejemplo', $sheet->getCell('B2')->getValue());
+        $this->assertSame('Id (No editar)', $sheet->getCell('A1')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('A2')->getValue(), 'the example is a new article: no id');
+        $this->assertSame('Referencia', $sheet->getCell('B1')->getValue());
+        $this->assertSame('EJEMPLO-001', $sheet->getCell('B2')->getValue());
+        $this->assertSame('Artículo de ejemplo', $sheet->getCell('C2')->getValue());
     }
 
     public function testLocaleColumnsAreAdditiveAndLeaveTheBaseHeadersByteIdentical(): void
@@ -50,11 +52,11 @@ final class ArticuloExcelExportServiceTest extends TestCase
             ->getActiveSheet();
 
         $base = [];
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as $column) {
             $base[] = $sheet->getCell($column . '1')->getValue();
         }
         $this->assertSame(ArticuloExcelExportService::EXPORT_HEADERS, $base, 'the base headers stay byte-identical');
-        $this->assertSame('descripcion_en', $sheet->getCell('J1')->getValue(), 'the locale columns are additive');
-        $this->assertSame('Text EN', $sheet->getCell('J2')->getValue());
+        $this->assertSame('descripcion_en', $sheet->getCell('K1')->getValue(), 'the locale columns are additive');
+        $this->assertSame('Text EN', $sheet->getCell('K2')->getValue());
     }
 }

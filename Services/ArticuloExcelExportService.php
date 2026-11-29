@@ -23,7 +23,7 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/CaracteristicaValorBat
 /**
  * Builds article Excel exports for catalogo_core.
  *
- * `EXPORT_HEADERS` is byte-identical to the pre-change list; `exportable`
+ * `EXPORT_HEADERS` starts with the id (REF-05) and the referencia; `exportable`
  * feature definitions append additive columns keyed by their `codigo`
  * (CAR-17). With no exportable definitions the emitted workbook is unchanged.
  */
@@ -31,6 +31,7 @@ class ArticuloExcelExportService
 {
     /** @var string[] */
     public const EXPORT_HEADERS = [
+        'Id (No editar)', // REF-05: the import matches by id; empty = new article
         'Referencia',
         'Descripción',
         'Precio',
@@ -117,9 +118,10 @@ class ArticuloExcelExportService
             $row++;
         }
 
-        $sheet->getColumnDimension('A')->setWidth(18);
-        $sheet->getColumnDimension('B')->setWidth(50);
-        $sheet->getColumnDimension('C')->setWidth(14);
+        $sheet->getColumnDimension('A')->setWidth(10);
+        $sheet->getColumnDimension('B')->setWidth(18);
+        $sheet->getColumnDimension('C')->setWidth(50);
+        $sheet->getColumnDimension('D')->setWidth(14);
 
         return $spreadsheet;
     }
@@ -316,6 +318,7 @@ class ArticuloExcelExportService
     {
         if ($art instanceof \FSFramework\model\articulo) {
             $values = [
+                $art->id !== null ? (int) $art->id : '',
                 (string) $art->referencia,
                 // GDI-10: the base `Descripción` cell resolves the configured
                 // default language, never the raw frozen base column.
@@ -328,6 +331,7 @@ class ArticuloExcelExportService
             ];
         } else {
             $values = [
+                isset($art['id']) && $art['id'] !== '' ? (int) $art['id'] : '',
                 (string) ($art['referencia'] ?? ''),
                 (string) ($art['descripcion'] ?? ''),
                 (float) ($art['pvp'] ?? 0),

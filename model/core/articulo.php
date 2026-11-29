@@ -397,6 +397,17 @@ class articulo extends \fs_model
      * @param string $ref
      * @return \FSFramework\model\articulo|false
      */
+    /** El artículo con ese id interno (REF-01), o false. */
+    public function get_by_id(int $id)
+    {
+        $data = $this->db->select("SELECT " . self::$column_list . ",id FROM " . $this->table_name . " WHERE id = " . $this->intval($id) . ";");
+        if ($data) {
+            return new \articulo($data[0]);
+        }
+
+        return FALSE;
+    }
+
     public function get($ref)
     {
         $data = $this->db->select("SELECT " . self::$column_list . ",id FROM " . $this->table_name . self::PK_REFERENCIA . $this->var2str($ref) . ";");

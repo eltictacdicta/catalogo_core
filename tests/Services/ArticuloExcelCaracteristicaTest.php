@@ -98,10 +98,11 @@ final class ArticuloExcelCaracteristicaTest extends TestCase
                 $plain->getActiveSheet()->getCell('E1')->getValue(),
                 $plain->getActiveSheet()->getCell('F1')->getValue(),
                 $plain->getActiveSheet()->getCell('G1')->getValue(),
+                $plain->getActiveSheet()->getCell('H1')->getValue(),
             ],
             'base headers must stay byte-identical'
         );
-        $this->assertSame('G', $plain->getActiveSheet()->getHighestColumn(), 'no feature column without exportable defs');
+        $this->assertSame('H', $plain->getActiveSheet()->getHighestColumn(), 'no feature column without exportable defs');
 
         $exportable = [
             ['codigo' => 'medidas', 'nombre' => 'Medidas', 'tipo' => 'string'],
@@ -109,9 +110,9 @@ final class ArticuloExcelCaracteristicaTest extends TestCase
         $withFeature = $this->exportService()->buildSpreadsheet($articulos, false, 'T1', $exportable);
 
         $sheet = $withFeature->getActiveSheet();
-        $this->assertSame('Medidas', $sheet->getCell('H1')->getValue(), 'the exportable column is appended');
-        $this->assertSame('XL', $sheet->getCell('H2')->getValue());
-        $this->assertSame('H', $sheet->getHighestColumn());
+        $this->assertSame('Medidas', $sheet->getCell('I1')->getValue(), 'the exportable column is appended');
+        $this->assertSame('XL', $sheet->getCell('I2')->getValue());
+        $this->assertSame('I', $sheet->getHighestColumn());
     }
 
     public function test_export_orders_feature_columns_by_orden(): void
@@ -137,11 +138,11 @@ final class ArticuloExcelCaracteristicaTest extends TestCase
             ->buildSpreadsheet($articulos, false, 'T1', $exportable)
             ->getActiveSheet();
 
-        $this->assertSame('Medidas', $sheet->getCell('H1')->getValue(), 'orden 10 comes first');
-        $this->assertSame('XL', $sheet->getCell('H2')->getValue());
-        $this->assertSame('En Catálogo', $sheet->getCell('I1')->getValue(), 'orden 20 comes second');
-        $this->assertSame('Sí', $sheet->getCell('I2')->getValue(), 'the bool rendering follows the sorted column');
-        $this->assertSame('I', $sheet->getHighestColumn());
+        $this->assertSame('Medidas', $sheet->getCell('I1')->getValue(), 'orden 10 comes first');
+        $this->assertSame('XL', $sheet->getCell('I2')->getValue());
+        $this->assertSame('En Catálogo', $sheet->getCell('J1')->getValue(), 'orden 20 comes second');
+        $this->assertSame('Sí', $sheet->getCell('J2')->getValue(), 'the bool rendering follows the sorted column');
+        $this->assertSame('J', $sheet->getHighestColumn());
     }
 
     public function test_import_field_catalog_is_additive_and_byte_identical_base(): void
@@ -295,11 +296,12 @@ final class ArticuloExcelCaracteristicaTest extends TestCase
                 $sheet->getCell('E1')->getValue(),
                 $sheet->getCell('F1')->getValue(),
                 $sheet->getCell('G1')->getValue(),
+                $sheet->getCell('H1')->getValue(),
             ],
             'base headers must stay byte-identical with an inert definition present'
         );
-        $this->assertSame('Medidas', $sheet->getCell('H1')->getValue());
-        $this->assertSame('H', $sheet->getHighestColumn(), 'the inert definition emits no export column');
+        $this->assertSame('Medidas', $sheet->getCell('I1')->getValue());
+        $this->assertSame('I', $sheet->getHighestColumn(), 'the inert definition emits no export column');
 
         // --- Control: re-enabling the owner restores the definition on fresh
         // resolver instances (D9), proving the empty result above was a real

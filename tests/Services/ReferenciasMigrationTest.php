@@ -75,7 +75,7 @@ final class ReferenciasMigrationTest extends TestCase
 
         $modelo = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/model/core/articulo.php');
         $this->assertDoesNotMatchRegularExpression('/column_list = \'[^;]*\bid\b/', $modelo, 'id never goes into INSERT/UPDATE');
-        $this->assertSame(6, substr_count($modelo, ',id FROM'), 'every read loads the id');
+        $this->assertSame(7, substr_count($modelo, ',id FROM'), 'every read loads the id (get_by_id included)');
     }
 
     public function test_initial_optional_references_prefer_ref_sap_then_code(): void

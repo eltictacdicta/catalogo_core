@@ -53,7 +53,7 @@ final class ArticuloExcelIdiomasTest extends TestCase
             ->getActiveSheet();
 
         $base = [];
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as $column) {
             $base[] = $sheet->getCell($column . '1')->getValue();
         }
 
@@ -68,14 +68,14 @@ final class ArticuloExcelIdiomasTest extends TestCase
             ->buildSpreadsheet($this->exportRows(), false, '', [], self::ACTIVE, 'es_ES')
             ->getActiveSheet();
 
-        $this->assertSame('descripcion_es_ES', $sheet->getCell('H1')->getValue());
-        $this->assertSame('descripcion_larga_es_ES', $sheet->getCell('I1')->getValue());
-        $this->assertSame('descripcion_en_GB', $sheet->getCell('J1')->getValue());
-        $this->assertSame('descripcion_larga_en_GB', $sheet->getCell('K1')->getValue());
-        $this->assertSame('K', $sheet->getHighestColumn());
+        $this->assertSame('descripcion_es_ES', $sheet->getCell('I1')->getValue());
+        $this->assertSame('descripcion_larga_es_ES', $sheet->getCell('J1')->getValue());
+        $this->assertSame('descripcion_en_GB', $sheet->getCell('K1')->getValue());
+        $this->assertSame('descripcion_larga_en_GB', $sheet->getCell('L1')->getValue());
+        $this->assertSame('L', $sheet->getHighestColumn());
 
         $headers = [];
-        for ($index = 1; $index <= 11; $index++) {
+        for ($index = 1; $index <= 12; $index++) {
             $headers[] = $sheet->getCell(Coordinate::stringFromColumnIndex($index) . '1')->getValue();
         }
         $this->assertNotContains('descripcion_fr_FR', $headers, 'a deactivated language must be omitted');
@@ -94,10 +94,10 @@ final class ArticuloExcelIdiomasTest extends TestCase
             ->buildSpreadsheet($this->exportRows(), false, '', [], $idiomas, 'en_GB')
             ->getActiveSheet();
 
-        $this->assertSame('descripcion_en_GB', $sheet->getCell('H1')->getValue());
-        $this->assertSame('descripcion_larga_en_GB', $sheet->getCell('I1')->getValue());
-        $this->assertSame('descripcion_es_ES', $sheet->getCell('J1')->getValue());
-        $this->assertSame('descripcion_larga_es_ES', $sheet->getCell('K1')->getValue());
+        $this->assertSame('descripcion_en_GB', $sheet->getCell('I1')->getValue());
+        $this->assertSame('descripcion_larga_en_GB', $sheet->getCell('J1')->getValue());
+        $this->assertSame('descripcion_es_ES', $sheet->getCell('K1')->getValue());
+        $this->assertSame('descripcion_larga_es_ES', $sheet->getCell('L1')->getValue());
     }
 
     public function test_export_writes_each_language_text_under_its_suffix(): void
@@ -119,11 +119,11 @@ final class ArticuloExcelIdiomasTest extends TestCase
             ->getActiveSheet();
 
         // GDI-10 Excel leg: the base `Descripción` cell resolves the configured default.
-        $this->assertSame('Texto ES', $sheet->getCell('B2')->getValue());
-        $this->assertSame('Texto ES', $sheet->getCell('H2')->getValue());
-        $this->assertSame('Corta ES', $sheet->getCell('I2')->getValue());
-        $this->assertSame('Text EN', $sheet->getCell('J2')->getValue());
-        $this->assertSame('Short EN', $sheet->getCell('K2')->getValue());
+        $this->assertSame('Texto ES', $sheet->getCell('C2')->getValue());
+        $this->assertSame('Texto ES', $sheet->getCell('I2')->getValue());
+        $this->assertSame('Corta ES', $sheet->getCell('J2')->getValue());
+        $this->assertSame('Text EN', $sheet->getCell('K2')->getValue());
+        $this->assertSame('Short EN', $sheet->getCell('L2')->getValue());
     }
 
     // =====================================================================
