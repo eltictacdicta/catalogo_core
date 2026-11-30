@@ -21,7 +21,7 @@ use FSFramework\model\catalogo_opcional;
 use FSFramework\model\tarif_opcional;
 
 /**
- * Exportación al CSV `opcionales_import_v1` (una fila por producto + opcional)
+ * Exportación al CSV `opcionales_import_v2` (una fila por producto + opcional)
  * de los productos de una tarifa y de los opcionales asignados a cada uno.
  *
  * Solo lee. La lectura de base de datos vive en los métodos `load*` (seams) y
@@ -75,13 +75,11 @@ class OpcionalCsvExportService
      * Transformación pura asignaciones + datos de opcional => filas del CSV.
      *
      * @param list<array{sku: string, id_opcional: int, cantidad_max: int}> $assignments
-     * @param array<int, array{codigo: string, nombre: string, idiomas: array<string, string>, es_porcentaje: bool, valor: float, imagen: ?string}> $opcionales
+     * @param array<int, array{codigo: string, referencia: string, nombre: string, idiomas: array<string, string>, es_porcentaje: bool, valor: float, imagen: ?string}> $opcionales
      * @return list<array<string, string>>
      */
     public function buildRows(array $assignments, array $opcionales, string $baseUrl = ''): array
     {
-        $codigos = $this->resolveCodigos($opcionales);
-
         $rows = [];
         foreach ($assignments as $assignment) {
             $id = (int) $assignment['id_opcional'];
@@ -95,7 +93,8 @@ class OpcionalCsvExportService
 
             $rows[] = [
                 'sku_producto' => (string) $assignment['sku'],
-                'codigo_opcional' => $codigos[$id],
+                'id_opcional' => (string) $id,
+                'referencia_opcional' => (string) $o['referencia'],
                 'nombre_es' => $nombres['es'],
                 'nombre_en' => $nombres['en'],
                 'nombre_fr' => $nombres['fr'],
@@ -110,31 +109,6 @@ class OpcionalCsvExportService
         }
 
         return $rows;
-    }
-
-    /**
-     * Código de CSV de cada opcional: el "(CODIGO)" del final del nombre o, si
-     * no lo hay, su código actual. Si dos opcionales extraen el mismo código, el
-     * de menor id lo conserva y el resto usa su código real para que el CSV
-     * identifique siempre a un único opcional por código.
-     *
-     * @param array<int, array{codigo: string, nombre: string}> $opcionales
-     * @return array<int, string>
-     */
-    public function resolveCodigos(array $opcionales): array
-    {
-        ksort($opcionales);
-
-        $resolved = [];
-        $taken = [];
-        foreach ($opcionales as $id => $o) {
-            $extraido = OpcionalCsvFormat::extractCodigo($o['nombre'])['codigo'];
-            $codigo = ($extraido !== null && !isset($taken[$extraido])) ? $extraido : (string) $o['codigo'];
-            $taken[$codigo] = true;
-            $resolved[(int) $id] = $codigo;
-        }
-
-        return $resolved;
     }
 
     private function imagenUrl(?string $imagen, string $baseUrl): string
@@ -182,7 +156,7 @@ class OpcionalCsvExportService
      * Datos de cada opcional implicado, con su precio efectivo en la tarifa.
      *
      * @param array<int, int> $ids
-     * @return array<int, array{codigo: string, nombre: string, idiomas: array<string, string>, es_porcentaje: bool, valor: float, imagen: ?string}>
+     * @return array<int, array{codigo: string, referencia: string, nombre: string, idiomas: array<string, string>, es_porcentaje: bool, valor: float, imagen: ?string}>
      */
     protected function loadOpcionales(string $codtarifa, array $ids): array
     {
@@ -201,6 +175,7 @@ class OpcionalCsvExportService
                 $opcional = new tarif_opcional($d);
                 $result[(int) $opcional->id] = [
                     'codigo' => (string) $opcional->codigo,
+                    'referencia' => self::decode((string) $opcional->referencia),
                     'nombre' => self::decode((string) $opcional->nombre),
                     'idiomas' => [],
                     'es_porcentaje' => $opcional->es_precio_porcentaje(),

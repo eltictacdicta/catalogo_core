@@ -53,55 +53,38 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
         return $data ? (string) $data[0]['referencia'] : null;
     }
 
-    public function findOpcionalPorCodigo(string $codigo, string $codtarifa): ?array
+    public function findOpcionalPorId(int $id, string $codtarifa): ?array
     {
-        $data = $this->db()->select(
-            'SELECT * FROM ' . catalogo_opcional::TABLE . ' WHERE codigo = ? LIMIT 1;',
-            [$codigo]
-        );
+        $opcional = (new tarif_opcional())->get($id);
 
-        return $data ? $this->info(new tarif_opcional($data[0]), $codtarifa) : null;
+        return $opcional ? $this->info($opcional, $codtarifa) : null;
     }
 
-    public function buscarOpcionalesPorSufijo(string $codigo, string $codtarifa): array
+    public function findOpcionalPorReferencia(string $referencia, string $codtarifa): ?array
     {
-        // El nombre se guarda html-escapado: el código solo lleva [A-Z0-9/._-]
-        // y los paréntesis no se escapan, así que el sufijo es literal.
-        $like = '%(' . addcslashes($codigo, '%_\\') . ')';
-        $data = $this->db()->select(
-            'SELECT * FROM ' . catalogo_opcional::TABLE . ' WHERE nombre LIKE ? ORDER BY id ASC LIMIT 5;',
-            [$like]
-        );
+        $opcional = (new tarif_opcional())->get_by_referencia($referencia);
 
-        $list = [];
-        foreach ($data ?: [] as $d) {
-            $list[] = $this->info(new tarif_opcional($d), $codtarifa);
-        }
-
-        return $list;
+        return $opcional ? $this->info($opcional, $codtarifa) : null;
     }
 
-    public function renombrarCodigo(int $id, string $nuevoCodigo): bool
+    public function guardarReferencia(int $id, string $referencia): bool
     {
-        $model = new catalogo_opcional();
-        $existente = $model->get_by_codigo($nuevoCodigo);
-        if ($existente && (int) $existente->id !== $id) {
+        $opcional = (new tarif_opcional())->get($id);
+        if (!$opcional) {
             return false;
         }
 
-        // Una sola sentencia: la FK ON UPDATE CASCADE arrastra catalogo_opcional_idiomas.
-        return (bool) $this->db()->exec(
-            'UPDATE ' . catalogo_opcional::TABLE
-            . ' SET codigo = ' . $this->db()->var2str($nuevoCodigo)
-            . ' WHERE id = ' . (int) $id . ';'
-        );
+        $this->decodificar($opcional);
+        $opcional->referencia = $referencia;
+
+        return $opcional->save(); // test() rechaza una referencia que ya usa otro
     }
 
-    public function guardarOpcional(?int $id, string $codigo, string $nombre, bool $esPorcentaje, float $valor): ?int
+    public function guardarOpcional(?int $id, string $referencia, string $nombre, bool $esPorcentaje, float $valor): ?int
     {
         if ($id === null) {
             $opcional = new tarif_opcional();
-            $opcional->codigo = $codigo;
+            $opcional->referencia = $referencia; // el código lo genera el modelo
             $opcional->nombre = $nombre;
             $opcional->descripcion = '';
             $opcional->activo = true;
@@ -185,7 +168,7 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
         return $ok;
     }
 
-    public function guardarImagenDesdeUrl(int $id, string $codigo, string $url, ?string &$error = null): bool
+    public function guardarImagenDesdeUrl(int $id, string $nombre, string $url, ?string &$error = null): bool
     {
         $opcional = (new tarif_opcional())->get($id);
         if (!$opcional) {
@@ -194,7 +177,7 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
             return false;
         }
 
-        $filename = $this->imagenes->upload_from_url($codigo, $url, $error);
+        $filename = $this->imagenes->upload_from_url($nombre, $url, $error);
         if ($filename === null) {
             return false;
         }
@@ -224,6 +207,7 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
         return [
             'id' => (int) $opcional->id,
             'codigo' => (string) $opcional->codigo,
+            'referencia' => OpcionalCsvExportService::decode((string) $opcional->referencia),
             'nombre' => OpcionalCsvExportService::decode((string) $opcional->nombre),
             'idiomas' => $idiomas,
             'es_porcentaje' => $opcional->es_precio_porcentaje(),
@@ -236,6 +220,7 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
     private function decodificar(catalogo_opcional $opcional): void
     {
         $opcional->codigo = OpcionalCsvExportService::decode((string) $opcional->codigo);
+        $opcional->referencia = OpcionalCsvExportService::decode((string) $opcional->referencia);
         $opcional->nombre = OpcionalCsvExportService::decode((string) $opcional->nombre);
         $opcional->descripcion = OpcionalCsvExportService::decode((string) $opcional->descripcion);
     }

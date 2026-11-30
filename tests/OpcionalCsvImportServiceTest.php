@@ -19,7 +19,7 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
 {
     /** @var array<string, string> sku => referencia */
     public array $articulos = ['SKU1' => 'R1', 'SKU2' => 'R2'];
-    /** @var array<string, array<string, mixed>> codigo => info */
+    /** @var array<string, array<string, mixed>> referencia => info */
     public array $opcionales = [];
     /** @var list<string> */
     public array $log = [];
@@ -32,43 +32,48 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
         return $this->articulos[$sku] ?? null;
     }
 
-    public function findOpcionalPorCodigo(string $codigo, string $codtarifa): ?array
+    public function findOpcionalPorId(int $id, string $codtarifa): ?array
     {
-        return $this->opcionales[$codigo] ?? null;
-    }
-
-    public function buscarOpcionalesPorSufijo(string $codigo, string $codtarifa): array
-    {
-        $out = [];
         foreach ($this->opcionales as $o) {
-            if (str_ends_with((string) $o['nombre'], '(' . $codigo . ')')) {
-                $out[] = $o;
+            if ($o['id'] === $id) {
+                return $o;
             }
         }
 
-        return $out;
+        return null;
     }
 
-    public function renombrarCodigo(int $id, string $nuevoCodigo): bool
+    public function findOpcionalPorReferencia(string $referencia, string $codtarifa): ?array
     {
-        $this->log[] = "rename:$id:$nuevoCodigo";
+        foreach ($this->opcionales as $ref => $o) {
+            if (mb_strtolower((string) $ref) === mb_strtolower($referencia)) {
+                return $o;
+            }
+        }
+
+        return null;
+    }
+
+    public function guardarReferencia(int $id, string $referencia): bool
+    {
+        $this->log[] = "ref:$id:$referencia";
         foreach ($this->opcionales as $k => $o) {
             if ($o['id'] === $id) {
                 unset($this->opcionales[$k]);
-                $o['codigo'] = $nuevoCodigo;
-                $this->opcionales[$nuevoCodigo] = $o;
+                $o['referencia'] = $referencia;
+                $this->opcionales[$referencia] = $o;
             }
         }
 
         return true;
     }
 
-    public function guardarOpcional(?int $id, string $codigo, string $nombre, bool $esPorcentaje, float $valor): ?int
+    public function guardarOpcional(?int $id, string $referencia, string $nombre, bool $esPorcentaje, float $valor): ?int
     {
-        $this->log[] = 'save:' . ($id ?? 'new') . ":$codigo:" . ($esPorcentaje ? 'pct' : 'fix') . ":$valor";
+        $this->log[] = 'save:' . ($id ?? 'new') . ":$referencia:" . ($esPorcentaje ? 'pct' : 'fix') . ":$valor";
         if ($id === null) {
             $id = $this->nextId++;
-            $this->opcionales[$codigo] = ['id' => $id, 'codigo' => $codigo, 'nombre' => $nombre, 'idiomas' => [],
+            $this->opcionales[$referencia] = ['id' => $id, 'codigo' => 'OPC' . $id, 'referencia' => $referencia, 'nombre' => $nombre, 'idiomas' => [],
                 'es_porcentaje' => $esPorcentaje, 'valor' => 0.0, 'imagen' => null, 'agrupado' => false];
         }
 
@@ -102,7 +107,7 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
         return true;
     }
 
-    public function guardarImagenDesdeUrl(int $id, string $codigo, string $url, ?string &$error = null): bool
+    public function guardarImagenDesdeUrl(int $id, string $nombre, string $url, ?string &$error = null): bool
     {
         $this->log[] = "imagen:$id:$url";
 
@@ -119,7 +124,7 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
 #[CoversClass(OpcionalCsvImportService::class)]
 final class OpcionalCsvImportServiceTest extends TestCase
 {
-    private const HEADER = "sku_producto,codigo_opcional,nombre_es,nombre_en,nombre_fr,tipo_precio,precio,maximo_por_mueble,imagen\n";
+    private const HEADER = "sku_producto,id_opcional,referencia_opcional,nombre_es,nombre_en,nombre_fr,tipo_precio,precio,maximo_por_mueble,imagen\n";
 
     private function importar(FakeOpcionalCsvGateway $gw, string $body, bool $dry = false, string $header = self::HEADER)
     {
@@ -133,7 +138,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testCreatesOpcionalPriceAndAssignmentWithMax(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,502X07,Parrilla,Wire shelf,Grille,fixed,41.0,6,\n");
+        $r = $this->importar($gw, "SKU1,,502X07,Parrilla,Wire shelf,Grille,fixed,41.0,6,\n");
 
         $this->assertFalse($r->hasErrors());
         $this->assertSame(1, $r->opcionalesCreados);
@@ -150,7 +155,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testEmptyMaxDefaultsToOne(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $this->importar($gw, "SKU1,X1,Uno,One,Un,free,0,,\n");
+        $this->importar($gw, "SKU1,,X1,Uno,One,Un,free,0,,\n");
 
         $this->assertSame(1, $gw->asignaciones['R1|100']);
     }
@@ -158,7 +163,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testPercentAndFreeMapping(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $this->importar($gw, "SKU1,P1,Volt,Volt,Volt,percent,3.0,1,\nSKU1,F1,Libre,Free,Libre,free,0,1,\n");
+        $this->importar($gw, "SKU1,,P1,Volt,Volt,Volt,percent,3.0,1,\nSKU1,,F1,Libre,Free,Libre,free,0,1,\n");
 
         $this->assertContains('precio:100:T1:pct:3', $gw->writes());
         $this->assertContains('precio:101:T1:fix:0', $gw->writes());
@@ -167,7 +172,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testDryRunWritesNothingButCounts(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5,2,https://x.test/a.jpg\nSKU2,X1,Uno,One,Un,fixed,5,3,\n", true);
+        $r = $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,2,https://x.test/a.jpg\nSKU2,,X1,Uno,One,Un,fixed,5,3,\n", true);
 
         $this->assertSame([], $gw->writes());
         $this->assertTrue($r->dryRun);
@@ -179,7 +184,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testUnknownSkuIsRejectedAndNothingIsCreatedForIt(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "NOPE,X1,Uno,One,Un,fixed,5,1,\nSKU1,X2,Dos,Two,Deux,fixed,6,1,\n");
+        $r = $this->importar($gw, "NOPE,,X1,Uno,One,Un,fixed,5,1,\nSKU1,,X2,Dos,Two,Deux,fixed,6,1,\n");
 
         $this->assertCount(1, $r->errores);
         $this->assertSame(2, $r->errores[0]['linea']);
@@ -191,7 +196,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testNegativeFixedPriceIsADiscountButNegativePercentIsRejected(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,PUE17ISN,Puerta,Door,Porte,fixed,-252.0,1,\nSKU1,P2,Volt,Volt,Volt,percent,-3,1,\n");
+        $r = $this->importar($gw, "SKU1,,PUE17ISN,Puerta,Door,Porte,fixed,-252.0,1,\nSKU1,,P2,Volt,Volt,Volt,percent,-3,1,\n");
 
         $this->assertContains('precio:100:T1:fix:-252', $gw->writes());
         $this->assertSame([3], array_column($r->errores, 'linea'));
@@ -200,14 +205,14 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testInvalidRowsAreReportedWithLineNumbers(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $body = "SKU1,,Uno,One,Un,fixed,5,1,\n"                       // código vacío
-            . "SKU1,X2,,One,Un,fixed,5,1,\n"                           // sin nombre_es
-            . "SKU1,X3,Tres,Three,Trois,weird,5,1,\n"                  // tipo
-            . "SKU1,X4,Cuatro,Four,Quatre,fixed,abc,1,\n"              // precio
-            . "SKU1,X5,Cinco,Five,Cinq,free,2,1,\n"                    // free con precio
-            . "SKU1,X6,Seis,Six,Six,fixed,5,0,\n"                      // máximo 0
-            . "SKU1,X7,Siete,Seven,Sept,fixed,5,1.5,\n"                // máximo no entero
-            . "SKU1," . str_repeat('A', 21) . ",N,N,N,fixed,5,1,\n";   // código largo
+        $body = "SKU1,,,Uno,One,Un,fixed,5,1,\n"                       // código vacío
+            . "SKU1,,X2,,One,Un,fixed,5,1,\n"                           // sin nombre_es
+            . "SKU1,,X3,Tres,Three,Trois,weird,5,1,\n"                  // tipo
+            . "SKU1,,X4,Cuatro,Four,Quatre,fixed,abc,1,\n"              // precio
+            . "SKU1,,X5,Cinco,Five,Cinq,free,2,1,\n"                    // free con precio
+            . "SKU1,,X6,Seis,Six,Six,fixed,5,0,\n"                      // máximo 0
+            . "SKU1,,X7,Siete,Seven,Sept,fixed,5,1.5,\n"                // máximo no entero
+            . "SKU1,," . str_repeat('A', 21) . ",N,N,N,fixed,5,1,\n";   // código largo
 
         $r = $this->importar($gw, $body);
 
@@ -219,7 +224,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testConflictingDataForTheSameCodeRejectsTheLaterRow(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5,1,\nSKU2,X1,Uno,One,Un,fixed,9,1,\n");
+        $r = $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,1,\nSKU2,,X1,Uno,One,Un,fixed,9,1,\n");
 
         $this->assertSame(1, $r->filasOk);
         $this->assertCount(1, $r->errores);
@@ -230,10 +235,10 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testExistingOpcionalMatchingEverythingOnlyAssigns(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'X1', 'nombre' => 'Uno', 'idiomas' => ['en_GB' => 'One', 'fr_FR' => 'Un'],
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC7', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => ['en_GB' => 'One', 'fr_FR' => 'Un'],
             'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => 'a.jpg', 'agrupado' => false];
 
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5.0,3,https://x.test/otra.jpg\n");
+        $r = $this->importar($gw, "SKU1,7,X1,Uno,One,Un,fixed,5.0,3,https://x.test/otra.jpg\n");
 
         $this->assertSame(['asignar:R1:7:3'], $gw->writes(), 'ni nombres, ni precio ni imagen cambian');
         $this->assertSame(0, $r->opcionalesActualizados);
@@ -242,10 +247,10 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testExistingOpcionalGetsPriceAndNamesUpdated(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC7', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
             'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
 
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,8,1,\n");
+        $r = $this->importar($gw, "SKU1,7,X1,Uno,One,Un,fixed,8,1,\n");
 
         $this->assertSame(1, $r->opcionalesActualizados);
         $this->assertContains('precio:7:T1:fix:8', $gw->writes());
@@ -253,59 +258,13 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertContains('idioma:7:fr_FR:Un', $gw->writes());
     }
 
-    public function testOpcionalMatchedByNameSuffixAdoptsTheCode(): void
-    {
-        $gw = new FakeOpcionalCsvGateway();
-        $gw->opcionales['hash123'] = ['id' => 9, 'codigo' => 'hash123', 'nombre' => 'Separador / Divider / Séparateur (504X26)',
-            'idiomas' => [], 'es_porcentaje' => false, 'valor' => 46.82, 'imagen' => null, 'agrupado' => false];
-
-        $r = $this->importar($gw, "SKU1,504X26,Separador,Divider,Séparateur,fixed,46.82,1,\n");
-
-        $this->assertSame(['rename:9:504X26', 'asignar:R1:9:1'], $gw->writes());
-        $this->assertSame(1, $r->opcionalesActualizados);
-        $this->assertSame(0, $r->opcionalesCreados);
-    }
-
-    private function duplicados(FakeOpcionalCsvGateway $gw): void
-    {
-        foreach ([1 => ['a', 'Dup uno'], 2 => ['b', 'Dup dos']] as $id => [$c, $nombre]) {
-            $gw->opcionales[$c] = ['id' => $id, 'codigo' => $c, 'nombre' => "$nombre (Z9)", 'idiomas' => [],
-                'es_porcentaje' => false, 'valor' => 0.0, 'imagen' => null, 'agrupado' => false];
-        }
-    }
-
-    public function testSeveralSuffixMatchesPickTheOneWithTheSameNames(): void
-    {
-        $gw = new FakeOpcionalCsvGateway();
-        $this->duplicados($gw);
-
-        $r = $this->importar($gw, "SKU1,Z9,Dup dos,Dup dos,Dup dos,free,0,1,\n");
-
-        $this->assertFalse($r->hasErrors());
-        $this->assertSame(['rename:2:Z9', 'asignar:R1:2:1'], $gw->writes());
-        $this->assertSame([], $r->avisos);
-    }
-
-    public function testSeveralSuffixMatchesWithoutNameMatchPickLowestIdAndWarn(): void
-    {
-        $gw = new FakeOpcionalCsvGateway();
-        $this->duplicados($gw);
-
-        $r = $this->importar($gw, "SKU1,Z9,Otro,Otro,Otro,free,0,1,\n");
-
-        $this->assertFalse($r->hasErrors());
-        $this->assertContains('rename:1:Z9', $gw->writes());
-        $this->assertCount(1, $r->avisos);
-        $this->assertStringContainsString('menor id (1)', $r->avisos[0]['mensaje']);
-    }
-
     public function testGroupedOpcionalIsRejected(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $gw->opcionales['G1'] = ['id' => 3, 'codigo' => 'G1', 'nombre' => 'Grupo', 'idiomas' => [],
+        $gw->opcionales['G1'] = ['id' => 3, 'codigo' => 'OPC3', 'referencia' => 'G1', 'nombre' => 'Grupo', 'idiomas' => [],
             'es_porcentaje' => false, 'valor' => 0.0, 'imagen' => null, 'agrupado' => true];
 
-        $r = $this->importar($gw, "SKU1,G1,Grupo,Group,Groupe,free,0,1,\n");
+        $r = $this->importar($gw, "SKU1,3,G1,Grupo,Group,Groupe,free,0,1,\n");
 
         $this->assertCount(1, $r->errores);
         $this->assertSame([], $gw->writes());
@@ -314,7 +273,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testImageIsDownloadedOnlyOnceAndOnlyWhenMissing(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5,1,https://x.test/a.jpg\nSKU2,X1,Uno,One,Un,fixed,5,1,https://x.test/a.jpg\n");
+        $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,1,https://x.test/a.jpg\nSKU2,,X1,Uno,One,Un,fixed,5,1,https://x.test/a.jpg\n");
 
         $imagenes = array_values(array_filter($gw->writes(), static fn ($l) => str_starts_with($l, 'imagen:')));
         $this->assertSame(['imagen:100:https://x.test/a.jpg'], $imagenes);
@@ -323,7 +282,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testNonHttpsImageIsAWarningNotAnError(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5,1,http://x.test/a.jpg\n");
+        $r = $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,1,http://x.test/a.jpg\n");
 
         $this->assertFalse($r->hasErrors());
         $this->assertCount(1, $r->avisos);
@@ -333,7 +292,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testRepeatedSkuCodeRowWarnsAndKeepsLastMax(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $r = $this->importar($gw, "SKU1,X1,Uno,One,Un,fixed,5,2,\nSKU1,X1,Uno,One,Un,fixed,5,4,\n");
+        $r = $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,2,\nSKU1,,X1,Uno,One,Un,fixed,5,4,\n");
 
         $this->assertSame(4, $gw->asignaciones['R1|100']);
         $this->assertSame(1, $r->asignacionesCreadas);
@@ -348,7 +307,7 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertStringContainsString('Faltan columnas', (string) $r->fatal);
 
         $semi = "\xEF\xBB\xBF" . str_replace(',', ';', self::HEADER);
-        $r = $this->importar($gw, "SKU1;X1;Uno;One;Un;fixed;5;2;\n", false, $semi);
+        $r = $this->importar($gw, "SKU1;;X1;Uno;One;Un;fixed;5;2;\n", false, $semi);
         $this->assertNull($r->fatal);
         $this->assertSame(1, $r->filasOk);
     }
@@ -366,17 +325,78 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testExportedFileRoundTripsWithoutChanges(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $csv = "SKU1,502X07,Parrilla,Wire shelf,Grille,fixed,41.0,6,\n";
+        $csv = "SKU1,,502X07,Parrilla,Wire shelf,Grille,fixed,41.0,6,\n";
         $this->importar($gw, $csv);
 
         // Segunda importación del mismo fichero sobre el estado resultante.
         $gw->opcionales['502X07']['idiomas'] = ['en_GB' => 'Wire shelf', 'fr_FR' => 'Grille'];
         $gw->opcionales['502X07']['valor'] = 41.0;
         $gw->log = [];
-        $r = $this->importar($gw, $csv);
+        $r = $this->importar($gw, str_replace('SKU1,,', 'SKU1,100,', $csv)); // la exportación lleva el id
 
         $this->assertSame(0, $r->opcionalesActualizados);
         $this->assertSame(1, $r->asignacionesActualizadas);
         $this->assertSame(['asignar:R1:100:6'], $gw->writes());
+    }
+
+    public function testOldFormatIsRejectedWithAClearMessage(): void
+    {
+        $r = $this->importar(new FakeOpcionalCsvGateway(), "SKU1,X1,Uno,One,Un,fixed,5,1,\n", false,
+            "sku_producto,codigo_opcional,nombre_es,nombre_en,nombre_fr,tipo_precio,precio,maximo_por_mueble,imagen\n");
+
+        $this->assertStringContainsString('Formato antiguo', (string) $r->fatal);
+    }
+
+    public function testAnIdWithANewReferenceCorrectsIt(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['R-1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'R-1', 'nombre' => 'Uno', 'idiomas' => ['en_GB' => 'One', 'fr_FR' => 'Un'],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+
+        $r = $this->importar($gw, "SKU1,7,R-2,Uno,One,Un,fixed,5,1,\nSKU2,7,R-2,Uno,One,Un,fixed,5,1,\n");
+
+        $this->assertFalse($r->hasErrors());
+        $this->assertSame(['ref:7:R-2', 'asignar:R1:7:1', 'asignar:R2:7:1'], $gw->writes(), 'renamed once, the code never changes');
+        $this->assertSame(1, $r->opcionalesActualizados);
+    }
+
+    public function testWithoutIdAnExistingReferenceIsRejected(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+
+        $r = $this->importar($gw, "SKU1,,x1,Uno,One,Un,fixed,5,1,\n");
+
+        $this->assertSame([], $gw->writes());
+        $this->assertStringContainsString('indica su id', $r->errores[0]['mensaje']);
+    }
+
+    public function testAnUnknownIdOrAReferenceOfAnotherOptionalIsRejected(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+        $gw->opcionales['X2'] = ['id' => 8, 'codigo' => 'OPC0008', 'referencia' => 'X2', 'nombre' => 'Dos', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+
+        $r = $this->importar($gw, "SKU1,99,X9,Uno,One,Un,fixed,5,1,\nSKU1,7,X2,Uno,One,Un,fixed,5,1,\n");
+
+        $this->assertSame([], $gw->writes());
+        $this->assertStringContainsString('id no existe', $r->errores[0]['mensaje']);
+        $this->assertStringContainsString('usa otro', $r->errores[1]['mensaje']);
+    }
+
+    public function testTheSameOptionalMustKeepItsIdAndReferenceAcrossRows(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+
+        $r = $this->importar($gw, "SKU1,7,X1,Uno,One,Un,fixed,5,1,\nSKU2,7,OTRA,Uno,One,Un,fixed,5,1,\nSKU2,,X1,Uno,One,Un,fixed,5,1,\n");
+
+        $this->assertSame([3, 4], array_column($r->errores, 'linea'));
+        $this->assertStringContainsString('fila 2', $r->errores[0]['mensaje']);
+        $this->assertStringContainsString('fila 2', $r->errores[1]['mensaje']);
     }
 }

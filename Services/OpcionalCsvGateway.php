@@ -24,7 +24,7 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * persistencia, para probar la primera con un doble en memoria.
  *
  * Forma de un opcional ("info"):
- *   id: int, codigo: string, nombre: string (texto real, no html-escapado),
+ *   id: int, codigo: string, referencia: string, nombre: string (texto real, no html-escapado),
  *   idiomas: array<codidioma, nombre>, es_porcentaje: bool,
  *   valor: float (precio fijo o porcentaje EN LA TARIFA indicada),
  *   imagen: ?string, agrupado: bool
@@ -37,27 +37,22 @@ interface OpcionalCsvGateway
      */
     public function findArticulo(string $sku): ?string;
 
-    /**
-     * @return array<string, mixed>|null
-     */
-    public function findOpcionalPorCodigo(string $codigo, string $codtarifa): ?array;
+    /** @return array<string, mixed>|null */
+    public function findOpcionalPorId(int $id, string $codtarifa): ?array;
+
+    /** @return array<string, mixed>|null */
+    public function findOpcionalPorReferencia(string $referencia, string $codtarifa): ?array;
+
+    /** Corrige la referencia del opcional (REF-04: las reglas siguen al código, que no cambia). */
+    public function guardarReferencia(int $id, string $referencia): bool;
 
     /**
-     * Opcionales cuyo nombre acaba en "(CODIGO)".
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function buscarOpcionalesPorSufijo(string $codigo, string $codtarifa): array;
-
-    /** Cambia el código del opcional (las filas de idioma lo siguen por FK). */
-    public function renombrarCodigo(int $id, string $nuevoCodigo): bool;
-
-    /**
-     * Crea (`$id` null) o actualiza un opcional y devuelve su id.
+     * Crea (`$id` null, con esa referencia; el código lo genera el catálogo) o
+     * actualiza un opcional y devuelve su id.
      *
      * En una creación `$valor` inicializa también el precio/porcentaje base.
      */
-    public function guardarOpcional(?int $id, string $codigo, string $nombre, bool $esPorcentaje, float $valor): ?int;
+    public function guardarOpcional(?int $id, string $referencia, string $nombre, bool $esPorcentaje, float $valor): ?int;
 
     public function guardarIdioma(int $id, string $codidioma, string $nombre): bool;
 
@@ -71,7 +66,7 @@ interface OpcionalCsvGateway
     public function asignar(string $referencia, int $id, int $maximo, ?string &$error = null): bool;
 
     /**
-     * Descarga el URL y lo guarda como imagen del opcional.
+     * Descarga el URL y lo guarda como imagen del opcional (`$nombre`: base del fichero).
      */
-    public function guardarImagenDesdeUrl(int $id, string $codigo, string $url, ?string &$error = null): bool;
+    public function guardarImagenDesdeUrl(int $id, string $nombre, string $url, ?string &$error = null): bool;
 }

@@ -17,15 +17,19 @@ declare(strict_types=1);
 
 namespace FSFramework\Plugins\catalogo_core\Services;
 
+require_once __DIR__ . '/ImportacionIdReferencia.php';
+
 /**
- * Importación del CSV `opcionales_import_v1`.
+ * Importación del CSV `opcionales_import_v2`.
  *
  * Reglas:
  *  - Alta/actualización (upsert): nunca borra opcionales ni asignaciones que no
  *    aparezcan en el fichero.
- *  - El opcional se identifica por `codigo_opcional`; si no existe se busca uno
- *    cuyo nombre acabe en "(CODIGO)" (y entonces adopta ese código); si tampoco,
- *    se crea con ese código.
+ *  - El opcional se identifica por `id_opcional` + `referencia_opcional` (REF-05,
+ *    ImportacionIdReferencia): con id se actualiza ese opcional (y su referencia si
+ *    cambia); sin id se crea si la referencia no existe y se rechaza si ya existe.
+ *    Un mismo opcional se repite en una fila por producto, siempre con el mismo par
+ *    id + referencia. El `codigo` es interno y nunca se toca (REF-04).
  *  - El precio (fijo o porcentaje) se guarda para la tarifa indicada.
  *  - `maximo_por_mueble` vacío vale 1.
  *  - Una fila inválida se descarta y se informa; el resto se procesa.
@@ -43,8 +47,14 @@ class OpcionalCsvImportService
     /** @var array<string, string|null> sku => referencia */
     private array $articulos = [];
 
-    /** @var array<string, array<string, mixed>> codigo => estado del opcional ya resuelto */
+    /** @var array<string, array<string, mixed>> clave del opcional => estado ya resuelto */
     private array $resueltos = [];
+
+    /** @var array<string, array{ref: string, linea: int}> id => referencia con la que apareció */
+    private array $refDelId = [];
+
+    /** @var array<string, array{id: string, linea: int}> referencia (minúsculas) => id con el que apareció */
+    private array $idDeLaRef = [];
 
     /** @var array<string, array{linea: int, firma: string}> */
     private array $firmas = [];
@@ -98,6 +108,8 @@ class OpcionalCsvImportService
     {
         $this->articulos = [];
         $this->resueltos = [];
+        $this->refDelId = [];
+        $this->idDeLaRef = [];
         $this->firmas = [];
         $this->vistos = [];
         $this->imagenIntentada = [];
@@ -124,6 +136,13 @@ class OpcionalCsvImportService
             static fn ($h): string => strtolower(trim((string) $h)),
             str_getcsv(rtrim($firstLine, "\r\n"), $delimiter, '"', '')
         );
+
+        if (in_array('codigo_opcional', $header, true) && !in_array('id_opcional', $header, true)) {
+            $result->fatal = 'Formato antiguo (codigo_opcional): ya no se admite. Exporte de nuevo para obtener'
+                . ' las columnas id_opcional y referencia_opcional.';
+
+            return $result;
+        }
 
         $missing = array_diff(OpcionalCsvFormat::COLUMNS, $header);
         if ($missing !== []) {
@@ -164,7 +183,8 @@ class OpcionalCsvImportService
     private function processRow(int $line, array $row, string $codtarifa, bool $dryRun, OpcionalCsvImportResult $r): void
     {
         $sku = $row['sku_producto'];
-        $codigo = $row['codigo_opcional'];
+        $idOpcional = ImportacionIdReferencia::id($row['id_opcional']);
+        $codigo = $row['referencia_opcional']; // lo que identifica al opcional en el informe
         $fail = static function (string $mensaje) use ($r, $line, $sku, $codigo): void {
             $r->addError($line, $sku, $codigo, $mensaje);
         };
@@ -177,11 +197,34 @@ class OpcionalCsvImportService
         }
 
         $len = mb_strlen($codigo);
-        if ($len < 1 || $len > OpcionalCsvFormat::CODIGO_MAX_LEN) {
-            $fail('codigo_opcional debe tener entre 1 y ' . OpcionalCsvFormat::CODIGO_MAX_LEN . ' caracteres.');
+        if ($len < 1 || $len > OpcionalCsvFormat::REFERENCIA_MAX_LEN) {
+            $fail('referencia_opcional debe tener entre 1 y ' . OpcionalCsvFormat::REFERENCIA_MAX_LEN . ' caracteres.');
 
             return;
         }
+        if ($idOpcional !== '' && !ctype_digit($idOpcional)) {
+            $fail('id_opcional no es un número.');
+
+            return;
+        }
+
+        // Un mismo opcional lleva siempre el mismo par id + referencia en todo el fichero.
+        $refKey = mb_strtolower($codigo);
+        if ($idOpcional !== '' && isset($this->refDelId[$idOpcional]) && mb_strtolower($this->refDelId[$idOpcional]['ref']) !== $refKey) {
+            $fail('id_opcional ' . $idOpcional . ' con otra referencia que en la fila ' . $this->refDelId[$idOpcional]['linea'] . '.');
+
+            return;
+        }
+        if (isset($this->idDeLaRef[$refKey]) && $this->idDeLaRef[$refKey]['id'] !== $idOpcional) {
+            $fail('referencia_opcional ' . $codigo . ' con otro id_opcional que en la fila ' . $this->idDeLaRef[$refKey]['linea'] . '.');
+
+            return;
+        }
+        if ($idOpcional !== '') {
+            $this->refDelId[$idOpcional] ??= ['ref' => $codigo, 'linea' => $line];
+        }
+        $this->idDeLaRef[$refKey] ??= ['id' => $idOpcional, 'linea' => $line];
+        $clave = $idOpcional !== '' ? 'id:' . $idOpcional : 'ref:' . $refKey;
 
         $nombres = [];
         foreach (OpcionalCsvFormat::IDIOMAS as $column => $codidioma) {
@@ -236,13 +279,13 @@ class OpcionalCsvImportService
         }
 
         $firma = json_encode([$nombres, $esPorcentaje, round($valor, 4)]);
-        if (isset($this->firmas[$codigo]) && $this->firmas[$codigo]['firma'] !== $firma) {
-            $fail('Datos distintos a los de la fila ' . $this->firmas[$codigo]['linea']
-                . ' para el mismo codigo_opcional.');
+        if (isset($this->firmas[$clave]) && $this->firmas[$clave]['firma'] !== $firma) {
+            $fail('Datos distintos a los de la fila ' . $this->firmas[$clave]['linea']
+                . ' para el mismo opcional.');
 
             return;
         }
-        $this->firmas[$codigo] ??= ['linea' => $line, 'firma' => $firma];
+        $this->firmas[$clave] ??= ['linea' => $line, 'firma' => $firma];
 
         $imagen = $row['imagen'];
         if ($imagen !== '') {
@@ -267,6 +310,8 @@ class OpcionalCsvImportService
         // ---- Opcional ------------------------------------------------------
         $estado = $this->resolverOpcional(
             $line,
+            $clave,
+            $idOpcional,
             $codigo,
             $nombres,
             $esPorcentaje,
@@ -282,8 +327,8 @@ class OpcionalCsvImportService
         }
 
         // ---- Imagen (solo si el opcional aún no tiene) ----------------------
-        if ($imagen !== '' && empty($estado['tiene_imagen']) && !isset($this->imagenIntentada[$codigo])) {
-            $this->imagenIntentada[$codigo] = true;
+        if ($imagen !== '' && empty($estado['tiene_imagen']) && !isset($this->imagenIntentada[$clave])) {
+            $this->imagenIntentada[$clave] = true;
             if (!$dryRun && $estado['id'] !== null) {
                 $imgError = null;
                 if ($this->gateway->guardarImagenDesdeUrl((int) $estado['id'], $codigo, $imagen, $imgError)) {
@@ -295,9 +340,9 @@ class OpcionalCsvImportService
         }
 
         // ---- Asignación producto ↔ opcional ----------------------------------
-        $clave = $sku . '|' . $codigo;
-        if (isset($this->vistos[$clave])) {
-            $r->addAviso($line, $sku, $codigo, 'Fila repetida (ya aparecía en la fila ' . $this->vistos[$clave]
+        $asignacion = $sku . '|' . $clave;
+        if (isset($this->vistos[$asignacion])) {
+            $r->addAviso($line, $sku, $codigo, 'Fila repetida (ya aparecía en la fila ' . $this->vistos[$asignacion]
                 . '); prevalece el último máximo.');
         }
 
@@ -313,26 +358,28 @@ class OpcionalCsvImportService
             }
         }
 
-        if (!isset($this->vistos[$clave])) {
+        if (!isset($this->vistos[$asignacion])) {
             if ($existia) {
                 $r->asignacionesActualizadas++;
             } else {
                 $r->asignacionesCreadas++;
             }
         }
-        $this->vistos[$clave] ??= $line;
+        $this->vistos[$asignacion] ??= $line;
         $r->filasOk++;
     }
 
     /**
-     * Resuelve (y crea/actualiza) el opcional una única vez por código.
+     * Resuelve (y crea/actualiza) el opcional una única vez por clave del fichero.
      *
      * @param array<string, string> $nombres codidioma => nombre
      * @return array<string, mixed> `id` (null en dry-run para un alta), `tiene_imagen` o `error`
      */
     private function resolverOpcional(
         int $line,
-        string $codigo,
+        string $clave,
+        string $idOpcional,
+        string $referencia,
         array $nombres,
         bool $esPorcentaje,
         float $valor,
@@ -340,29 +387,14 @@ class OpcionalCsvImportService
         bool $dryRun,
         OpcionalCsvImportResult $r
     ): array {
-        if (isset($this->resueltos[$codigo])) {
-            return $this->resueltos[$codigo];
+        if (isset($this->resueltos[$clave])) {
+            return $this->resueltos[$clave];
         }
 
-        $estado = $this->resolverOpcionalNuevo($line, $codigo, $nombres, $esPorcentaje, $valor, $codtarifa, $dryRun, $r);
-        $this->resueltos[$codigo] = $estado;
+        $estado = $this->resolverOpcionalNuevo($line, $idOpcional, $referencia, $nombres, $esPorcentaje, $valor, $codtarifa, $dryRun, $r);
+        $this->resueltos[$clave] = $estado;
 
         return $estado;
-    }
-
-    /**
-     * ¿Los nombres es/en/fr efectivos del opcional existente coinciden con los del CSV?
-     *
-     * @param array<string, mixed> $info
-     * @param array<string, string> $nombres codidioma => nombre
-     */
-    private function mismosNombres(array $info, array $nombres): bool
-    {
-        $actuales = OpcionalCsvFormat::nombresParaExportar((string) $info['nombre'], (array) ($info['idiomas'] ?? []))['nombres'];
-
-        return $actuales['es'] === $nombres['es_ES']
-            && $actuales['en'] === $nombres['en_GB']
-            && $actuales['fr'] === $nombres['fr_FR'];
     }
 
     /**
@@ -371,6 +403,7 @@ class OpcionalCsvImportService
      */
     private function resolverOpcionalNuevo(
         int $line,
+        string $idOpcional,
         string $codigo,
         array $nombres,
         bool $esPorcentaje,
@@ -379,39 +412,17 @@ class OpcionalCsvImportService
         bool $dryRun,
         OpcionalCsvImportResult $r
     ): array {
-        $info = $this->gateway->findOpcionalPorCodigo($codigo, $codtarifa);
-        $porSufijo = false;
-
-        if ($info === null) {
-            $candidatos = [];
-            foreach ($this->gateway->buscarOpcionalesPorSufijo($codigo, $codtarifa) as $candidato) {
-                if (OpcionalCsvFormat::extractCodigo((string) $candidato['nombre'])['codigo'] === $codigo) {
-                    $candidatos[] = $candidato;
-                }
-            }
-
-            if (count($candidatos) > 1) {
-                // Varios opcionales comparten el mismo "(CODIGO)" en el nombre. Se
-                // prefiere el que ya tiene exactamente estos nombres; si no, el de
-                // menor id (la misma regla con la que la exportación reparte los
-                // códigos repetidos), y se avisa.
-                $mismosNombres = array_values(array_filter(
-                    $candidatos,
-                    fn (array $c): bool => $this->mismosNombres($c, $nombres)
-                ));
-                if (count($mismosNombres) === 1) {
-                    $candidatos = $mismosNombres;
-                } else {
-                    usort($candidatos, static fn (array $a, array $b): int => (int) $a['id'] <=> (int) $b['id']);
-                    $r->addAviso($line, '', $codigo, 'Varios opcionales existentes terminan en (' . $codigo
-                        . '); se ha usado el de menor id (' . $candidatos[0]['id'] . ').');
-                }
-            }
-
-            if ($candidatos !== []) {
-                $info = $candidatos[0];
-                $porSufijo = true;
-            }
+        $info = $idOpcional !== '' ? $this->gateway->findOpcionalPorId((int) $idOpcional, $codtarifa) : null;
+        $deLaReferencia = $this->gateway->findOpcionalPorReferencia($codigo, $codtarifa);
+        $decision = ImportacionIdReferencia::decidir(
+            $idOpcional,
+            $codigo,
+            $info !== null ? (string) $info['referencia'] : null,
+            $deLaReferencia !== null ? (string) $deLaReferencia['id'] : null,
+            ['id' => [], 'referencia' => []] // repetirse es normal aquí: una fila por producto
+        );
+        if ($decision['accion'] === ImportacionIdReferencia::RECHAZAR) {
+            return ['id' => null, 'error' => ucfirst($decision['motivo']) . '.'];
         }
 
         if ($info !== null && !empty($info['agrupado'])) {
@@ -451,10 +462,10 @@ class OpcionalCsvImportService
         $cambiado = false;
         $tieneImagen = trim((string) ($info['imagen'] ?? '')) !== '';
 
-        if ($porSufijo) {
+        if ($decision['renombrar']) {
             $cambiado = true;
-            if (!$dryRun && !$this->gateway->renombrarCodigo($id, $codigo)) {
-                return ['id' => null, 'error' => 'No se pudo adoptar el código ' . $codigo . ' en el opcional existente.'];
+            if (!$dryRun && !$this->gateway->guardarReferencia($id, $codigo)) {
+                return ['id' => null, 'error' => 'No se pudo cambiar la referencia del opcional a ' . $codigo . '.'];
             }
         }
 

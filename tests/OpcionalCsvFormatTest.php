@@ -18,7 +18,7 @@ final class OpcionalCsvFormatTest extends TestCase
     public function testHeaderMatchesTheReferenceFile(): void
     {
         $this->assertSame(
-            'sku_producto,codigo_opcional,nombre_es,nombre_en,nombre_fr,tipo_precio,precio,maximo_por_mueble,imagen',
+            'sku_producto,id_opcional,referencia_opcional,nombre_es,nombre_en,nombre_fr,tipo_precio,precio,maximo_por_mueble,imagen',
             implode(',', OpcionalCsvFormat::COLUMNS)
         );
     }

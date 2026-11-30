@@ -18,11 +18,14 @@ declare(strict_types=1);
 namespace FSFramework\Plugins\catalogo_core\Services;
 
 /**
- * Contrato del CSV `opcionales_import_v1` (una fila por producto + opcional).
+ * Contrato del CSV `opcionales_import_v2` (una fila por producto + opcional).
  *
  * Cabecera:
- *   sku_producto,codigo_opcional,nombre_es,nombre_en,nombre_fr,
+ *   sku_producto,id_opcional,referencia_opcional,nombre_es,nombre_en,nombre_fr,
  *   tipo_precio,precio,maximo_por_mueble,imagen
+ *
+ * v2 (referencias-consistentes REF-05): el opcional se identifica por su id y su
+ * referencia; el `codigo` es interno (REF-04). Un CSV v1 (`codigo_opcional`) se rechaza.
  *
  * Esta clase es PURA (sin base de datos): reúne las reglas de traducción entre
  * el modelo interno y el CSV para poder probarlas de forma aislada.
@@ -31,7 +34,8 @@ final class OpcionalCsvFormat
 {
     public const COLUMNS = [
         'sku_producto',
-        'codigo_opcional',
+        'id_opcional',
+        'referencia_opcional',
         'nombre_es',
         'nombre_en',
         'nombre_fr',
@@ -48,8 +52,8 @@ final class OpcionalCsvFormat
     /** Máximo por mueble cuando el CSV lo deja vacío. */
     public const MAXIMO_DEFECTO = 1;
 
-    /** Longitud máxima del código de opcional (catalogo_opcionales.codigo). */
-    public const CODIGO_MAX_LEN = 20;
+    /** Longitud máxima de la referencia del opcional (catalogo_opcionales.referencia). */
+    public const REFERENCIA_MAX_LEN = 18;
 
     /** Longitud máxima del nombre (catalogo_opcionales.nombre). */
     public const NOMBRE_MAX_LEN = 100;
@@ -63,6 +67,9 @@ final class OpcionalCsvFormat
 
     private const SEPARADOR_NOMBRE = ' / ';
 
+    /** Longitud máxima de un "(CODIGO)" al final del nombre (la de catalogo_opcionales.codigo). */
+    private const SUFIJO_MAX_LEN = 20;
+
     /** Un código al final del nombre: "Parrilla (502X07)". Solo mayúsculas/dígitos. */
     private const CODIGO_SUFIJO = '/\s*\(([A-Z0-9][A-Z0-9\/._-]*)\)\s*$/u';
 
@@ -74,10 +81,9 @@ final class OpcionalCsvFormat
     public static function extractCodigo(string $nombre): array
     {
         $nombre = trim($nombre);
-        // Un sufijo más largo que el código máximo no puede ser un codigo_opcional
-        // válido: se deja como parte del nombre.
+        // Un sufijo más largo que un código (20) no es un código: se deja en el nombre.
         if (preg_match(self::CODIGO_SUFIJO, $nombre, $m, PREG_OFFSET_CAPTURE) === 1
-            && strlen($m[1][0]) <= self::CODIGO_MAX_LEN) {
+            && strlen($m[1][0]) <= self::SUFIJO_MAX_LEN) {
             return [
                 'nombre' => trim(substr($nombre, 0, (int) $m[0][1])),
                 'codigo' => $m[1][0],
