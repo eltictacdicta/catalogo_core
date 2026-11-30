@@ -21,7 +21,8 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [x] 3.1 Migrar `tarif_articulos.ref` según lo decidido en WU-0; dejar de editarla (tarifario: columna «Ref SAP» = referencia).
 - [x] 3.2 Excel de tarifario: «Codigo (No editar)» → `id`; «Ref SAP» → `referencia`.
   (La columna se llama «Id (No editar)»: los ficheros antiguos llevan la referencia en «Codigo (No editar)».)
-- [ ] 3.3 Ejecutar `plugins/tarifario/tools/migrar_ref_sap.php` en staging (con copia antes) y resolver a mano los omitidos.
+- [x] 3.3 Migración automática: `tarifario` `Init::upgrade()` → `RefSapMigracion::ejecutarUnaVez()` (fs_var `tarifario_ref_sap_migrada`; solo se marca sin fallos). Corre al instalar/actualizar tarifario 3.13.0.
+- [ ] 3.4 Tras desplegar tarifario 3.13.0 en staging (copia de la base antes): revisar `tmp/<FS_TMP_NAME>ref_sap_migracion.txt` y resolver a mano los omitidos.
 
 ## WU-4 — Opcionales (REF-04)
 - [x] 4.1 `catalogo_opcionales.referencia` (18, obligatoria, única) desde `ref_sap`; `codigo` no editable ni visible en las fichas y listados.

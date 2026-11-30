@@ -1,6 +1,6 @@
 # Verify report: referencias-consistentes
 
-Fecha: 2026-11-30 · Estado: **sin CRITICAL** · Pendiente: 3.3 (migrar staging) antes de archivar.
+Fecha: 2026-11-30 · Estado: **sin CRITICAL** · Pendiente: 3.4 (revisar lo omitido por la migración automática tras desplegar tarifario 3.13.0 en staging) antes de archivar.
 
 ## Suites
 
@@ -38,5 +38,5 @@ CodeRabbit en cada commit antes de subir: 11 hallazgos, todos corregidos (restri
 
 ## Pendiente antes de archivar
 
-- 3.3: `plugins/tarifario/tools/migrar_ref_sap.php` en staging (copia antes; primero sin `--apply`) y resolver a mano los omitidos. En ddev no existe `tarif_articulos`.
+- 3.4: la migración de Ref SAP corre sola al actualizar tarifario a 3.13.0 (`Init::upgrade()`, una vez, marca en fs_var solo sin fallos). Tras desplegar en staging (copia de la base antes), revisar `tmp/<FS_TMP_NAME>ref_sap_migracion.txt` y resolver a mano lo omitido. `tools/migrar_ref_sap.php` sigue sirviendo para ver el plan antes.
 - Asistentes Excel en el navegador sin probar (cubiertos por tests unitarios y de integración).
