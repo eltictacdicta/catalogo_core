@@ -139,8 +139,12 @@ final class TarifOpcionalesHtmxContractTest extends TestCase
         self::assertStringContainsString('requireCsrf()', $src, 'OTS-05: the bulk save must enforce CSRF');
         self::assertStringNotContainsString('HtmxCrudController', $src, 'OTS-09: no HtmxCrudController migration');
 
-        // AD-6 / threat matrix — the four GET mutations move to guarded POST.
-        foreach (['add_familia', 'remove_familia', 'add_articulo', 'remove_articulo'] as $action) {
+        // The family tab was removed: optionals are assigned to articles, not families.
+        self::assertStringNotContainsString('add_familia', $src);
+        self::assertStringNotContainsString('remove_familia', $src);
+
+        // AD-6 / threat matrix — the GET mutations move to guarded POST.
+        foreach (['add_articulo', 'remove_articulo'] as $action) {
             self::assertStringNotContainsString(
                 "\$_GET['" . $action . "']",
                 $src,

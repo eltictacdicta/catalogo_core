@@ -18,13 +18,11 @@
  */
 
 require_once 'plugins/catalogo_core/extras/TarifarioOpcionalStateTrait.php';
-require_once 'plugins/catalogo_core/model/tarif_familia.php';
 require_once 'plugins/catalogo_core/model/tarif_opcional_precio.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_opcional.php';
 require_once 'plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once 'plugins/catalogo_core/Services/CaracteristicaResolver.php';
 
-use FSFramework\model\tarif_familia;
 use FSFramework\model\tarif_opcional;
 use FSFramework\model\catalogo_articulo_opcional;
 use FSFramework\model\tarif_opcional_precio;
@@ -39,7 +37,6 @@ class tarif_opcional_edit extends fbase_controller
     use TarifarioOpcionalStateTrait;
 
     public $opcional;
-    public $familia;
     public $articulos;
     public $articulos_disponibles;
     public $precios_tarifas;
@@ -78,7 +75,6 @@ class tarif_opcional_edit extends fbase_controller
         $this->init_tarifario_opcional_state();
         $this->resolver_tarifa_seleccionada();
 
-        $this->familia = new tarif_familia();
         $this->opcional = FALSE;
 
         if (isset($_REQUEST['id'])) {
@@ -96,10 +92,6 @@ class tarif_opcional_edit extends fbase_controller
                 $this->guardar_precio_tarifa();
             } else if (isset($_POST['guardar_precios_tarifas'])) {
                 $this->guardar_precios_tarifas();
-            } else if (isset($_POST['add_familia'])) {
-                $this->add_familia();
-            } else if (isset($_POST['remove_familia'])) {
-                $this->remove_familia();
             } else if (isset($_POST['add_articulo'])) {
                 $this->add_articulo();
             } else if (isset($_POST['remove_articulo'])) {
@@ -233,46 +225,6 @@ class tarif_opcional_edit extends fbase_controller
         }
     }
 
-    private function add_familia(): void
-    {
-        if (!$this->guard_mutating_action()) {
-            $this->new_error_msg('Token de seguridad inválido o método no permitido.');
-            return;
-        }
-
-        $codfamilia = isset($_POST['add_familia']) ? trim((string) $_POST['add_familia']) : '';
-        $this->report_familia($this->opcional->add_familia($codfamilia), 'asignado a');
-    }
-
-    private function remove_familia(): void
-    {
-        if (!$this->guard_mutating_action()) {
-            $this->new_error_msg('Token de seguridad inválido o método no permitido.');
-            return;
-        }
-
-        if (!$this->allow_delete) {
-            $this->new_error_msg('No tienes permiso para eliminar.');
-            return;
-        }
-
-        $codfamilia = isset($_POST['remove_familia']) ? trim((string) $_POST['remove_familia']) : '';
-        $this->report_familia($this->opcional->remove_familia($codfamilia), 'quitado de');
-    }
-
-    /** @param array{articulos: int, fallos: int} $result */
-    private function report_familia(array $result, string $verbo): void
-    {
-        if ($result['fallos'] > 0) {
-            $this->new_error_msg('No se pudo aplicar en ' . $result['fallos'] . ' artículo(s) de la familia.');
-        }
-        if ($result['articulos'] > 0) {
-            $this->new_message('Opcional ' . $verbo . ' ' . $result['articulos'] . ' artículo(s) de la familia.');
-        } elseif ($result['fallos'] === 0) {
-            $this->new_advice('La familia no tiene artículos pendientes.');
-        }
-    }
-
     private function add_articulo(): void
     {
         if (!$this->guard_mutating_action()) {
@@ -316,11 +268,6 @@ class tarif_opcional_edit extends fbase_controller
      * Familias para asignar el opcional a sus artículos o quitarlo de ellos.
      * @return array
      */
-    public function get_familias_disponibles()
-    {
-        return $this->familia->all();
-    }
-
     /**
      * Master-state accessor for the per-tarifa matrix.
      *

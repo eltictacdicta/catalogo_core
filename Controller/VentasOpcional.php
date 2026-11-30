@@ -11,7 +11,6 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_gr
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo_rel.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
-require_once FS_FOLDER . '/plugins/catalogo_core/model/core/familia.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/articulo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_idioma.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_idioma.php';
@@ -35,12 +34,8 @@ class VentasOpcional extends PageController
     public ?catalogo_opcional $opcional = null;
     public bool $is_new = true;
     public string $lista_precio_defecto = catalogo_lista_precio::DEFAULT_CODE;
-    /** @var array<int, \familia> */
-    public array $familias = [];
     /** @var array<int, \articulo> */
     public array $articulos = [];
-    /** @var array<int, \familia> */
-    public array $familias_disponibles = [];
     /** @var array<int, catalogo_opcional_grupo> */
     public array $grupos_opcional = [];
     /** @var array<int, catalogo_opcional_grupo> Current memberships of the edited opcional (active and inactive). */
@@ -77,7 +72,6 @@ class VentasOpcional extends PageController
     public function privateCore(&$response, $user, $permissions): void
     {
         $this->loadListaPrecioDefault();
-        $this->loadFamilias();
         $this->loadGruposOpcional();
         $this->loadIdiomas();
 
@@ -109,10 +103,6 @@ class VentasOpcional extends PageController
 
         if ($this->request->request->has('save_opcional')) {
             $this->guardarOpcional($this->request);
-        } elseif ($this->request->request->has('add_familia_opcional')) {
-            $this->addFamilia($this->request);
-        } elseif ($this->request->request->has('remove_familia_opcional')) {
-            $this->removeFamilia($this->request);
         } elseif ($this->request->request->has('add_articulo_opcional')) {
             $this->addArticulo($this->request);
         } elseif ($this->request->request->has('remove_articulo_opcional')) {
@@ -127,7 +117,6 @@ class VentasOpcional extends PageController
 
         if ($this->opcional !== null && !$this->is_new) {
             $this->articulos = $this->opcional->get_articulos();
-            $this->familias_disponibles = $this->familias;
         }
 
         $this->loadGruposAsignados();
@@ -159,12 +148,6 @@ class VentasOpcional extends PageController
         $this->lista_precio_defecto = $default
             ? (string) $default->codlista
             : catalogo_lista_precio::DEFAULT_CODE;
-    }
-
-    private function loadFamilias(): void
-    {
-        $familia = new \familia();
-        $this->familias = $familia->all();
     }
 
     private function loadGruposOpcional(): void
@@ -392,48 +375,6 @@ class VentasOpcional extends PageController
 
         if ($this->request->query->getInt('id') !== (int) $this->opcional->id) {
             $this->redirect('ventas_opcional&id=' . (int) $this->opcional->id);
-        }
-    }
-
-    private function addFamilia(Request $request): void
-    {
-        if (!$this->validateFormToken() || $this->is_new || $this->opcional === null) {
-            $this->new_error_msg('No se pudo añadir la familia.');
-            return;
-        }
-
-        $codfamilia = (string) $request->request->get('codfamilia', '');
-        if ($codfamilia === '') {
-            return;
-        }
-
-        $this->report_familia($this->opcional->add_familia($codfamilia), 'asignado a');
-    }
-
-    private function removeFamilia(Request $request): void
-    {
-        if (!$this->validateFormToken() || $this->is_new || $this->opcional === null) {
-            return;
-        }
-
-        $codfamilia = (string) $request->request->get('codfamilia', '');
-        if ($codfamilia === '') {
-            return;
-        }
-
-        $this->report_familia($this->opcional->remove_familia($codfamilia), 'quitado de');
-    }
-
-    /** @param array{articulos: int, fallos: int} $result */
-    private function report_familia(array $result, string $verbo): void
-    {
-        if ($result['fallos'] > 0) {
-            $this->new_error_msg('No se pudo aplicar en ' . $result['fallos'] . ' artículo(s) de la familia.');
-        }
-        if ($result['articulos'] > 0) {
-            $this->new_message('Opcional ' . $verbo . ' ' . $result['articulos'] . ' artículo(s) de la familia.');
-        } elseif ($result['fallos'] === 0) {
-            $this->new_advice('La familia no tiene artículos pendientes.');
         }
     }
 

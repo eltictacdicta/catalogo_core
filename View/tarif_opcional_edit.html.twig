@@ -82,19 +82,13 @@
 </div>
 
 {# Shared confirm component: one Alpine instance wraps the tab content so the
-   familias/artículos buttons resolve their methods through the scope chain. #}
+   artículos buttons resolve their methods through the scope chain. #}
 <div role="tabpanel" x-data="opcionalConfirmAction" data-post-url="{{ fsc.opcional.url() }}&codtarifa={{ fsc.codtarifa|url_encode }}">
    <ul id="ul_tabs" class="nav nav-tabs" role="tablist">
       <li role="presentation" class="active">
          <a href="#datos" aria-controls="datos" role="tab" data-toggle="tab">
             <span class="glyphicon glyphicon-edit" aria-hidden="true"></span>
             <span class="hidden-xs">&nbsp;Datos</span>
-         </a>
-      </li>
-      <li role="presentation">
-         <a href="#familias" aria-controls="familias" role="tab" data-toggle="tab">
-            <span class="glyphicon glyphicon-folder-open" aria-hidden="true"></span>
-            <span class="hidden-xs">&nbsp;Familias</span>
          </a>
       </li>
       <li role="presentation">
@@ -203,34 +197,6 @@
                <div class="row"><div class="col-sm-12 text-right"><button class="btn btn-primary" type="submit"><span class="glyphicon glyphicon-floppy-disk"></span>&nbsp; Guardar</button></div></div>
             </div>
          </form>
-      </div>
-
-      <div role="tabpanel" class="tab-pane" id="familias">
-         <div class="container-fluid" style="margin-top: 15px;">
-            <p class="text-muted">{{ 'optional-family-articles-help'|trans }}</p>
-            {% set familias_disponibles = fsc.get_familias_disponibles() %}
-            {% if familias_disponibles|length > 0 %}
-            <table class="table table-hover">
-               <thead><tr><th>Código</th><th>Descripción</th><th></th></tr></thead>
-               <tbody>
-                  {% for fam in familias_disponibles %}
-                  <tr>
-                     <td>{{ fam.codfamilia }}</td>
-                     <td>{{ fam.nivel }}{{ fam.descripcion }}</td>
-                     <td class="text-right">
-                        <button type="button" class="btn btn-xs btn-success" x-on:click="askAddFamilia('{{ fam.codfamilia|e('js') }}', '{{ fam.descripcion|e('js') }}')" title="{{ 'optional-add-family'|trans }}"><span class="glyphicon glyphicon-plus"></span></button>
-                        {% if fsc.allow_delete %}
-                        <button type="button" class="btn btn-xs btn-danger" x-on:click="askRemoveFamilia('{{ fam.codfamilia|e('js') }}', '{{ fam.descripcion|e('js') }}')" title="{{ 'optional-remove-family'|trans }}"><span class="glyphicon glyphicon-remove"></span></button>
-                        {% endif %}
-                     </td>
-                  </tr>
-                  {% endfor %}
-               </tbody>
-            </table>
-            {% else %}
-            <p class="text-muted">{{ 'optional-no-more-families'|trans }}</p>
-            {% endif %}
-         </div>
       </div>
 
       <div role="tabpanel" class="tab-pane" id="articulos">
@@ -433,14 +399,6 @@
                     this.values = values;
                     this.open = true;
                     document.body.classList.add('modal-open');
-                },
-                askAddFamilia: function (cod, nombre) {
-                    this.openModal('Asignar a la familia', '¿Asignar este opcional a todos los artículos de la familia "' + nombre + '"?',
-                        { add_familia: cod });
-                },
-                askRemoveFamilia: function (cod, nombre) {
-                    this.openModal('Quitar de la familia', '¿Quitar este opcional de todos los artículos de la familia "' + nombre + '"?',
-                        { remove_familia: cod });
                 },
                 askRemoveArticulo: function (ref) {
                     this.openModal('Eliminar artículo', '¿Eliminar el artículo "' + ref + '" de este opcional?',

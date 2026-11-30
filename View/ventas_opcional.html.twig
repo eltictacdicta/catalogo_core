@@ -38,9 +38,7 @@ function delete_opcional(url, id) {
 }
 
 $(document).ready(function () {
-    if (window.location.hash.substring(1) === 'familias') {
-        $('#ul_tabs a[href="#familias"]').tab('show');
-    } else if (window.location.hash.substring(1) === 'articulos') {
+    if (window.location.hash.substring(1) === 'articulos') {
         $('#ul_tabs a[href="#articulos"]').tab('show');
         setupArticuloAutocomplete();
     }
@@ -113,12 +111,6 @@ $(document).ready(function () {
                 </a>
             </li>
             {% if not fsc.is_new %}
-            <li role="presentation">
-                <a href="#familias" aria-controls="familias" role="tab" data-toggle="tab">
-                    <span class="glyphicon glyphicon-folder-open"></span>
-                    <span class="hidden-xs">&nbsp;{{ 'optional-families'|trans }}</span>
-                </a>
-            </li>
             <li role="presentation">
                 <a href="#articulos" aria-controls="articulos" role="tab" data-toggle="tab">
                     <span class="glyphicon glyphicon-th-list"></span>
@@ -317,28 +309,6 @@ $(document).ready(function () {
             </div>
 
             {% if not fsc.is_new %}
-            <div role="tabpanel" class="tab-pane" id="familias">
-                <p class="text-muted">{{ 'optional-family-articles-help'|trans }}</p>
-                {% if fsc.familias_disponibles|length > 0 %}
-                <form action="{{ fsc.url() }}&id={{ fsc.opcional.id }}#familias" method="post" class="form-inline">
-                    {{ csrf_field() }}
-                    <select name="codfamilia" class="form-control" required>
-                        {% for familia in fsc.familias_disponibles %}
-                        <option value="{{ familia.codfamilia }}">{{ familia.codfamilia }} - {{ familia.descripcion }}</option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" name="add_familia_opcional" value="1" class="btn btn-sm btn-success">
-                        <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'optional-add-family'|trans }}
-                    </button>
-                    <button type="submit" name="remove_familia_opcional" value="1" class="btn btn-sm btn-danger">
-                        <span class="glyphicon glyphicon-remove"></span>&nbsp;{{ 'optional-remove-family'|trans }}
-                    </button>
-                </form>
-                {% else %}
-                <p class="text-muted">{{ 'optional-no-more-families'|trans }}</p>
-                {% endif %}
-            </div>
-
             <div role="tabpanel" class="tab-pane" id="articulos">
                 {% if fsc.opcional.is_grouped() %}
                 <div class="alert alert-info">
