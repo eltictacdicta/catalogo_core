@@ -1177,7 +1177,7 @@ trait VentasOpcionalesListTrait
 
     /**
      * Exporta los opcionales a Excel.
-     * Columnas: Codigo (No editar), Ref SAP:, Descripción, Precio, Familia, Subfamilia.
+     * Columnas: Id (No editar), Ref SAP: (= referencia), Descripción, Precio, Familia, Subfamilia.
      * Familia y Subfamilia quedan vacías (los opcionales ya no se asignan a
      * familias) pero se conservan para no cambiar el formato del fichero.
      */
@@ -1196,7 +1196,7 @@ trait VentasOpcionalesListTrait
             $sheet->setTitle('Opcionales');
 
             // Headers
-            $headers = ['Codigo (No editar)', 'Ref SAP:', 'Descripción', 'Precio', 'Familia', 'Subfamilia'];
+            $headers = ['Id (No editar)', 'Ref SAP:', 'Descripción', 'Precio', 'Familia', 'Subfamilia'];
             foreach ($headers as $col => $header) {
                 $cell = chr(65 + $col) . '1';
                 $sheet->setCellValue($cell, $header);
@@ -1217,7 +1217,7 @@ trait VentasOpcionalesListTrait
             $sheet->getStyle('A1:F1')->applyFromArray($headerStyle);
 
             // Anchos de columna
-            $sheet->getColumnDimension('A')->setWidth(20);  // Codigo
+            $sheet->getColumnDimension('A')->setWidth(10);  // Id
             $sheet->getColumnDimension('B')->setWidth(20);  // Ref SAP
             $sheet->getColumnDimension('C')->setWidth(50);  // Descripción
             $sheet->getColumnDimension('D')->setWidth(12);  // Precio
@@ -1233,8 +1233,9 @@ trait VentasOpcionalesListTrait
                 // importe fijo, o porcentaje con formato porcentual (AD-9/OUM-07).
                 $valor_precio = $this->valor_precio_export($opc);
 
-                $sheet->setCellValue('A' . $row, $opc->codigo);
-                $sheet->setCellValue('B' . $row, $opc->ref_sap ?? '');
+                // REF-04: el código es interno; el id y la referencia identifican el opcional.
+                $sheet->setCellValue('A' . $row, (int) $opc->id);
+                $sheet->setCellValue('B' . $row, $opc->referencia);
                 $sheet->setCellValue('C' . $row, $opc->nombre);
                 $sheet->setCellValue('D' . $row, $valor_precio['value']);
                 $sheet->getStyle('D' . $row)->getNumberFormat()

@@ -28,11 +28,12 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [x] 4.2 Tests: corregir la referencia no rompe reglas; unicidad.
 
 ## WU-5 — Importaciones (REF-05)
-- [ ] 5.1 Excel de artículos, CSV y Excel de opcionales: columnas `id` + `referencia`, emparejado por id, renombrado seguro, rechazos con motivo.
+- [x] 5.1 Excel de artículos, CSV y Excel de opcionales: columnas `id` + `referencia`, emparejado por id, renombrado seguro, rechazos con motivo.
   - [x] Excel de artículos (`ImportacionIdReferencia` + `process_excel_wizard_dispatch.php`; exportación con «Id (No editar)»).
-  - [ ] CSV de opcionales (`opcionales_import_v1` identifica por `codigo_opcional` y puede renombrar el código: choca con REF-04).
-  - [ ] Excel de opcionales (`OpcionalExcelImportWizardService`).
-- [ ] 5.2 Exportaciones con `id` y `referencia`.
+  - [x] CSV de opcionales: formato `opcionales_import_v2` (`id_opcional` + `referencia_opcional`); v1 se rechaza; fuera la adopción por "(CÓDIGO)", que cambiaba el código.
+  - [x] Excel de opcionales: la única exportación en uso (listado de opcionales) lleva «Id (No editar)» + «Ref SAP:» = referencia.
+    `OpcionalExcelImportWizardService` y `OpcionalExcelExportService` no los usa ninguna pantalla (solo tests): candidatos a borrar.
+- [x] 5.2 Exportaciones con `id` y `referencia`.
 
 ## WU-6 — Cierre
 - [ ] 6.1 Suites de catalogo_core, tarifario, tpvmod, clientes_facturacion y raíz; phpstan; verify-report.

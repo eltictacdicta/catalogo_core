@@ -1030,7 +1030,8 @@ final class CatalogoOpcionalesUnifiedControllerTest extends TestCase
     {
         $trait = $this->traitSource();
 
-        foreach (["'Codigo (No editar)'", "'Ref SAP:'", "'Descripción'", "'Precio'", "'Familia'", "'Subfamilia'"] as $header) {
+        // REF-04: the internal code is no longer shown; the id takes its column.
+        foreach (["'Id (No editar)'", "'Ref SAP:'", "'Descripción'", "'Precio'", "'Familia'", "'Subfamilia'"] as $header) {
             self::assertStringContainsString($header, $trait, 'export header set must stay frozen: ' . $header);
         }
 

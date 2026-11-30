@@ -35,9 +35,9 @@ final class VentasOpcionalesExportParityTest extends TestCase
 {
     private const TRAIT = '/plugins/catalogo_core/extras/VentasOpcionalesListTrait.php';
 
-    /** The frozen export header set (OUM-07, byte-identical). */
+    /** The frozen export header set (OUM-07; REF-04 swapped the internal code for the id). */
     private const HEADERS = [
-        'Codigo (No editar)',
+        'Id (No editar)',
         'Ref SAP:',
         'Descripción',
         'Precio',
