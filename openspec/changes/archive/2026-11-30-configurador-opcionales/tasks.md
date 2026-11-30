@@ -79,4 +79,4 @@ Orden: 11.1 → 11.2 → 11.3 → (11.4, 11.5, 11.6) → 11.7 → 11.8 → 11.10
 
 ## WU-10 — Verify y archive
 - [x] 10.1 `verify-report.md` (auditoría con grep: no queda lógica de asignación duplicada en tarifario/VentasArticulo, ni evaluación de flujos fuera del motor).
-- [ ] 10.2 (tras WU-11) Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).
+- [x] 10.2 (tras WU-11) Archive según `fsframework-plugin-sdd` (sync de los specs delta en `openspec/specs/`, nuevo dominio `configurador-opcionales`).
