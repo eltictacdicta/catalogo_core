@@ -199,11 +199,17 @@ final class OpcionalCsvFormat
      */
     public static function escapeCell(string $valor): string
     {
-        if ($valor !== '' && strpos("=+-@\t\r", $valor[0]) !== false) {
+        // A literal "'" before a formula char gets one more, so unescapeCell() gives it back.
+        if ($valor !== '' && (strpos("=+-@\t\r", $valor[0]) !== false || self::empiezaPorEscape($valor))) {
             return "'" . $valor;
         }
 
         return $valor;
+    }
+
+    private static function empiezaPorEscape(string $valor): bool
+    {
+        return strlen($valor) > 1 && $valor[0] === "'" && (strpos("=+-@\t\r", $valor[1]) !== false || self::empiezaPorEscape(substr($valor, 1)));
     }
 
     /**
@@ -211,7 +217,7 @@ final class OpcionalCsvFormat
      */
     public static function unescapeCell(string $valor): string
     {
-        if (strlen($valor) > 1 && $valor[0] === "'" && strpos("=+-@\t\r", $valor[1]) !== false) {
+        if (self::empiezaPorEscape($valor)) {
             return substr($valor, 1);
         }
 

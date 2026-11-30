@@ -80,6 +80,20 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
         return $id;
     }
 
+    public bool $precioFalla = false;
+
+    public function borrarOpcional(int $id): bool
+    {
+        $this->log[] = "borrar:$id";
+        foreach ($this->opcionales as $k => $o) {
+            if ($o['id'] === $id) {
+                unset($this->opcionales[$k]);
+            }
+        }
+
+        return true;
+    }
+
     public function guardarIdioma(int $id, string $codidioma, string $nombre): bool
     {
         $this->log[] = "idioma:$id:$codidioma:$nombre";
@@ -91,7 +105,7 @@ final class FakeOpcionalCsvGateway implements OpcionalCsvGateway
     {
         $this->log[] = "precio:$id:$codtarifa:" . ($esPorcentaje ? 'pct' : 'fix') . ":$valor";
 
-        return true;
+        return !$this->precioFalla;
     }
 
     public function existeAsignacion(string $referencia, int $id): bool
@@ -398,5 +412,19 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertSame([3, 4], array_column($r->errores, 'linea'));
         $this->assertStringContainsString('fila 2', $r->errores[0]['mensaje']);
         $this->assertStringContainsString('fila 2', $r->errores[1]['mensaje']);
+    }
+
+    public function testACreationThatCannotSaveItsPriceIsUndoneSoTheFileCanBeRetried(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->precioFalla = true;
+        $r = $this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,1,\n");
+
+        $this->assertContains('borrar:100', $gw->writes());
+        $this->assertSame([], $gw->opcionales);
+        $this->assertCount(1, $r->errores);
+
+        $gw->precioFalla = false;
+        $this->assertFalse($this->importar($gw, "SKU1,,X1,Uno,One,Un,fixed,5,1,\n")->hasErrors(), 'the retry creates it');
     }
 }

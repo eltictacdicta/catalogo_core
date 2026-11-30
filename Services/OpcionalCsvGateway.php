@@ -54,6 +54,9 @@ interface OpcionalCsvGateway
      */
     public function guardarOpcional(?int $id, string $referencia, string $nombre, bool $esPorcentaje, float $valor): ?int;
 
+    /** Deshace un alta que no se pudo completar (para que reintentar el fichero funcione). */
+    public function borrarOpcional(int $id): bool;
+
     public function guardarIdioma(int $id, string $codidioma, string $nombre): bool;
 
     public function guardarPrecioTarifa(int $id, string $codtarifa, bool $esPorcentaje, float $valor): bool;

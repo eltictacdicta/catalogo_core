@@ -111,4 +111,12 @@ final class OpcionalCsvFormatTest extends TestCase
         $this->assertSame('Parrilla', OpcionalCsvFormat::escapeCell('Parrilla'));
         $this->assertSame("'Parrilla", OpcionalCsvFormat::unescapeCell("'Parrilla"), 'solo se quita ante fórmula');
     }
+
+    public function testEscapingIsReversibleAlsoForALiteralApostrophe(): void
+    {
+        foreach (['=X', "'=X", "''=X", "'X", 'X', "-1"] as $valor) {
+            $this->assertSame($valor, OpcionalCsvFormat::unescapeCell(OpcionalCsvFormat::escapeCell($valor)), $valor);
+        }
+        $this->assertSame("'=X", OpcionalCsvFormat::escapeCell('=X'), 'formulas stay neutralised');
+    }
 }

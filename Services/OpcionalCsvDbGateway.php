@@ -107,6 +107,13 @@ class OpcionalCsvDbGateway implements OpcionalCsvGateway
         return $opcional->save() ? (int) $opcional->id : null;
     }
 
+    public function borrarOpcional(int $id): bool
+    {
+        $opcional = (new tarif_opcional())->get($id);
+
+        return $opcional ? (bool) $opcional->delete() : true;
+    }
+
     public function guardarIdioma(int $id, string $codidioma, string $nombre): bool
     {
         $opcional = (new tarif_opcional())->get($id);

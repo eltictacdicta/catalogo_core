@@ -449,7 +449,10 @@ class OpcionalCsvImportService
             }
 
             if (!$this->gateway->guardarPrecioTarifa($id, $codtarifa, $esPorcentaje, $valor)) {
-                return ['id' => $id, 'error' => 'Opcional creado pero no se pudo guardar su precio en la tarifa.'];
+                // Sin deshacer el alta, reintentar el fichero chocaría con la referencia ya creada.
+                $this->gateway->borrarOpcional($id);
+
+                return ['id' => null, 'error' => 'No se pudo guardar el precio del opcional en la tarifa; no se ha creado.'];
             }
 
             $r->opcionalesCreados++;
