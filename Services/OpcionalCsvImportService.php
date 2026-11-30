@@ -50,10 +50,10 @@ class OpcionalCsvImportService
     /** @var array<string, array<string, mixed>> clave del opcional => estado ya resuelto */
     private array $resueltos = [];
 
-    /** @var array<string, array{ref: string, linea: int}> id => referencia con la que apareció */
+    /** @var array<int|string, array{ref: string, linea: int}> id => referencia con la que apareció (PHP guarda el id numérico como clave entera) */
     private array $refDelId = [];
 
-    /** @var array<string, array{id: string, linea: int}> referencia (minúsculas) => id con el que apareció */
+    /** @var array<int|string, array{id: string, linea: int}> referencia (minúsculas) => id con el que apareció */
     private array $idDeLaRef = [];
 
     /** @var array<string, array{linea: int, firma: string}> */

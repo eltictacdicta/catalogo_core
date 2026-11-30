@@ -37,5 +37,5 @@ copia (`ddev snapshot`) y se ensaya allí.
 - [x] 5.2 Exportaciones con `id` y `referencia`.
 
 ## WU-6 — Cierre
-- [ ] 6.1 Suites de catalogo_core, tarifario, tpvmod, clientes_facturacion y raíz; phpstan; verify-report.
-- [ ] 6.2 Ajustar el SDD de `export_import_opciones`: emparejar con WooCommerce por SKU = referencia y por `id` en las reimportaciones propias.
+- [x] 6.1 Suites de catalogo_core, tarifario, tpvmod, clientes_facturacion y raíz; phpstan; verify-report.
+- [x] 6.2 Ajustar el SDD de `export_import_opciones`: emparejar con WooCommerce por SKU = referencia y por `id` en las reimportaciones propias.

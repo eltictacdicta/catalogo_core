@@ -543,7 +543,7 @@ class ArticuloExcelImportWizardService
 
     /**
      * @param array<int,string> $mapping
-     * @param callable(array<string,string>,int):void $rowHook
+     * @param callable(array<string,string>,int,array{id: array<string, true>, referencia: array<string, true>}):void $rowHook mapped row, sheet row, repeated id/referencia (REF-05)
      * @param callable(string,string,int):void $progressCallback
      * @return array{processed:int,skipped:int,error:?string}
      */
