@@ -32,7 +32,8 @@ copia (`ddev snapshot`) y se ensaya allí.
   - [x] Excel de artículos (`ImportacionIdReferencia` + `process_excel_wizard_dispatch.php`; exportación con «Id (No editar)»).
   - [x] CSV de opcionales: formato `opcionales_import_v2` (`id_opcional` + `referencia_opcional`); v1 se rechaza; fuera la adopción por "(CÓDIGO)", que cambiaba el código.
   - [x] Excel de opcionales: la única exportación en uso (listado de opcionales) lleva «Id (No editar)» + «Ref SAP:» = referencia.
-    `OpcionalExcelImportWizardService` y `OpcionalExcelExportService` no los usa ninguna pantalla (solo tests): candidatos a borrar.
+    `OpcionalExcelImportWizardService` y `OpcionalExcelExportService` (spec OVE-05/06) no los usa ninguna pantalla (solo sus tests): sin adaptar; candidatos a borrar.
+    El importador Excel de `tarif_catalogo_view` es `tarifario/process_excel_wizard.php` (TarifaExcelRowImporter / OpcionalExcelRowImporter), ya adaptado.
 - [x] 5.2 Exportaciones con `id` y `referencia`.
 
 ## WU-6 — Cierre
