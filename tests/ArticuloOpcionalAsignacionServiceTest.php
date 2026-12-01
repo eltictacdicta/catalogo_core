@@ -126,6 +126,38 @@ final class AsignacionServiceDouble extends ArticuloOpcionalAsignacionService
 
                 return true;
             }
+
+            public function set_cantidad_min(string $referencia, int $idOpcional, ?int $cantidadMin): bool
+            {
+                if (!isset($this->s->opcionales[$referencia][$idOpcional])) {
+                    return false;
+                }
+                $this->s->escrituras++;
+                if ($cantidadMin === null) {
+                    unset($this->s->opcionales[$referencia][$idOpcional]['cantidad_min']);
+                } else {
+                    $this->s->opcionales[$referencia][$idOpcional]['cantidad_min'] = $cantidadMin;
+                }
+
+                return true;
+            }
+
+            public function get_cantidades_max_from_articulo(string $referencia): array
+            {
+                return array_map(static fn (array $r): int => $r['cantidad_max'], $this->s->opcionales[$referencia] ?? []);
+            }
+
+            public function get_cantidades_min_from_articulo(string $referencia): array
+            {
+                $map = [];
+                foreach ($this->s->opcionales[$referencia] ?? [] as $id => $r) {
+                    if (isset($r['cantidad_min'])) {
+                        $map[$id] = $r['cantidad_min'];
+                    }
+                }
+
+                return $map;
+            }
         };
     }
 
@@ -190,6 +222,41 @@ final class ArticuloOpcionalAsignacionServiceTest extends TestCase
         $this->assertSame('', $srv->set_cantidad_max('A', 5, ' 3 '));
         $this->assertSame(3, $srv->s->opcionales['A'][5]['cantidad_max']);
         $this->assertSame('No se pudo guardar el máximo', $srv->set_cantidad_max('A', 99, '2'));
+    }
+
+    public function test_cantidad_max_cannot_drop_below_the_minimum(): void
+    {
+        $srv = $this->servicio();
+        $srv->s->opcionales['A'][5] = ['obligatorio' => false, 'cantidad_max' => 6, 'cantidad_min' => 4];
+
+        $this->assertSame('El máximo no puede ser menor que el mínimo (4)', $srv->set_cantidad_max('A', 5, '3'));
+        $this->assertSame(6, $srv->s->opcionales['A'][5]['cantidad_max']);
+        $this->assertSame('', $srv->set_cantidad_max('A', 5, '4'));
+    }
+
+    public function test_cantidad_min_validates_range_and_empty_inherits(): void
+    {
+        $srv = $this->servicio();
+        $srv->s->opcionales['A'][5] = ['obligatorio' => false, 'cantidad_max' => 6];
+
+        foreach (['0', '-1', 'abc', '1.5', '12345'] as $malo) {
+            $this->assertSame(
+                'El mínimo debe ser un número entero mayor o igual a 1, o vacío para heredarlo',
+                $srv->set_cantidad_min('A', 5, $malo),
+                $malo
+            );
+        }
+        $this->assertSame('El mínimo no puede ser mayor que el máximo (6)', $srv->set_cantidad_min('A', 5, '7'));
+        $this->assertArrayNotHasKey('cantidad_min', $srv->s->opcionales['A'][5]);
+
+        $this->assertSame('', $srv->set_cantidad_min('A', 5, ' 2 '));
+        $this->assertSame(2, $srv->s->opcionales['A'][5]['cantidad_min']);
+
+        // Vacío borra el mínimo propio: vuelve a heredarse.
+        $this->assertSame('', $srv->set_cantidad_min('A', 5, '  '));
+        $this->assertArrayNotHasKey('cantidad_min', $srv->s->opcionales['A'][5]);
+
+        $this->assertSame('No se pudo guardar el mínimo', $srv->set_cantidad_min('A', 99, '1'));
     }
 
     public function test_crear_opcional_rapido_requires_a_name(): void

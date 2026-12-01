@@ -42,8 +42,37 @@ class ArticuloOpcionalAsignacionService
         if (preg_match('/^\d{1,4}$/', $valor) !== 1 || (int) $valor < 1) {
             return 'El máximo debe ser un número entero mayor o igual a 1';
         }
+        $minimo = $referencia === '' ? null : ($this->articulo_opcional()->get_cantidades_min_from_articulo($referencia)[$idOpcional] ?? null);
+        if ($minimo !== null && (int) $valor < $minimo) {
+            return 'El máximo no puede ser menor que el mínimo (' . $minimo . ')';
+        }
         if ($referencia === '' || !$this->articulo_opcional()->set_cantidad_max($referencia, $idOpcional, (int) $valor)) {
             return 'No se pudo guardar el máximo';
+        }
+
+        return '';
+    }
+
+    /**
+     * Mínimo de unidades POR PRODUCTO (si se elige el opcional). Vacío = se
+     * hereda del configurador o del opcional (CFG-23); si no, 1..máximo.
+     */
+    public function set_cantidad_min(string $referencia, int $idOpcional, string $valor): string
+    {
+        $valor = trim($valor);
+        $minimo = null;
+        if ($valor !== '') {
+            if (preg_match('/^\d{1,4}$/', $valor) !== 1 || (int) $valor < 1) {
+                return 'El mínimo debe ser un número entero mayor o igual a 1, o vacío para heredarlo';
+            }
+            $minimo = (int) $valor;
+            $maximo = $referencia === '' ? null : ($this->articulo_opcional()->get_cantidades_max_from_articulo($referencia)[$idOpcional] ?? null);
+            if ($maximo !== null && $minimo > $maximo) {
+                return 'El mínimo no puede ser mayor que el máximo (' . $maximo . ')';
+            }
+        }
+        if ($referencia === '' || !$this->articulo_opcional()->set_cantidad_min($referencia, $idOpcional, $minimo)) {
+            return 'No se pudo guardar el mínimo';
         }
 
         return '';

@@ -75,6 +75,15 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         }
     }
 
+    public function test_min_per_product_is_validated_by_the_assignment_service(): void
+    {
+        $src = $this->methodSource('setCantidadMinOpcional');
+
+        // Mismo camino que el catálogo de tarifario: sin mínimo mayor que el máximo.
+        $this->assertStringContainsString('$this->asignacion_service()->set_cantidad_min(', $src);
+        $this->assertStringNotContainsString('new catalogo_articulo_opcional()', $src);
+    }
+
     public function test_simulator_is_read_only_and_does_not_require_edit_permission(): void
     {
         $src = $this->methodSource('renderSimulador');

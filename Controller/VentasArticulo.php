@@ -1577,12 +1577,12 @@ class VentasArticulo extends PageController
             return;
         }
 
-        $ok = (new catalogo_articulo_opcional())->set_cantidad_min(
+        $error = $this->asignacion_service()->set_cantidad_min(
             $referencia,
             $request->request->getInt('id_opcional'),
-            catalogo_configurador::entero_o_nulo($request->request->get('cantidad_min', ''))
+            (string) $request->request->get('cantidad_min', '')
         );
-        $this->respondAjax($ok, $ok ? 'Mínimo guardado.' : 'No se pudo guardar el mínimo.', ['reload_opcionales_tab' => true]);
+        $this->respondAjax($error === '', $error ?: 'Mínimo guardado.', ['reload_opcionales_tab' => true]);
     }
 
     /** Configurador del artículo y lo heredado que no está asignado directamente (solo lectura). */

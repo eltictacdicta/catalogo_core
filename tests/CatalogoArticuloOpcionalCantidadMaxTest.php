@@ -159,6 +159,33 @@ final class CatalogoArticuloOpcionalCantidadMaxTest extends TestCase
         $this->assertSame([5 => 6, 7 => 1], (new CantidadMaxRelModel($db))->get_cantidades_max_from_articulo('R1'));
     }
 
+    public function testGetCantidadesMinFromArticuloSkipsInherited(): void
+    {
+        $db = new CantidadMaxFakeDb();
+        $db->rows = [
+            ['id_opcional' => '5', 'cantidad_min' => '2'],
+            ['id_opcional' => '7', 'cantidad_min' => null],
+        ];
+
+        $this->assertSame([5 => 2], (new CantidadMaxRelModel($db))->get_cantidades_min_from_articulo('R1'));
+        $this->assertStringContainsString('cantidad_min IS NOT NULL', $db->sql[0]);
+    }
+
+    public function testGetRangosFromArticuloReadsBothInOneQuery(): void
+    {
+        $db = new CantidadMaxFakeDb();
+        $db->rows = [
+            ['id_opcional' => '5', 'cantidad_min' => '2', 'cantidad_max' => '6'],
+            ['id_opcional' => '7', 'cantidad_min' => null, 'cantidad_max' => '0'],
+        ];
+
+        $this->assertSame(
+            [5 => ['max' => 6, 'min' => 2], 7 => ['max' => 1, 'min' => null]],
+            (new CantidadMaxRelModel($db))->get_rangos_from_articulo('R1')
+        );
+        $this->assertCount(1, $db->sql);
+    }
+
     public function testSavePersistsMax(): void
     {
         $db = new CantidadMaxFakeDb();

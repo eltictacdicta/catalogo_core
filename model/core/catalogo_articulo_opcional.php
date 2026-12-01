@@ -185,6 +185,53 @@ class catalogo_articulo_opcional extends \fs_model
         return $map;
     }
 
+    /**
+     * Mínimo por artículo de cada opcional asignado que lo tiene fijado:
+     * [id_opcional => min]. Los que no aparecen heredan (CFG-23).
+     *
+     * @return array<int, int>
+     */
+    public function get_cantidades_min_from_articulo(string $referencia): array
+    {
+        $map = [];
+        $data = $this->db->select(
+            'SELECT id_opcional, cantidad_min FROM ' . $this->table_name
+            . ' WHERE referencia = ? AND cantidad_min IS NOT NULL;',
+            [$referencia]
+        );
+        foreach ($data ?: [] as $d) {
+            if ($d['cantidad_min'] !== null && $d['cantidad_min'] !== '') {
+                $map[(int) $d['id_opcional']] = max(0, (int) $d['cantidad_min']);
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Rango por artículo de cada opcional asignado, en una sola consulta:
+     * [id_opcional => ['max' => int, 'min' => ?int]] (min null = se hereda).
+     *
+     * @return array<int, array{max:int, min:?int}>
+     */
+    public function get_rangos_from_articulo(string $referencia): array
+    {
+        $map = [];
+        $data = $this->db->select(
+            'SELECT id_opcional, cantidad_min, cantidad_max FROM ' . $this->table_name . ' WHERE referencia = ?;',
+            [$referencia]
+        );
+        foreach ($data ?: [] as $d) {
+            $min = $d['cantidad_min'] ?? null;
+            $map[(int) $d['id_opcional']] = [
+                'max' => max(1, (int) $d['cantidad_max']),
+                'min' => $min === null || $min === '' ? null : max(0, (int) $min),
+            ];
+        }
+
+        return $map;
+    }
+
     public function remove($referencia, $id_opcional)
     {
         return $this->db->exec('DELETE FROM ' . $this->table_name
