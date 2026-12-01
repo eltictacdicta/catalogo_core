@@ -48,12 +48,15 @@ final class ReferenciaRenombrado
         'articulosprov',
     ];
 
-    /** Líneas de documentos de venta: conservan la referencia histórica (sin FK a propósito). */
+    /** Líneas de documentos de venta y compra: conservan la referencia histórica (sin FK a propósito). */
     public const TABLAS_HISTORICAS = [
         'lineasalbaranescli',
         'lineasfacturascli',
         'lineaspedidoscli',
         'lineaspresupuestoscli',
+        'lineasalbaranesprov',
+        'lineasfacturasprov',
+        'lineaspedidosprov',
     ];
 
     /** @var list<string> tablas registradas por otros plugins */

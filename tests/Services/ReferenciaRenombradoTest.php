@@ -127,16 +127,19 @@ final class ReferenciaRenombradoTest extends TestCase
         ReferenciaRenombrado::registrarTablaManual('x; DROP TABLE articulos');
     }
 
-    public function test_sales_document_lines_keep_the_historical_reference(): void
+    public function test_document_lines_keep_the_historical_reference(): void
     {
         $db = new ReferenciaRenombradoFakeDb(true, [...ReferenciaRenombrado::TABLAS_HISTORICAS, 'tarif_articulo_precios']);
         (new ReferenciaRenombrado($db))->renombrar('A', 'B');
 
         foreach ($db->log as $sql) {
-            $this->assertDoesNotMatchRegularExpression('/lineas(albaranes|facturas|pedidos|presupuestos)cli/', $sql);
+            $this->assertDoesNotMatchRegularExpression('/lineas(albaranes|facturas|pedidos|presupuestos)(cli|prov)/', $sql);
         }
         $this->assertSame(
-            ['lineasalbaranescli', 'lineasfacturascli', 'lineaspedidoscli', 'lineaspresupuestoscli'],
+            [
+                'lineasalbaranescli', 'lineasfacturascli', 'lineaspedidoscli', 'lineaspresupuestoscli',
+                'lineasalbaranesprov', 'lineasfacturasprov', 'lineaspedidosprov',
+            ],
             ReferenciaRenombrado::TABLAS_HISTORICAS
         );
     }
