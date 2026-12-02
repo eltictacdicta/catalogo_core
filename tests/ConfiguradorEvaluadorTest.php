@@ -149,6 +149,16 @@ final class ConfiguradorEvaluadorTest extends TestCase
         $this->assertTrue($this->nodo($ev->evaluar($this->datos($flujos), [$this->sel(1, 11)]), 2, 20)['visible']);
     }
 
+    public function test_mostrar_is_a_precondition_target_starts_hidden(): void
+    {
+        $flujos = [$this->flujo([$this->cond('grupo', 'MOTOR', 'is', 'DIESEL')], [$this->acc('mostrar', 'grupo', 'EXTRAS')])];
+        $ev = new ConfiguradorEvaluador();
+
+        $this->assertFalse($ev->evaluar($this->datos($flujos), [])['grupos'][1]['visible']);
+        $this->assertFalse($ev->evaluar($this->datos($flujos), [$this->sel(1, 11)])['grupos'][1]['visible']);
+        $this->assertTrue($ev->evaluar($this->datos($flujos), [$this->sel(1, 10)])['grupos'][1]['visible']);
+    }
+
     public function test_later_flow_wins_article_over_family(): void
     {
         $flujos = [

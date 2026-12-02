@@ -80,7 +80,7 @@ del opcional:
 
 | Acción | Efecto |
 |---|---|
-| `mostrar` / `ocultar` | `visible = true / false`; el flujo posterior gana. |
+| `mostrar` / `ocultar` | `visible = true / false`; el flujo posterior gana. Lo que es destino de un `mostrar` de un flujo aplicable empieza oculto (precondición: solo sale si algún flujo que lo muestra es cierto). |
 | `requerir` | `obligatorio = true`. |
 | `deshabilitar` | `deshabilitado = true`. |
 | `preseleccionar` | solo opcional: `preseleccionado = true` (pista para la UI, no cambia la selección). |
@@ -97,6 +97,12 @@ Un grupo o un opcional **oculto** MUST no ser obligatorio en el resultado.
 - **WHEN** se evalúa
 - **THEN** X sale visible
 - Test (ambos): `plugins/catalogo_core/tests/ConfiguradorServiceTest.php`
+
+#### Scenario: Mostrar es una precondición
+- **GIVEN** un flujo "si grupo AUX is CON → mostrar grupo VITRINAS"
+- **WHEN** la selección no contiene CON en AUX
+- **THEN** VITRINAS sale con `visible = false`; con CON, `visible = true`
+- Test: `plugins/catalogo_core/tests/ConfiguradorEvaluadorTest.php`
 
 ### Requirement: CFG-05 — Consistencia
 

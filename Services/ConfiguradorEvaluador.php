@@ -131,6 +131,15 @@ final class ConfiguradorEvaluador
             $cantidadTotal[$oid] = ($cantidadTotal[$oid] ?? 0) + $n['cantidad'];
         }
 
+        // Lo que un flujo aplicable puede «mostrar» empieza oculto: solo sale si alguno se cumple (como el «show» de TM EPO).
+        foreach ((array) ($datos['flujos'] ?? []) as $flujo) {
+            foreach ((array) ($flujo['acciones'] ?? []) as $accion) {
+                if (($accion['accion'] ?? '') === 'mostrar') {
+                    $this->aplicarAccion(['accion' => 'ocultar'] + $accion, $grupos, $sueltos, $grupoPorCodigo, $opcionalPorCodigo);
+                }
+            }
+        }
+
         // Flujos (CFG-04): orden de entrada, el posterior gana en visibilidad.
         foreach ((array) ($datos['flujos'] ?? []) as $flujo) {
             $cierto = $this->flujoCierto(

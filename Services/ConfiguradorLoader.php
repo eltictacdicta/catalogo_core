@@ -88,7 +88,8 @@ final class ConfiguradorLoader
             'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo, ag.cantidad_min AS cmin_art, ag.cantidad_max AS cmax_art FROM catalogo_opcional_grupos g'
             . ' INNER JOIN catalogo_articulo_opcional_grupo ag ON g.id = ag.id_grupo'
             . ' WHERE ag.referencia = ' . $ref . ' AND g.activo = TRUE'
-            . ' ORDER BY g.orden ASC, g.nombre ASC;'
+            // shortcut: el enlace no tiene orden propio; el de alta es el del importador. Añadir columna si se ordena a mano.
+            . ' ORDER BY g.orden ASC, ag.id ASC;'
         ) as $g) {
             $obligatorio = self::bool($g['obligatorio_en_articulo'] ?? false);
             if (isset($grupos[(int) $g['id']])) {
