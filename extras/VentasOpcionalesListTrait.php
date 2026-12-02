@@ -1060,7 +1060,7 @@ trait VentasOpcionalesListTrait
             return;
         }
 
-        $this->new_message($borrados . ' opcionales eliminados, con sus relaciones y precios. Los grupos de opcionales se conservan.');
+        $this->new_message($borrados . ' opcionales eliminados, con sus relaciones y precios, y todos los grupos, reglas y configuradores.');
     }
 
     // =====================================================================

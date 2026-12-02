@@ -37,7 +37,7 @@ final class VentasOpcionalesDeleteAllTest extends TestCase
         $c->run();
 
         $this->assertSame(1, $c->store->calls);
-        $this->assertSame(['3 opcionales eliminados, con sus relaciones y precios. Los grupos de opcionales se conservan.'], $c->messages);
+        $this->assertSame(['3 opcionales eliminados, con sus relaciones y precios, y todos los grupos, reglas y configuradores.'], $c->messages);
         $this->assertSame([], $c->errors);
     }
 
@@ -80,7 +80,7 @@ final class VentasOpcionalesDeleteAllTest extends TestCase
         $this->assertSame(['No se pudieron eliminar los opcionales. No se ha borrado nada.'], $c->errors);
     }
 
-    public function test_model_deletes_dependents_then_opcionales_in_one_transaction(): void
+    public function test_model_deletes_opcionales_groups_rules_and_configurators_in_one_transaction(): void
     {
         $db = new DeleteAllDbDouble();
         $model = $this->model($db);
@@ -89,12 +89,14 @@ final class VentasOpcionalesDeleteAllTest extends TestCase
         $this->assertSame('begin', $db->log[0]);
         $this->assertSame('commit', end($db->log));
         $deletes = array_values(array_filter($db->log, static fn ($l) => str_starts_with($l, 'DELETE')));
-        $this->assertSame('DELETE FROM catalogo_opcionales;', end($deletes), 'opcionales last');
-        foreach (catalogo_opcional::DEPENDENT_TABLES as $table) {
+        $this->assertSame('DELETE FROM catalogo_opcional_grupos;', end($deletes), 'groups last');
+        foreach ([...catalogo_opcional::DEPENDENT_TABLES, ...catalogo_opcional::CONFIGURACION_TABLES] as $table) {
             $this->assertContains('DELETE FROM ' . $table . ';', $deletes);
         }
-        $this->assertContains("DELETE FROM catalogo_flujo_condiciones WHERE sujeto_tipo = 'opcional';", $deletes);
-        $this->assertNotContains('DELETE FROM catalogo_opcional_grupos;', $deletes, 'groups are kept');
+        $orden = array_flip($deletes);
+        $this->assertLessThan($orden['DELETE FROM catalogo_opcional_grupos;'], $orden['DELETE FROM catalogo_opcionales;']);
+        $this->assertLessThan($orden['DELETE FROM catalogo_flujos;'], $orden['DELETE FROM catalogo_flujo_condiciones;'], 'rule children first');
+        $this->assertLessThan($orden['DELETE FROM catalogo_configuradores;'], $orden['DELETE FROM catalogo_configurador_grupos;']);
     }
 
     public function test_model_rolls_back_when_a_statement_fails(): void

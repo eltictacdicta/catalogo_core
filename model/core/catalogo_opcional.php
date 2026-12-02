@@ -990,6 +990,26 @@ class catalogo_opcional extends \fs_model
         'tarif_tarifa_articulo_opcional',
     ];
 
+    /**
+     * Lo que organiza y condiciona a los opcionales, que se borra con ellos para poder reimportar de
+     * cero: grupos, reglas y configuradores con sus enlaces. Hijos antes que padres (claves foráneas).
+     */
+    public const CONFIGURACION_TABLES = [
+        'catalogo_flujo_condiciones',
+        'catalogo_flujo_acciones',
+        'catalogo_flujo_articulos',
+        'catalogo_flujo_familias',
+        'catalogo_configurador_flujos',
+        'catalogo_configurador_grupos',
+        'catalogo_configurador_opcionales',
+        'catalogo_articulo_configurador',
+        'catalogo_articulo_opcional_grupo',
+        'catalogo_opcional_grupo_idiomas',
+        'catalogo_flujos',
+        'catalogo_configuradores',
+        'catalogo_opcional_grupos',
+    ];
+
     public function count_all(): int
     {
         $data = $this->db->select('SELECT COUNT(*) AS total FROM ' . $this->table_name . ';');
@@ -1000,7 +1020,7 @@ class catalogo_opcional extends \fs_model
     /**
      * Borra TODOS los opcionales y todo lo que cuelga de ellos: relaciones con
      * artículos, familias y grupos, precios por tarifa, idiomas, historial de
-     * precios y referencias de flujos. Los grupos de opcionales se conservan.
+     * precios; y con ellos todos los grupos, reglas y configuradores (CONFIGURACION_TABLES).
      * Todo o nada: una sentencia fallida deshace el borrado.
      *
      * @return int|false opcionales borrados, o false si no se pudo
@@ -1018,12 +1038,12 @@ class catalogo_opcional extends \fs_model
         if ($this->db->table_exists('catalogo_opcional_idiomas')) {
             $sql[] = 'DELETE FROM catalogo_opcional_idiomas;';
         }
-        foreach (['catalogo_flujo_condiciones', 'catalogo_flujo_acciones'] as $table) {
+        $sql[] = 'DELETE FROM ' . $this->table_name . ';';
+        foreach (self::CONFIGURACION_TABLES as $table) {
             if ($this->db->table_exists($table)) {
-                $sql[] = 'DELETE FROM ' . $table . " WHERE sujeto_tipo = 'opcional';";
+                $sql[] = 'DELETE FROM ' . $table . ';';
             }
         }
-        $sql[] = 'DELETE FROM ' . $this->table_name . ';';
 
         $this->db->begin_transaction();
         foreach ($sql as $statement) {
