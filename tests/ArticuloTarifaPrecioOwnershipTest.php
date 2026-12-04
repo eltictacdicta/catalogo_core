@@ -256,7 +256,8 @@ final class ArticuloTarifaPrecioOwnershipTest extends TestCase
             'tarif_tarifas must be ensured before the article price table (FK safety)'
         );
 
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
         $posOpcionales = strpos($init, 'self::ensureOpcionalesTarifaTables();');
         $posArticulo = strpos($init, 'self::ensureArticuloTarifaTables();');
         $this->assertNotFalse($posOpcionales, 'init() must keep the opcionales bootstrap');

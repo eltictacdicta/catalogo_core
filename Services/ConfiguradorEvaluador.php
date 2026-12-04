@@ -42,7 +42,8 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *   sueltos: list<Nodo>
  *     Nodo = {id, codigo, codigo_externo, nombre, descripcion, visible, obligatorio,
  *             deshabilitado, preseleccionado, cantidad_min, cantidad_max,
- *             precio, cantidad, origen}
+ *             precio, cantidad, origen, equivalencias, composicion, componentes}
+ *     composicion ∈ lote | alternativa | null; componentes = piezas de una unidad (OCO-04)
  *     origen ∈ configurador | articulo (CFG-17)
  *   errores: list<{codigo, id_grupo, id_opcional, mensaje}>
  *     codigo ∈ obligatorio_sin_elegir | exclusivo_multiple |
@@ -50,7 +51,9 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *              no_disponible | desconocido
  *   valido: bool
  *   precio_base: float
- *   lineas: list<{id_opcional, cantidad, precio_unitario, importe}> (una por opcional)
+ *   lineas: list<{id_opcional, cantidad, precio_unitario, importe, componentes}> (una por opcional)
+ *     componentes: las piezas de un lote × la cantidad elegida; el importe es el
+ *     del lote, no la suma de las piezas (OCO-04)
  *   precio_total: float (base + suma de importes ya redondeados)
  *   valores: list<{caracteristica, valor, cantidad, sin_equivalente_externo}>
  *
@@ -233,6 +236,9 @@ final class ConfiguradorEvaluador
             'precio' => (float) ($o['precio_unitario'] ?? 0.0),
             'cantidad' => $cantidad,
             'origen' => (string) ($o['origen'] ?? 'articulo'),
+            'equivalencias' => array_values((array) ($o['equivalencias'] ?? [])),
+            'composicion' => isset($o['composicion']) && $o['composicion'] !== '' ? (string) $o['composicion'] : null,
+            'componentes' => array_values((array) ($o['componentes'] ?? [])),
         ];
     }
 
@@ -482,17 +488,28 @@ final class ConfiguradorEvaluador
 
             // Un opcional elegido en varios grupos se cobra una vez, con su mayor cantidad (OPG-09).
             if (!isset($porOpcional[$oid]) || $cantidad > $porOpcional[$oid]['cantidad']) {
-                $porOpcional[$oid] = ['cantidad' => $cantidad, 'precio' => $nodo['precio']] + ($porOpcional[$oid] ?? []);
+                $porOpcional[$oid] = ['cantidad' => $cantidad, 'precio' => $nodo['precio'], 'nodo' => $nodo] + ($porOpcional[$oid] ?? []);
             }
 
             // Grupo exclusivo con código de cantidad: tipo = valor y, aparte, cantidad = N (CFG-25).
             $cantidadAparte = $gid > 0 && $grupos[$gid]['exclusivo'] && ($grupos[$gid]['codigo_externo_cantidad'] ?? null) !== null;
-            $valores[] = [
-                'caracteristica' => $gid === 0 ? null : (($grupos[$gid]['codigo_externo'] ?? null) ?: $grupos[$gid]['codigo']),
-                'valor' => ($nodo['codigo_externo'] ?? null) ?: $nodo['codigo'],
-                'cantidad' => $cantidad,
-                'sin_equivalente_externo' => $gid === 0 || ($cantidad > 1 && !$cantidadAparte),
-            ];
+            $sinEquivalente = $gid === 0 || ($cantidad > 1 && !$cantidadAparte);
+            // Un valor con equivalencias se expresa con todos sus pares, en orden (CFG-27).
+            $pares = $gid === 0 ? [] : ($nodo['equivalencias'] ?? []);
+            if ($pares === []) {
+                $pares = [[
+                    'caracteristica' => $gid === 0 ? null : (($grupos[$gid]['codigo_externo'] ?? null) ?: $grupos[$gid]['codigo']),
+                    'valor' => ($nodo['codigo_externo'] ?? null) ?: $nodo['codigo'],
+                ]];
+            }
+            foreach ($pares as $par) {
+                $valores[] = [
+                    'caracteristica' => $par['caracteristica'],
+                    'valor' => $par['valor'],
+                    'cantidad' => $cantidad,
+                    'sin_equivalente_externo' => $sinEquivalente,
+                ];
+            }
             if ($cantidadAparte) {
                 $valores[] = [
                     'caracteristica' => $grupos[$gid]['codigo_externo_cantidad'],
@@ -512,6 +529,13 @@ final class ConfiguradorEvaluador
                 'cantidad' => $l['cantidad'],
                 'precio_unitario' => $l['precio'],
                 'importe' => $importe,
+                // Elegir el lote elige todas sus piezas (OCO-04).
+                'componentes' => ($l['nodo']['composicion'] ?? null) === 'lote'
+                    ? array_map(static fn (array $c): array => [
+                        'referencia' => (string) $c['referencia'],
+                        'cantidad' => (int) $c['cantidad'] * $l['cantidad'],
+                    ], $l['nodo']['componentes'])
+                    : [],
             ];
             $total += $importe;
         }

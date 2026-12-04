@@ -150,6 +150,85 @@ final class ReferenciasMigration
         return $res;
     }
 
+    /**
+     * Las referencias de opcionales guardadas antes con no_html() («501X16--&gt;8») se
+     * vuelven a escribir tal cual («501X16-->8»). Idempotente: solo mira las que tienen «&».
+     */
+    public static function desescaparReferenciasOpcionales(\fs_db2 $db): void
+    {
+        $filas = $db->select("SELECT id, referencia FROM catalogo_opcionales WHERE referencia LIKE '%&%';");
+        if (!is_array($filas) || $filas === []) {
+            return;
+        }
+        $candidatas = array_map(
+            static fn (array $f): string => self::referenciaSinEscapar((string) $f['referencia']),
+            $filas
+        );
+        $todas = $db->select('SELECT id, referencia FROM catalogo_opcionales WHERE referencia IN ('
+            . implode(', ', array_map(static fn (string $r): string => (string) $db->var2str($r), array_unique($candidatas))) . ');');
+
+        $cambios = self::referenciasDesescapadas(array_merge($filas, is_array($todas) ? $todas : []));
+        foreach ($cambios as $id => $ref) {
+            $db->exec('UPDATE catalogo_opcionales SET referencia = ' . $db->var2str($ref) . ' WHERE id = ' . (int) $id . ';');
+        }
+        if ($cambios !== []) {
+            self::invalidarCache('catalogo_opcionales');
+        }
+    }
+
+    /**
+     * id => referencia decodificada, solo para las que cambian, caben en 18 y no chocan
+     * (sin distinguir mayúsculas) con la de otro opcional ni con otra decodificada.
+     *
+     * @param list<array<string, mixed>> $filas id, referencia (pueden repetirse ids)
+     * @return array<int, string>
+     */
+    public static function referenciasDesescapadas(array $filas): array
+    {
+        $actual = [];
+        foreach ($filas as $f) {
+            $actual[(int) $f['id']] = (string) $f['referencia'];
+        }
+
+        $duenos = [];
+        foreach ($actual as $id => $ref) {
+            $nueva = self::referenciaSinEscapar($ref);
+            $duenos[mb_strtolower($ref)][$id] = true;
+            if ($nueva !== $ref) {
+                $duenos[mb_strtolower($nueva)][$id] = true;
+            }
+        }
+
+        $res = [];
+        foreach ($actual as $id => $ref) {
+            $nueva = self::referenciaSinEscapar($ref);
+            if ($nueva === $ref || $nueva === '' || mb_strlen($nueva) > 18) {
+                continue;
+            }
+            if (count($duenos[mb_strtolower($nueva)]) > 1) {
+                continue; // la usa otro opcional (o la reclaman dos): se resuelve a mano
+            }
+            $res[$id] = $nueva;
+        }
+
+        return $res;
+    }
+
+    /** Misma regla que catalogo_opcional::referencia_sin_escapar() (sin depender del modelo). */
+    public static function referenciaSinEscapar(string $referencia): string
+    {
+        $texto = trim($referencia);
+        for ($i = 0; $i < 5; $i++) {
+            $decodificado = html_entity_decode($texto, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if ($decodificado === $texto) {
+                break;
+            }
+            $texto = $decodificado;
+        }
+
+        return trim($texto);
+    }
+
     private static function opcionalesConReferenciaUnica(\fs_db2 $db): bool
     {
         return (bool) (self::postgres()

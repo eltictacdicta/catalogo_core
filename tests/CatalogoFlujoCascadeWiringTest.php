@@ -181,6 +181,11 @@ final class CatalogoFlujoCascadeWiringTest extends TestCase
                 $this->codigo = 'OPC1';
             }
 
+            protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+            {
+                return null; // sin base de datos
+            }
+
             protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel
             {
                 return new class() extends \FSFramework\model\catalogo_opcional_grupo_rel {
@@ -248,6 +253,11 @@ final class CatalogoFlujoCascadeWiringTest extends TestCase
                 $this->codigo = 'OPC1';
             }
 
+            protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+            {
+                return null; // sin base de datos
+            }
+
             protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel
             {
                 return new class() extends \FSFramework\model\catalogo_opcional_grupo_rel {
@@ -297,6 +307,11 @@ final class CatalogoFlujoCascadeWiringTest extends TestCase
                 $this->table_name = 'catalogo_opcional_grupos';
                 $this->id = 3;
                 $this->codigo = 'GRP1';
+            }
+
+            protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+            {
+                return null; // sin base de datos
             }
 
             protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel
@@ -370,6 +385,11 @@ final class CatalogoFlujoCascadeWiringTest extends TestCase
                 $this->table_name = 'catalogo_opcional_grupos';
                 $this->id = 3;
                 $this->codigo = 'GRP1';
+            }
+
+            protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+            {
+                return null; // sin base de datos
             }
 
             protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel

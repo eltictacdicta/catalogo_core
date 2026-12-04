@@ -136,7 +136,6 @@ class OpcionalCsvExportService
         $data = $this->database()->select(
             'SELECT ao.referencia AS sku, ao.id_opcional, ao.cantidad_max'
             . ' FROM catalogo_articulo_opcional ao'
-            . ' WHERE NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = ao.id_opcional)'
             . ' ORDER BY ao.referencia ASC, ao.id_opcional ASC;'
         );
 

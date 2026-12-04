@@ -598,13 +598,19 @@ class CaracteristicaResolver
 
     protected function catalog_value(int $idValor): ?string
     {
-        $row = $this->valor_model()->get($idValor);
-        if (!$row) {
-            return null;
+        // Los valores del catálogo ('1'/'0', listas) casi nunca cambian: uno
+        // por id y resolver, no una consulta por cada artículo resuelto.
+        if (array_key_exists($idValor, $this->valueCache)) {
+            return $this->valueCache[$idValor];
         }
 
-        return (string) $row->valor;
+        $row = $this->valor_model()->get($idValor);
+
+        return $this->valueCache[$idValor] = $row ? (string) $row->valor : null;
     }
+
+    /** @var array<int, ?string> id_valor => valor */
+    private array $valueCache = [];
 
     protected function familia_madre(string $codfamilia): ?string
     {

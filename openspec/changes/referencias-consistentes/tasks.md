@@ -40,3 +40,23 @@ copia (`ddev snapshot`) y se ensaya allí.
 ## WU-6 — Cierre
 - [x] 6.1 Suites de catalogo_core, tarifario, tpvmod, clientes_facturacion y raíz; phpstan; verify-report.
 - [x] 6.2 Ajustar el SDD de `export_import_opciones`: emparejar con WooCommerce por SKU = referencia y por `id` en las reimportaciones propias.
+
+## WU-7 — Nombre genérico y referencia sin escapar (2026-12-03)
+Decisión del usuario: la referencia no tiene por qué venir de SAP en todos los proyectos; se
+llama **referencia** (código, formularios, JSON, cabeceras y textos), no `ref_sap`.
+- [x] 7.1 Test + fix: `catalogo_opcional::test()` guardaba la referencia con `no_html()`
+  («501X16-->8» → «501X16--&gt;8», y `&amp;gt;` en cada nuevo guardado; el escape contaba en
+  el límite de 18). Ahora se guarda tal cual, como la del artículo, y lo que llega escapado se
+  decodifica (`ReferenciasMigration::referenciaSinEscapar`, única regla).
+- [x] 7.2 `ReferenciasMigration::desescaparReferenciasOpcionales()` (chequeos de arranque):
+  decodifica las ya guardadas si caben en 18 y no chocan con otra. ddev: 6 corregidas.
+- [x] 7.3 Fuera los alias mágicos `ref_sap`/`codigo2` de `tarif_opcional`; formularios
+  (`name="referencia"`), export Excel de opcionales y del tarifario con cabecera «Referencia»,
+  JSON del catálogo con clave `referencia` (la importación acepta aún `ref_sap`/`codigo2`),
+  importador Excel acepta «Referencia» y las cabeceras antiguas «Ref SAP…», motivos de
+  descarte `referencia_*`.
+- Se mantienen a propósito: la columna histórica `tarif_opcional_ext.ref_sap` (origen de la
+  migración REF-04), `RefSapMigracion` y su flag `tarifario_ref_sap_migrada` (renombrarlo
+  repetiría la migración) y la columna «En SAP» de `tarif_articulos` (es un dato).
+- Pendiente conocido: el buscador de opcionales compara con la consulta pasada por
+  `no_html()`, así que una referencia con `& < > " '` no se encuentra escribiéndola tal cual.

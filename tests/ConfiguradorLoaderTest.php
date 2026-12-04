@@ -45,7 +45,7 @@ final class ConfiguradorLoaderFakeDb
     {
         $this->selects[] = $sql;
         // Orden: la consulta de sueltos menciona la tabla puente en su NOT EXISTS.
-        foreach (['catalogo_articulo_opcional_precios', 'catalogo_opcional_precios', 'catalogo_configurador_opcionales', 'catalogo_configurador_grupos',
+        foreach (['catalogo_opcional_componentes', 'catalogo_opcional_grupo_equivalencias', 'catalogo_articulo_opcional_precios', 'catalogo_opcional_precios', 'catalogo_configurador_opcionales', 'catalogo_configurador_grupos',
             'catalogo_articulo_opcional', 'catalogo_opcional_grupo_rel', 'catalogo_articulo_opcional_grupo', 'articulos'] as $tabla) {
             if (str_contains($sql, 'FROM ' . $tabla . ' ') || str_contains($sql, 'JOIN ' . $tabla . ' ')) {
                 // Como fs_db2: sin filas devuelve false, no [].
@@ -246,5 +246,41 @@ final class ConfiguradorLoaderTest extends TestCase
         $this->assertSame([], $db->writes);
         $this->assertTrue($r['valido']);
         $this->assertSame(112.0, $r['precio_total']);
+    }
+    public function test_members_carry_their_equivalences_with_a_fixed_query(): void
+    {
+        $tablas = $this->tablas(2, 2);
+        $tablas['catalogo_opcional_grupo_equivalencias'] = [
+            ['id_grupo' => 1, 'id_opcional' => 101, 'caracteristica' => 'E_TENSI', 'valor' => '380'],
+            ['id_grupo' => 1, 'id_opcional' => 101, 'caracteristica' => 'E_FRECU', 'valor' => '02'],
+        ];
+        $db = new ConfiguradorLoaderFakeDb($tablas);
+        $datos = $this->loader($db)->cargar('REF', 'GEN', 100.0);
+
+        $porId = array_column($datos['grupos'][0]['opcionales'], null, 'id');
+        $this->assertSame([
+            ['caracteristica' => 'E_TENSI', 'valor' => '380'],
+            ['caracteristica' => 'E_FRECU', 'valor' => '02'],
+        ], $porId[101]['equivalencias']);
+        $this->assertSame([], $porId[102]['equivalencias']);
+        $this->assertCount(1, array_filter($db->selects, static fn (string $q): bool => str_contains($q, 'catalogo_opcional_grupo_equivalencias')));
+    }
+
+    public function test_options_carry_their_composition_with_one_query(): void
+    {
+        $tablas = $this->tablas(2, 2);
+        $tablas['catalogo_opcional_componentes'] = [
+            ['id_opcional' => 101, 'tipo' => 'lote', 'referencia_pieza' => '705X16', 'cantidad' => 2, 'orden' => 0],
+            ['id_opcional' => 101, 'tipo' => 'lote', 'referencia_pieza' => '705X17', 'cantidad' => 2, 'orden' => 1],
+        ];
+        $db = new ConfiguradorLoaderFakeDb($tablas);
+        $datos = $this->loader($db)->cargar('REF', 'GEN', 100.0);
+
+        $porId = array_column($datos['grupos'][0]['opcionales'], null, 'id');
+        $this->assertSame('lote', $porId[101]['composicion']);
+        $this->assertSame([['referencia' => '705X16', 'cantidad' => 2], ['referencia' => '705X17', 'cantidad' => 2]], $porId[101]['componentes']);
+        $this->assertNull($porId[102]['composicion']);
+        $this->assertSame([], $porId[102]['componentes']);
+        $this->assertCount(1, array_filter($db->selects, static fn (string $q): bool => str_contains($q, 'catalogo_opcional_componentes')));
     }
 }

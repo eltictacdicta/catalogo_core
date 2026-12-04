@@ -82,6 +82,9 @@ final class CatalogoIdiomaTest extends TestCase
         ]));
         $this->assertSame('es_ES', $active->get_default()->codidioma);
 
+        // get_default() se recuerda durante la petición; otra base de datos
+        // falsa equivale a otra petición.
+        \FSFramework\model\catalogo_idioma::olvidar_default();
         $inactive = (new FakeCatalogoIdioma())->useFakeDb(new IdiomaRegistryFake([
             ['codidioma' => 'es_ES', 'nombre' => 'Español', 'activo' => false, 'por_defecto' => true],
         ]));

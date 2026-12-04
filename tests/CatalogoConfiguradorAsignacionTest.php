@@ -17,6 +17,8 @@ final class ConfiguradorAsignacionStore
 {
     /** @var list<int> */
     public array $configuradores = [9, 4];
+    /** @var array<int, array{codigo:string, externo:?string}> */
+    public array $codigos = [9 => ['codigo' => 'ABATIDOR', 'externo' => 'ABT'], 4 => ['codigo' => 'ABT', 'externo' => null]];
     /** @var array<string, string> referencia => codfamilia */
     public array $articulos = [];
     /** @var array<string, int> */
@@ -39,6 +41,24 @@ final class ConfiguradorAsignacionDouble extends ConfiguradorAsignacionService
             public function get($id)
             {
                 return in_array((int) $id, $this->s->configuradores, true) ? $this : false;
+            }
+
+            public function get_por_codigo_o_externo(string $texto)
+            {
+                $t = mb_strtoupper(trim($texto));
+                foreach ([['codigo'], ['externo']] as [$campo]) {
+                    foreach ($this->s->codigos as $id => $c) {
+                        if ($t !== '' && mb_strtoupper((string) $c[$campo]) === $t) {
+                            $cfg = clone $this;
+                            $cfg->id = $id;
+                            $cfg->codigo = $c['codigo'];
+
+                            return $cfg;
+                        }
+                    }
+                }
+
+                return false;
             }
 
             public function ids_de_articulos(array $referencias): array
@@ -143,5 +163,34 @@ final class CatalogoConfiguradorAsignacionTest extends TestCase
             '2 asignado(s), 1 ya lo tenían, 1 saltado(s) porque ya usan otro configurador.',
             ConfiguradorAsignacionService::resumen(['asignados' => 2, 'ya' => 1, 'saltados' => 1, 'no_encontrados' => 0])
         );
+    }
+
+    public function test_by_code_the_code_wins_over_the_external_code(): void
+    {
+        $srv = $this->servicio();
+
+        // `abt` is the code of 4 and the external code of 9: the code wins.
+        $this->assertSame(['', 'ABT', true], $srv->fijar_por_codigo('A', ' abt '));
+        $this->assertSame(['A' => 4], $srv->s->asignaciones);
+        $this->assertSame(['', 'ABT', false], $srv->fijar_por_codigo('A', 'ABT'), 'already assigned: no write');
+
+        unset($srv->s->codigos[4]);
+        $this->assertSame(['', 'ABATIDOR', true], $srv->fijar_por_codigo('A', 'Abt'));
+        $this->assertSame(['A' => 9], $srv->s->asignaciones);
+    }
+
+    public function test_by_code_empty_removes_and_unknown_is_rejected(): void
+    {
+        $srv = $this->servicio();
+        $srv->s->asignaciones = ['A' => 9];
+
+        [$error, $codigo] = $srv->fijar_por_codigo('A', 'NOEXISTE');
+        $this->assertStringContainsString('NOEXISTE', $error);
+        $this->assertNull($codigo);
+        $this->assertSame(['A' => 9], $srv->s->asignaciones);
+
+        $this->assertSame(['', null, true], $srv->fijar_por_codigo('A', '  '));
+        $this->assertSame([], $srv->s->asignaciones);
+        $this->assertSame(['', null, false], $srv->fijar_por_codigo('A', ''));
     }
 }

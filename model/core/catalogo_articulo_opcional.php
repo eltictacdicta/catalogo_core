@@ -43,6 +43,23 @@ class catalogo_articulo_opcional extends \fs_model
             . ' WHERE fg.codfamilia IN (' . $familiasSql . ')';
     }
 
+    /**
+     * OPG-11: el opcional no le llega al artículo por un grupo, ni de su
+     * configurador ni asignado al artículo. Un opcional agrupado sigue suelto
+     * en el resto de artículos.
+     *
+     * @param string $refExpr expresión SQL con la referencia del artículo
+     * @param string $idExpr expresión SQL con el id del opcional
+     */
+    public static function sql_no_cubierto_por_grupo(string $refExpr, string $idExpr): string
+    {
+        return 'NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel gr_c WHERE gr_c.id_opcional = ' . $idExpr
+            . ' AND (gr_c.id_grupo IN (SELECT ag_c.id_grupo FROM catalogo_articulo_opcional_grupo ag_c WHERE ag_c.referencia = ' . $refExpr . ')'
+            . ' OR gr_c.id_grupo IN (SELECT cg_c.id_grupo FROM catalogo_configurador_grupos cg_c'
+            . ' INNER JOIN catalogo_articulo_configurador ac_c ON ac_c.id_configurador = cg_c.id_configurador'
+            . ' WHERE ac_c.referencia = ' . $refExpr . ')))';
+    }
+
     public function __construct($data = false)
     {
         parent::__construct(self::TABLE);
@@ -77,7 +94,7 @@ class catalogo_articulo_opcional extends \fs_model
     }
 
     /**
-     * Los opcionales con grupo solo se asignan al artículo vía el grupo.
+     * Un opcional agrupado también puede asignarse suelto (OPG-11).
      *
      * @return true|string
      */
@@ -87,10 +104,6 @@ class catalogo_articulo_opcional extends \fs_model
         $item = $opcional->get($idOpcional);
         if (!$item) {
             return 'Opcional no encontrado.';
-        }
-
-        if ($item->is_grouped()) {
-            return 'Este opcional pertenece a un grupo. Asigna el grupo al artículo, no cada variante.';
         }
 
         return true;
@@ -232,6 +245,71 @@ class catalogo_articulo_opcional extends \fs_model
         return $map;
     }
 
+    /**
+     * get_rangos_from_articulo() de varios artículos en una consulta.
+     *
+     * @param list<string> $referencias
+     * @return array<string, array<int, array{max:int, min:?int}>> referencia => id_opcional => rango
+     */
+    public function get_rangos_from_articulos(array $referencias): array
+    {
+        $map = array_fill_keys(array_map('strval', $referencias), []);
+        foreach (self::lotes_referencias($referencias, $this) as $in) {
+            foreach ($this->db->select('SELECT referencia, id_opcional, cantidad_min, cantidad_max FROM ' . $this->table_name
+                . ' WHERE referencia IN (' . $in . ');') ?: [] as $d) {
+                $min = $d['cantidad_min'] ?? null;
+                $map[(string) $d['referencia']][(int) $d['id_opcional']] = [
+                    'max' => max(1, (int) $d['cantidad_max']),
+                    'min' => $min === null || $min === '' ? null : max(0, (int) $min),
+                ];
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * get_opcionales_directos_from_articulo() de varios artículos en una
+     * consulta, con el mismo filtro y el mismo orden por artículo.
+     *
+     * @param list<string> $referencias
+     * @return array<string, list<tarif_opcional>> referencia => opcionales
+     */
+    public function get_opcionales_directos_from_articulos(array $referencias): array
+    {
+        $map = array_fill_keys(array_map('strval', $referencias), []);
+        foreach (self::lotes_referencias($referencias, $this) as $in) {
+            $data = $this->db->select('SELECT o.*, ao.referencia AS ao_referencia FROM ' . catalogo_opcional::TABLE . ' o'
+                . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
+                . ' WHERE ao.referencia IN (' . $in . ')'
+                . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
+                . ' ORDER BY o.nombre ASC;');
+            foreach ($data ?: [] as $d) {
+                $ref = (string) $d['ao_referencia'];
+                unset($d['ao_referencia']);
+                $map[$ref][] = new tarif_opcional($d);
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Referencias escapadas para un IN (...), en lotes de 500.
+     *
+     * @param list<string> $referencias
+     * @return list<string>
+     */
+    private static function lotes_referencias(array $referencias, \fs_model $model): array
+    {
+        $lotes = [];
+        foreach (array_chunk(array_values(array_unique(array_map('strval', $referencias))), 500) as $lote) {
+            $lotes[] = implode(',', array_map([$model, 'var2str'], $lote));
+        }
+
+        return $lotes;
+    }
+
     public function remove($referencia, $id_opcional)
     {
         return $this->db->exec('DELETE FROM ' . $this->table_name
@@ -259,8 +337,7 @@ class catalogo_articulo_opcional extends \fs_model
         $data = $this->db->select('SELECT o.*, ao.obligatorio AS obligatorio_en_articulo FROM ' . catalogo_opcional::TABLE . ' o'
             . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ' . $this->var2str($referencia)
-            . ' AND NOT EXISTS (SELECT 1 FROM ' . catalogo_opcional_grupo_rel::TABLE
-            . ' r WHERE r.id_opcional = o.id)'
+            . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
             . ' ORDER BY o.nombre ASC;');
         if ($data) {
             foreach ($data as $d) {
@@ -321,8 +398,7 @@ class catalogo_articulo_opcional extends \fs_model
         $data = $this->db->select('SELECT o.* FROM ' . catalogo_opcional::TABLE . ' o'
             . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ?'
-            . ' AND NOT EXISTS (SELECT 1 FROM ' . catalogo_opcional_grupo_rel::TABLE
-            . ' r WHERE r.id_opcional = o.id)'
+            . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
             . ' ORDER BY o.nombre ASC;', [$referencia]);
         if ($data) {
             foreach ($data as $d) {

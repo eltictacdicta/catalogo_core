@@ -19,6 +19,8 @@
 
 require_once 'plugins/catalogo_core/model/tarif_tarifa_familia.php';
 require_once 'plugins/catalogo_core/model/tarif_tarifa_etiqueta_familia.php';
+require_once 'plugins/catalogo_core/model/core/catalogo_idioma.php';
+require_once 'plugins/catalogo_core/model/core/familia_descripcion.php';
 require_once 'plugins/catalogo_core/Services/CaracteristicaResolver.php';
 require_once 'plugins/catalogo_core/Services/CaracteristicaValorStore.php';
 
@@ -454,6 +456,62 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         $row->descripcion = trim($descripcion);
 
         return (bool) $row->save();
+    }
+
+    /**
+     * Idiomas activos distintos del de por defecto: los que se traducen. El
+     * idioma por defecto es `familias.descripcion` (campo «Descripción»).
+     *
+     * @return array<int, object>
+     */
+    public function idiomas_traduccion(): array
+    {
+        $registry = new \FSFramework\model\catalogo_idioma();
+        $default = \FSFramework\model\catalogo_idioma::normalize_code($registry->get_effective_default_code());
+
+        return array_values(array_filter(
+            (array) $registry->all_activos(),
+            fn ($idioma) => \FSFramework\model\catalogo_idioma::normalize_code((string) $idioma->codidioma) !== $default
+        ));
+    }
+
+    /**
+     * Traducciones guardadas de la familia (codidioma => descripción).
+     *
+     * @return array<string, string>
+     */
+    public function traducciones_familia(string $codfamilia): array
+    {
+        return $codfamilia === '' ? [] : (new \FSFramework\model\familia_descripcion())->all_from_familia($codfamilia);
+    }
+
+    /**
+     * Guarda las traducciones enviadas (`descripcion_idioma[codidioma]`). Solo
+     * se aceptan idiomas activos distintos del de por defecto; un texto vacío
+     * quita la traducción. Sin el campo en el formulario no se toca nada.
+     */
+    private function save_familia_traducciones(string $codfamilia): bool
+    {
+        if (!isset($_POST['descripcion_idioma']) || !is_array($_POST['descripcion_idioma'])) {
+            return true;
+        }
+
+        $permitidos = [];
+        foreach ($this->idiomas_traduccion() as $idioma) {
+            $permitidos[] = \FSFramework\model\catalogo_idioma::normalize_code((string) $idioma->codidioma);
+        }
+
+        $ok = true;
+        $model = new \FSFramework\model\familia_descripcion();
+        foreach ($_POST['descripcion_idioma'] as $codidioma => $texto) {
+            $codidioma = \FSFramework\model\catalogo_idioma::normalize_code((string) $codidioma);
+            if (!in_array($codidioma, $permitidos, true)) {
+                continue;
+            }
+            $ok = $model->set_descripcion($codfamilia, $codidioma, mb_substr(trim((string) $texto), 0, 100)) && $ok;
+        }
+
+        return $ok;
     }
 
     /**
@@ -1109,6 +1167,10 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         }
 
         if ($fam->save()) {
+            if (!$this->save_familia_traducciones($codfamilia)) {
+                $this->new_error_msg('Familia guardada, pero no se pudieron guardar todas las traducciones.');
+            }
+
             $etiquetas_raw = isset($_POST['etiquetas']) ? trim($_POST['etiquetas']) : null;
             if (null !== $etiquetas_raw) {
                 $etiquetas = preg_split('/[,\n]+/', $etiquetas_raw);
@@ -1197,6 +1259,10 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
             $this->respond_save_failure();
 
             return;
+        }
+
+        if (!$this->save_familia_traducciones($codfamilia)) {
+            $this->new_error_msg('Familia guardada, pero no se pudieron guardar todas las traducciones.');
         }
 
         if (isset($_POST['etiquetas'])) {

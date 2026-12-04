@@ -9,6 +9,7 @@ namespace FSFramework\Plugins\catalogo_core;
 use FSFramework\Event\FSEventDispatcher;
 use FSFramework\Event\TwigInitEvent;
 use FSFramework\Event\TwigLoaderEvent;
+use FSFramework\Plugins\catalogo_core\Services\BootCheckGuard;
 use FSFramework\Plugins\catalogo_core\Services\CatalogLegacyTableMigration;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaBackfillMigration;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaColumnDropMigration;
@@ -66,6 +67,46 @@ final class Init
     {
         $this->registerPermissionListener();
         $this->cleanupOrphanWizardFiles();
+        // Esquema, migraciones y backfill: idempotentes pero caros (~450
+        // consultas). Se ejecutan una vez por versión/cambio de código y, como
+        // red de seguridad, una vez por hora; no en cada petición.
+        require_once __DIR__ . '/Services/BootCheckGuard.php';
+        BootCheckGuard::run('catalogo_core', self::bootFingerprint(), static function (): void {
+            self::runBootChecks();
+        });
+        self::migrateFamiliaEstructura();
+        try {
+            if (!self::$priceTargetsRegistered) {
+                PriceUpdateTargetRegistry::registerDefaults();
+                self::$priceTargetsRegistered = true;
+            }
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] price update targets registration failed: ' . $e->getMessage());
+        }
+        try {
+            self::registerViewExtensions();
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] view extensions registration failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Huella de los chequeos de arranque: versión del plugin y fecha del
+     * código que los define. Cambiarla los vuelve a ejecutar.
+     */
+    public static function bootFingerprint(): string
+    {
+        return BootCheckGuard::fingerprint(__DIR__, [
+            __DIR__ . '/Init.php',
+            __DIR__ . '/Services/*Migration.php',
+            __DIR__ . '/Services/CaracteristicaRegistry.php',
+            __DIR__ . '/model/table/*.xml',
+        ]);
+    }
+
+    /** Chequeos idempotentes de esquema y datos (los que antes corrían en cada petición). */
+    private static function runBootChecks(): void
+    {
         self::migrateLegacyTables();
         self::migrateOpcionalExtension();
         self::ensureArticuloOpcionalGrupoTable();
@@ -109,20 +150,6 @@ final class Init
             }
         } catch (\Throwable $e) {
             error_log('[catalogo_core] caracteristicas backfill failed: ' . $e->getMessage());
-        }
-        self::migrateFamiliaEstructura();
-        try {
-            if (!self::$priceTargetsRegistered) {
-                PriceUpdateTargetRegistry::registerDefaults();
-                self::$priceTargetsRegistered = true;
-            }
-        } catch (\Throwable $e) {
-            error_log('[catalogo_core] price update targets registration failed: ' . $e->getMessage());
-        }
-        try {
-            self::registerViewExtensions();
-        } catch (\Throwable $e) {
-            error_log('[catalogo_core] view extensions registration failed: ' . $e->getMessage());
         }
     }
 
@@ -685,6 +712,8 @@ final class Init
                 // Después de la copia a tarif_opcional_ext: de ahí sale la referencia inicial.
                 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ReferenciasMigration.php';
                 \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::migrarOpcionalesIfNeeded($db);
+                // Las referencias guardadas escapadas («&gt;») vuelven a su texto real.
+                \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::desescaparReferenciasOpcionales($db);
             }
         } catch (\Throwable $e) {
             error_log('[catalogo_core] Opcional extension migration failed: ' . $e->getMessage());
@@ -756,6 +785,8 @@ final class Init
             'catalogo_opcional_grupo_idioma',
             'catalogo_articulo_opcional_grupo',
             'catalogo_opcional_grupo_rel',
+            'catalogo_opcional_grupo_equivalencia',
+            'catalogo_opcional_componente',
             'catalogo_flujo',
             'catalogo_flujo_condicion',
             'catalogo_flujo_accion',

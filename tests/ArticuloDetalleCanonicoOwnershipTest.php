@@ -300,7 +300,8 @@ final class ArticuloDetalleCanonicoOwnershipTest extends TestCase
         $this->assertLessThan($positions['tarif_tarifa_articulo_etiqueta'], $positions['tarif_tarifa_articulo']);
         $this->assertLessThan($positions['tarif_articulo_imagen'], $positions['tarif_tarifa_articulo_etiqueta']);
 
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
         $posArticulo = strpos($init, 'self::ensureArticuloTarifaTables();');
         $posDetalle = strpos($init, 'self::ensureArticuloDetalleTables();');
         $this->assertNotFalse($posArticulo, 'init() must keep the WU-1 article price bootstrap');

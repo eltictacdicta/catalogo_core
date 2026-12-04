@@ -245,15 +245,11 @@ final class OpcionalGrupoTarifarioCompatTest extends TestCase
         $source = (string) file_get_contents(FS_FOLDER . '/' . self::ARTICULO_OPCIONAL_RELATIVE);
         $method = $this->methodSource($source, 'function get_opcionales_directos_from_articulo(');
 
+        // OPG-11: hide only what reaches the article through one of its groups.
         $this->assertStringContainsString(
-            'NOT EXISTS (SELECT 1 FROM ',
+            "self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')",
             $method,
-            'the direct-read predicate must be the bridge anti-join'
-        );
-        $this->assertStringContainsString(
-            'catalogo_opcional_grupo_rel::TABLE',
-            $method,
-            'the direct-read predicate must source membership from the bridge table'
+            'the direct-read predicate must be scoped to the groups the article gets'
         );
         $this->assertStringNotContainsString(
             'id_grupo',

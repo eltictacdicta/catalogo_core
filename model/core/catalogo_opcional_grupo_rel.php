@@ -6,6 +6,7 @@
 namespace FSFramework\model;
 
 require_once __DIR__ . '/catalogo_opcional_grupo.php';
+require_once __DIR__ . '/catalogo_opcional_grupo_equivalencia.php';
 
 /**
  * Relación opcional ↔ grupo de opcionales (M:N).
@@ -66,6 +67,8 @@ class catalogo_opcional_grupo_rel extends \fs_model
 
     public function remove(int $idOpcional, int $idGrupo): bool
     {
+        $this->borrar_equivalencias('id_grupo = ' . $this->intval($idGrupo) . ' AND id_opcional = ' . $this->intval($idOpcional));
+
         return (bool) $this->db->exec(
             'DELETE FROM ' . $this->table_name
             . ' WHERE id_opcional = ' . $this->intval($idOpcional)
@@ -205,6 +208,8 @@ class catalogo_opcional_grupo_rel extends \fs_model
 
     public function delete_all_from_opcional(int $idOpcional): bool
     {
+        $this->borrar_equivalencias('id_opcional = ' . $this->intval($idOpcional));
+
         return (bool) $this->db->exec(
             'DELETE FROM ' . $this->table_name
             . ' WHERE id_opcional = ' . $this->intval($idOpcional) . ';'
@@ -213,10 +218,18 @@ class catalogo_opcional_grupo_rel extends \fs_model
 
     public function delete_all_from_grupo(int $idGrupo): bool
     {
+        $this->borrar_equivalencias('id_grupo = ' . $this->intval($idGrupo));
+
         return (bool) $this->db->exec(
             'DELETE FROM ' . $this->table_name
             . ' WHERE id_grupo = ' . $this->intval($idGrupo) . ';'
         );
+    }
+
+    /** Cascada de aplicación de las equivalencias (CFG-27). */
+    private function borrar_equivalencias(string $where): void
+    {
+        $this->db->exec('DELETE FROM ' . catalogo_opcional_grupo_equivalencia::TABLE . ' WHERE ' . $where . ';');
     }
 
     public function exists()

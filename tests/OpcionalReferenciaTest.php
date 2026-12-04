@@ -83,19 +83,40 @@ final class OpcionalReferenciaTest extends TestCase
         $this->assertSame('ABCDEFGHIJKLMN', $o->referencia);
     }
 
-    public function test_ref_sap_is_an_alias_of_the_reference(): void
+    public function test_the_reference_is_stored_as_typed_not_html_escaped(): void
+    {
+        $o = $this->opcional(['id' => 3, 'codigo' => 'OPC0003', 'referencia' => ' 501X16-->8 ']);
+
+        $this->assertTrue($o->test());
+        $this->assertSame('501X16-->8', $o->referencia);
+    }
+
+    public function test_a_reference_that_arrives_escaped_is_decoded(): void
+    {
+        $o = $this->opcional(['id' => 3, 'codigo' => 'OPC0003', 'referencia' => '501X16--&gt;8']);
+
+        $this->assertTrue($o->test());
+        $this->assertSame('501X16-->8', $o->referencia);
+    }
+
+    public function test_the_18_character_limit_counts_the_reference_as_typed(): void
+    {
+        $o = $this->opcional(['id' => 3, 'codigo' => 'OPC0003', 'referencia' => 'A&B<C>' . str_repeat('X', 12)]);
+
+        $this->assertTrue($o->test());
+    }
+
+    public function test_the_reference_has_no_legacy_ref_sap_alias(): void
     {
         $o = new class() extends \FSFramework\model\tarif_opcional {
             public function __construct()
             {
             }
         };
-        $o->ref_sap = 'SAP-1';
+        $o->referencia = 'R-1';
 
-        $this->assertSame('SAP-1', $o->referencia);
-        $this->assertSame('SAP-1', $o->ref_sap);
-        $this->assertTrue(isset($o->ref_sap));
-        $this->assertSame('SAP-1', $o->ref_sap ?? '');
+        $this->assertFalse(isset($o->ref_sap));
+        $this->assertFalse(isset($o->codigo2));
     }
 
     /**

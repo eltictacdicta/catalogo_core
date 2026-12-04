@@ -193,10 +193,12 @@ final class OpcionalDomainModelOwnershipTest extends TestCase
         }
 
         $tarifOpcional = $this->source('plugins/catalogo_core/model/tarif_opcional.php');
-        $this->assertStringContainsString(
-            "in_array(\$name, ['ref_sap', 'codigo2'], true) ? \$this->referencia",
-            $tarifOpcional,
-            'REF-04: ref_sap is an alias of catalogo_opcionales.referencia, no longer an ext column'
-        );
+        foreach (['ref_sap', 'codigo2'] as $alias) {
+            $this->assertStringNotContainsString(
+                "'" . $alias . "'",
+                $tarifOpcional,
+                'REF-04: the optional is read through catalogo_opcionales.referencia, without legacy aliases'
+            );
+        }
     }
 }

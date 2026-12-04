@@ -272,7 +272,8 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertContains('idioma:7:fr_FR:Un', $gw->writes());
     }
 
-    public function testGroupedOpcionalIsRejected(): void
+    /** OPG-11: a grouped optional can also be assigned loose. */
+    public function testGroupedOpcionalIsAssignedLooseToo(): void
     {
         $gw = new FakeOpcionalCsvGateway();
         $gw->opcionales['G1'] = ['id' => 3, 'codigo' => 'OPC3', 'referencia' => 'G1', 'nombre' => 'Grupo', 'idiomas' => [],
@@ -280,8 +281,8 @@ final class OpcionalCsvImportServiceTest extends TestCase
 
         $r = $this->importar($gw, "SKU1,3,G1,Grupo,Group,Groupe,free,0,1,\n");
 
-        $this->assertCount(1, $r->errores);
-        $this->assertSame([], $gw->writes());
+        $this->assertSame([], $r->errores);
+        $this->assertNotSame([], $gw->writes());
     }
 
     public function testImageIsDownloadedOnlyOnceAndOnlyWhenMissing(): void

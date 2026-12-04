@@ -201,9 +201,9 @@ class tarif_opcional_edit extends fbase_controller
             $this->opcional->nombre = $_POST['nombre'] ?? '';
             $this->opcional->descripcion = isset($_POST['descripcion']) ? $_POST['descripcion'] : '';
         }
-        $this->opcional->ref_sap = isset($_POST['ref_sap']) ? trim($_POST['ref_sap']) : null;
-        if ($this->opcional->ref_sap === '') {
-            $this->opcional->ref_sap = null;
+        $this->opcional->referencia = isset($_POST['referencia']) ? trim((string) $_POST['referencia']) : null;
+        if ($this->opcional->referencia === '') {
+            $this->opcional->referencia = null;
         }
         $this->opcional->activo = isset($_POST['activo']);
 

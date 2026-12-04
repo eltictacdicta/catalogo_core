@@ -13,6 +13,13 @@
                         <a class="btn btn-xs btn-default" href="index.php?page=ventas_configuradores" title="{{ 'catalogo-flujos-volver'|trans }}">
                             <span class="glyphicon glyphicon-arrow-left"></span>
                         </a>
+                        <a class="btn btn-xs btn-default" href="index.php?page=ventas_configuradores&amp;id={{ fsc.configurador.id }}&amp;exportar=1">
+                            <span class="glyphicon glyphicon-download-alt"></span>&nbsp;{{ 'catalogo-paquete-exportar'|trans }}
+                        </a>
+                    {% else %}
+                        <a class="btn btn-xs btn-default" href="index.php?page=ventas_configuradores&amp;exportar_todos=1" title="{{ 'catalogo-paquete-exportar-todos-ayuda'|trans }}">
+                            <span class="glyphicon glyphicon-compressed"></span>&nbsp;{{ 'catalogo-paquete-exportar-todos'|trans }}
+                        </a>
                     {% endif %}
                 </h1>
                 <p class="help-block">{{ 'catalogo-configuradores-ayuda'|trans }}</p>
@@ -26,6 +33,108 @@
                 <input type="text" class="form-control" name="nombre" maxlength="100" required placeholder="{{ 'catalogo-flujos-nombre'|trans }}" aria-label="{{ 'catalogo-flujos-nombre'|trans }}"/>
                 <button type="submit" class="btn btn-success"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'catalogo-configuradores-nuevo'|trans }}</button>
             </form>
+
+            {#- Paquete de configurador (configurador-intercambio CFG-28..32): simular e importar solo añaden. -#}
+            <div class="panel panel-default">
+                <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-paquete-titulo'|trans }}</h3></div>
+                <div class="panel-body">
+                    <p class="help-block">{{ 'catalogo-paquete-ayuda'|trans }}</p>
+                    <form class="form-inline" method="post" action="index.php?page=ventas_configuradores" enctype="multipart/form-data">
+                        {{ csrf_field() }}
+                        <label for="paquete_fichero">{{ 'catalogo-paquete-fichero'|trans }}</label>
+                        <input type="file" class="form-control" id="paquete_fichero" name="paquete[]" accept=".xlsx" multiple required/>
+                        <button type="submit" class="btn btn-default" name="simular_paquete" value="1">
+                            <span class="glyphicon glyphicon-eye-open"></span>&nbsp;{{ 'catalogo-paquete-simular'|trans }}
+                        </button>
+                        <button type="submit" class="btn btn-primary" name="importar_paquete" value="1"
+                                onclick="return confirm('{{ 'catalogo-paquete-confirmar-importar'|trans|e('js') }}');">
+                            <span class="glyphicon glyphicon-import"></span>&nbsp;{{ 'catalogo-paquete-importar'|trans }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            {% if fsc.resultado_paquete %}
+            {% set rp = fsc.resultado_paquete %}
+            <div class="panel {{ rp.aplicado ? 'panel-success' : 'panel-info' }}">
+                <div class="panel-heading">
+                    <h3 class="panel-title">
+                        {{ (rp.aplicado ? 'catalogo-paquete-resultado-importado' : 'catalogo-paquete-resultado-simulado')|trans }} {{ rp.fichero }}
+                    </h3>
+                </div>
+                <div class="panel-body">
+                    <p>
+                        {% for clave in ['creados', 'anadidos', 'completados', 'sin_cambios', 'diferencias', 'rechazados', 'solo_en_fsframework', 'errores'] %}
+                        <span class="label label-default">{{ ('catalogo-paquete-' ~ clave|replace({'_': '-'}))|trans }}: {{ rp.resumen[clave] ?? 0 }}</span>
+                        {% endfor %}
+                    </p>
+                    {% if rp.ficheros is defined %}
+                    <div class="table-responsive">
+                        <table class="table table-condensed table-striped">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'catalogo-paquete-fichero-col'|trans }}</th>
+                                    {% for clave in ['creados', 'anadidos', 'completados', 'sin_cambios', 'diferencias', 'rechazados', 'solo_en_fsframework', 'errores'] %}
+                                    <th class="text-right">{{ ('catalogo-paquete-' ~ clave|replace({'_': '-'}))|trans }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for f in rp.ficheros %}
+                                <tr class="{{ (f.resumen.rechazados ?? 0) + (f.resumen.errores ?? 0) > 0 ? 'danger' : '' }}">
+                                    <td>{{ f.fichero }}</td>
+                                    {% for clave in ['creados', 'anadidos', 'completados', 'sin_cambios', 'diferencias', 'rechazados', 'solo_en_fsframework', 'errores'] %}
+                                    <td class="text-right">{{ f.resumen[clave] ?? 0 }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                    {% if rp.log %}
+                    <p>
+                        <a class="btn btn-xs btn-default" download="log_configurador.csv" href="data:text/csv;base64,{{ fsc.log_paquete_csv }}">
+                            <span class="glyphicon glyphicon-download-alt"></span>&nbsp;{{ 'catalogo-paquete-descargar-log'|trans }}
+                        </a>
+                        {% if rp.log|length > constant('FSFramework\\Plugins\\catalogo_core\\Controller\\VentasConfiguradores::LOG_VISIBLE') %}
+                        <small class="text-muted">{{ 'catalogo-paquete-log-truncado'|trans({'%n%': constant('FSFramework\\Plugins\\catalogo_core\\Controller\\VentasConfiguradores::LOG_VISIBLE')}) }}</small>
+                        {% endif %}
+                    </p>
+                    <div class="table-responsive">
+                        <table class="table table-condensed">
+                            <thead>
+                                <tr>
+                                    {% if rp.ficheros is defined %}<th>{{ 'catalogo-paquete-fichero-col'|trans }}</th>{% endif %}
+                                    <th>{{ 'catalogo-paquete-hoja'|trans }}</th>
+                                    <th class="text-right">{{ 'catalogo-paquete-fila'|trans }}</th>
+                                    <th>{{ 'catalogo-paquete-elemento'|trans }}</th>
+                                    <th>{{ 'catalogo-paquete-tipo'|trans }}</th>
+                                    <th>{{ 'catalogo-paquete-en-fsframework'|trans }}</th>
+                                    <th>{{ 'catalogo-paquete-en-fichero'|trans }}</th>
+                                    <th>{{ 'catalogo-paquete-motivo'|trans }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for l in rp.log|slice(0, constant('FSFramework\\Plugins\\catalogo_core\\Controller\\VentasConfiguradores::LOG_VISIBLE')) %}
+                                <tr class="{{ {'rechazado': 'danger', 'error': 'danger', 'diferencia': 'warning', 'solo_en_fsframework': 'info'}[l.tipo] ?? '' }}">
+                                    {% if rp.ficheros is defined %}<td>{{ l.fichero }}</td>{% endif %}
+                                    <td>{{ l.hoja }}</td>
+                                    <td class="text-right">{{ l.fila }}</td>
+                                    <td>{{ l.elemento }}</td>
+                                    <td>{{ ('catalogo-paquete-tipo-' ~ l.tipo|replace({'_': '-'}))|trans }}</td>
+                                    <td>{{ l.en_fsframework }}</td>
+                                    <td>{{ l.en_fichero }}</td>
+                                    <td>{{ l.motivo }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
 
             <div class="table-responsive">
                 <table class="table table-hover">

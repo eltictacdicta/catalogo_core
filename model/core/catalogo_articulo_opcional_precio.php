@@ -47,6 +47,27 @@ class catalogo_articulo_opcional_precio extends \fs_model
         return $mapa;
     }
 
+    /**
+     * mapa() de varios artículos en una consulta.
+     *
+     * @param list<string> $referencias
+     * @return array<string, array<int, float>> referencia => id_opcional => precio
+     */
+    public function mapas(array $referencias, string $codlista): array
+    {
+        $referencias = array_values(array_unique(array_map('strval', $referencias)));
+        $mapas = array_fill_keys($referencias, []);
+        foreach (array_chunk($referencias, 500) as $lote) {
+            foreach ($this->db->select('SELECT referencia, id_opcional, precio FROM ' . $this->table_name
+                . ' WHERE codlista = ' . $this->var2str($codlista)
+                . ' AND referencia IN (' . implode(',', array_map([$this, 'var2str'], $lote)) . ');') ?: [] as $fila) {
+                $mapas[(string) $fila['referencia']][(int) $fila['id_opcional']] = (float) $fila['precio'];
+            }
+        }
+
+        return $mapas;
+    }
+
     public function guardar(string $referencia, int $idOpcional, string $codlista, float $precio): bool
     {
         $clave = ' WHERE referencia = ' . $this->var2str($referencia)

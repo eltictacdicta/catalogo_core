@@ -375,10 +375,17 @@ final class InitUpgradeTest extends TestCase
             $init,
             'init() must wire the flag-gated family-structure migration'
         );
+        // The tables are ensured by the guarded boot checks (runBootChecks(),
+        // through BootCheckGuard), which init() runs before the migration.
+        $this->assertNotFalse(mb_strpos($init, "BootCheckGuard::run('catalogo_core'"));
         $this->assertLessThan(
             mb_strpos($init, 'self::migrateFamiliaEstructura();'),
-            mb_strpos($init, 'self::ensureCaracteristicasTables();'),
+            mb_strpos($init, "BootCheckGuard::run('catalogo_core'"),
             'init() must ensure the catalog tables before running the migration'
+        );
+        $this->assertStringContainsString(
+            'self::ensureCaracteristicasTables();',
+            $this->methodBody($src, 'private static function runBootChecks(): void')
         );
 
         $upgrade = $this->methodBody($src, 'public static function upgrade(): void');

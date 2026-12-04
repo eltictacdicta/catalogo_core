@@ -38,7 +38,7 @@ final class VentasOpcionalesExportParityTest extends TestCase
     /** The frozen export header set (OUM-07; REF-04 swapped the internal code for the id). */
     private const HEADERS = [
         'Id (No editar)',
-        'Ref SAP:',
+        'Referencia',
         'Descripción',
         'Precio',
         'Familia',

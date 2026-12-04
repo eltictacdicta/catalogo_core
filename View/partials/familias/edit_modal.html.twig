@@ -43,6 +43,33 @@
                         <p class="help-block text-muted">Este cambio actualiza la descripción de la familia base.</p>
                      </div>
                   </div>
+                  {# Traducciones del nombre: el idioma por defecto es «Descripción».
+                     Vacío = sin traducción (se muestra la descripción base). #}
+                  {% set idiomas_traduccion = fsc.idiomas_traduccion() %}
+                  {% if idiomas_traduccion|length > 0 %}
+                  {% set traducciones = fsc.traducciones_familia(fsc.editing_familia.codfamilia) %}
+                  <div class="form-group">
+                     <label class="col-sm-3 control-label"><i class="fa fa-language"></i> Traducciones</label>
+                     <div class="col-sm-9">
+                        {% for idioma in idiomas_traduccion %}
+                        {% set traduccion = traducciones[idioma.codidioma] ?? '' %}
+                        <div class="input-group" style="margin-bottom: 6px;">
+                           <span class="input-group-addon" style="min-width: 90px;">{{ idioma.nombre }}</span>
+                           <input class="form-control{% if traduccion == '' %} falta-traduccion{% endif %}" type="text"
+                                  name="descripcion_idioma[{{ idioma.codidioma }}]"
+                                  value="{{ traduccion }}" maxlength="100"
+                                  placeholder="{{ fsc.editing_familia.descripcion }}"
+                                  {% if traduccion == '' %}title="Falta traducción: se muestra la descripción por defecto"{% endif %}
+                                  aria-label="Descripción en {{ idioma.nombre }}"/>
+                        </div>
+                        {% endfor %}
+                        <p class="help-block text-muted"><small>En verde, los idiomas sin traducir: se muestra la descripción por defecto. Déjalo vacío para quitar una traducción.</small></p>
+                     </div>
+                  </div>
+                  <style>
+                     #modal_editar_familia input.falta-traduccion { background-color: #dff0d8; border-color: #8fc98f; }
+                  </style>
+                  {% endif %}
                   <div class="form-group">
                      <label class="col-sm-3 control-label">Familia madre</label>
                      <div class="col-sm-9">

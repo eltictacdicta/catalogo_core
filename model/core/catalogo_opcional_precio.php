@@ -45,8 +45,57 @@ class catalogo_opcional_precio extends \fs_model
         return '';
     }
 
+    /**
+     * Filas precargadas en lote para pintar muchas celdas sin una consulta por
+     * opcional: "id|codlista" => fila, o false si se comprobó que no existe.
+     * Solo se usan las claves precargadas; cualquier escritura de esta clase
+     * la vacía y quien precarga la olvida al terminar (olvidar_precargados()).
+     *
+     * @var array<string, array<string, mixed>|false>
+     */
+    private static array $precargados = [];
+
+    /**
+     * Carga en una consulta los precios de esos opcionales en la lista, para
+     * que get() no consulte uno a uno mientras se pinta el catálogo.
+     *
+     * @param list<int|string> $ids_opcional
+     */
+    public function precargar(array $ids_opcional, $codlista): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids_opcional))));
+        if ($ids === []) {
+            return;
+        }
+
+        foreach ($ids as $id) {
+            self::$precargados[$id . '|' . $codlista] = false;
+        }
+        foreach (array_chunk($ids, 500) as $lote) {
+            $data = $this->db->select('SELECT * FROM ' . $this->table_name
+                . ' WHERE codlista = ' . $this->var2str($codlista)
+                . ' AND id_opcional IN (' . implode(',', $lote) . ');');
+            foreach ($data ?: [] as $d) {
+                self::$precargados[(int) $d['id_opcional'] . '|' . $codlista] = $d;
+            }
+        }
+    }
+
+    /** Descarta lo precargado: get() vuelve a consultar la base de datos. */
+    public static function olvidar_precargados(): void
+    {
+        self::$precargados = [];
+    }
+
     public function get($id_opcional, $codlista)
     {
+        $clave = intval($id_opcional) . '|' . $codlista;
+        if (array_key_exists($clave, self::$precargados)) {
+            $fila = self::$precargados[$clave];
+
+            return $fila === false ? false : new static($fila);
+        }
+
         $sql = 'SELECT * FROM ' . $this->table_name
             . ' WHERE id_opcional = ' . $this->intval($id_opcional)
             . ' AND codlista = ' . $this->var2str($codlista) . ';';
@@ -98,6 +147,7 @@ class catalogo_opcional_precio extends \fs_model
 
     public function save()
     {
+        self::olvidar_precargados();
         if (!$this->test()) {
             return false;
         }
@@ -123,6 +173,7 @@ class catalogo_opcional_precio extends \fs_model
 
     public function delete()
     {
+        self::olvidar_precargados();
         $sql = 'DELETE FROM ' . $this->table_name
             . ' WHERE id_opcional = ' . $this->intval($this->id_opcional)
             . ' AND codlista = ' . $this->var2str($this->codlista) . ';';
@@ -164,6 +215,7 @@ class catalogo_opcional_precio extends \fs_model
 
     public function delete_from_opcional($id_opcional)
     {
+        self::olvidar_precargados();
         $sql = 'DELETE FROM ' . $this->table_name
             . ' WHERE id_opcional = ' . $this->intval($id_opcional) . ';';
 
@@ -172,6 +224,7 @@ class catalogo_opcional_precio extends \fs_model
 
     public function delete_from_lista($codlista)
     {
+        self::olvidar_precargados();
         $sql = 'DELETE FROM ' . $this->table_name
             . ' WHERE codlista = ' . $this->var2str($codlista) . ';';
 

@@ -115,6 +115,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
 
     public function save()
     {
+        self::olvidar_precargados();
         if (!$this->test()) {
             return FALSE;
         }
@@ -193,6 +194,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
      */
     public function delete_from_tarifa($codtarifa)
     {
+        self::olvidar_precargados();
         return $this->delete_from_lista($codtarifa);
     }
 
@@ -205,6 +207,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
      */
     public function delete_precio($id_opcional, $codtarifa)
     {
+        self::olvidar_precargados();
         $this->id_opcional = $this->intval($id_opcional);
         $this->codlista = $codtarifa;
 
@@ -241,6 +244,7 @@ class tarif_opcional_precio extends catalogo_opcional_precio
      */
     public function aplicar_porcentaje_masivo($codtarifa, $ids_opcionales, $porcentaje)
     {
+        self::olvidar_precargados();
         $resultado = [
             'actualizados' => 0,
             'errores' => 0,

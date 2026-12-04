@@ -360,7 +360,7 @@ final class ConfiguradorEvaluadorTest extends TestCase
         );
         $this->assertSame(
             ['id', 'codigo', 'codigo_externo', 'nombre', 'descripcion', 'visible', 'obligatorio', 'deshabilitado', 'preseleccionado',
-                'cantidad_min', 'cantidad_max', 'precio', 'cantidad', 'origen'],
+                'cantidad_min', 'cantidad_max', 'precio', 'cantidad', 'origen', 'equivalencias', 'composicion', 'componentes'],
             array_keys($r['grupos'][0]['opcionales'][0])
         );
         $this->assertSame(['codigo', 'id_grupo', 'id_opcional', 'mensaje'], array_keys($r['errores'][0]));
@@ -432,5 +432,74 @@ final class ConfiguradorEvaluadorTest extends TestCase
 
         $this->assertCount(1, $r['valores']);
         $this->assertTrue($r['valores'][0]['sin_equivalente_externo']);
+    }
+    // ---- CFG-27 equivalencias ----
+
+    private function tension(): array
+    {
+        return [
+            'precio_base' => 100.0,
+            'grupos' => [$this->grupo(7, 'TENSION', [
+                $this->opc(42, '380V/3ph/60Hz', 0.0, ['codigo_externo' => 'IGNORADO', 'equivalencias' => [
+                    ['caracteristica' => 'E_TENSI', 'valor' => '380'],
+                    ['caracteristica' => 'E_NUM_FASES', 'valor' => '02'],
+                    ['caracteristica' => 'E_FRECU', 'valor' => '02'],
+                ]]),
+                $this->opc(43, '220V/1ph/50Hz', 0.0, ['codigo_externo' => '220']),
+            ], ['codigo_externo' => 'E_TENSION'])],
+            'sueltos' => [],
+            'flujos' => [],
+        ];
+    }
+
+    public function test_an_option_with_equivalences_exports_all_its_pairs(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->tension(), [$this->sel(7, 42)]);
+
+        $this->assertSame([
+            ['caracteristica' => 'E_TENSI', 'valor' => '380', 'cantidad' => 1, 'sin_equivalente_externo' => false],
+            ['caracteristica' => 'E_NUM_FASES', 'valor' => '02', 'cantidad' => 1, 'sin_equivalente_externo' => false],
+            ['caracteristica' => 'E_FRECU', 'valor' => '02', 'cantidad' => 1, 'sin_equivalente_externo' => false],
+        ], $r['valores']);
+        $this->assertCount(3, $this->nodo($r, 7, 42)['equivalencias']);
+    }
+
+    public function test_an_option_without_equivalences_keeps_the_single_pair(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->tension(), [$this->sel(7, 43)]);
+
+        $this->assertSame([
+            ['caracteristica' => 'E_TENSION', 'valor' => '220', 'cantidad' => 1, 'sin_equivalente_externo' => false],
+        ], $r['valores']);
+        $this->assertSame([], $this->nodo($r, 7, 43)['equivalencias']);
+    }
+
+    // ---- OCO-04 lotes: elegir el lote elige sus piezas, al precio del lote ----
+
+    public function test_a_lot_carries_its_pieces_scaled_by_the_quantity_at_its_own_price(): void
+    {
+        $ruedas = $this->opc(40, 'RUEDAS', 176.0, [
+            'cantidad_max' => 3,
+            'composicion' => 'lote',
+            'componentes' => [['referencia' => '705X16', 'cantidad' => 2], ['referencia' => '705X17', 'cantidad' => 2]],
+        ]);
+        $r = (new ConfiguradorEvaluador())->evaluar($this->datos([], ['sueltos' => [$ruedas]]), [$this->sel(0, 40, 2)]);
+
+        $this->assertSame('lote', $this->nodo($r, 0, 40)['composicion']);
+        $this->assertCount(2, $this->nodo($r, 0, 40)['componentes']);
+        $linea = $r['lineas'][0];
+        $this->assertSame(352.0, $linea['importe'], 'the lot keeps its own price');
+        $this->assertSame(
+            [['referencia' => '705X16', 'cantidad' => 4], ['referencia' => '705X17', 'cantidad' => 4]],
+            $linea['componentes']
+        );
+    }
+
+    public function test_an_optional_without_composition_has_no_pieces(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->datos(), [$this->sel(0, 30, 1)]);
+
+        $this->assertNull($this->nodo($r, 0, 30)['composicion']);
+        $this->assertSame([], $r['lineas'][0]['componentes']);
     }
 }

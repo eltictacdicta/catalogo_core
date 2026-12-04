@@ -378,6 +378,11 @@ class MembershipOpcionalStub extends \FSFramework\model\catalogo_opcional
         $this->table_name = 'catalogo_opcionales';
     }
 
+    protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+    {
+        return null; // sin base de datos
+    }
+
     protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel
     {
         return new MembershipBridgeModel(self::$fakeDb);
@@ -427,6 +432,11 @@ final class MembershipGrupoStub extends \FSFramework\model\catalogo_opcional_gru
     {
         parent::__construct($data);
         $this->db = self::$fakeDb;
+    }
+
+    protected function componente_model(): ?\FSFramework\model\catalogo_opcional_componente
+    {
+        return null; // sin base de datos
     }
 
     protected function grupo_rel_model(): \FSFramework\model\catalogo_opcional_grupo_rel
@@ -513,7 +523,8 @@ final class CatalogoOpcionalMembershipTest extends TestCase
         );
     }
 
-    public function test_add_to_grupo_fires_direct_relation_cleanup_only_on_first_membership(): void
+    /** OPG-11: grouping never drops the direct article relations (they live together). */
+    public function test_add_to_grupo_keeps_the_direct_article_relations(): void
     {
         $db = new MembershipFakeDb(
             [7 => $this->opcionalRow(7, 'OPC1', 'Blanco')],
@@ -522,18 +533,8 @@ final class CatalogoOpcionalMembershipTest extends TestCase
         $model = $this->model($db, $this->opcionalRow(7, 'OPC1', 'Blanco'));
 
         $this->assertTrue($model->add_to_grupo(3));
-        $this->assertSame(
-            1,
-            $db->countExecuted('DELETE FROM catalogo_articulo_opcional WHERE id_opcional = 7;'),
-            'the first membership must drop the direct article relations'
-        );
-
         $this->assertTrue($model->add_to_grupo(4));
-        $this->assertSame(
-            1,
-            $db->countExecuted('DELETE FROM catalogo_articulo_opcional WHERE id_opcional = 7;'),
-            'a second membership must not refire the direct-relation cleanup'
-        );
+        $this->assertSame([], $db->executedContaining('DELETE FROM catalogo_articulo_opcional'));
         $this->assertSame([[7, 3], [7, 4]], $db->pairs());
     }
 
@@ -582,23 +583,14 @@ final class CatalogoOpcionalMembershipTest extends TestCase
         $this->assertSame([[7, 4], [7, 5]], $db->pairs(), 'only the unchecked membership is removed and the new one added');
     }
 
-    public function test_set_grupos_fires_the_first_membership_cleanup_once(): void
+    /** OPG-11: the first membership set through set_grupos() keeps direct relations too. */
+    public function test_set_grupos_keeps_the_direct_article_relations(): void
     {
         $db = new MembershipFakeDb([7 => $this->opcionalRow(7, 'OPC1', 'Blanco')]);
         $model = $this->model($db, $this->opcionalRow(7, 'OPC1', 'Blanco'));
 
         $this->assertTrue($model->set_grupos([3, 4]));
-        $this->assertSame(
-            1,
-            $db->countExecuted('DELETE FROM catalogo_articulo_opcional WHERE id_opcional = 7;')
-        );
-
-        $this->assertTrue($model->set_grupos([3, 4, 5]));
-        $this->assertSame(
-            1,
-            $db->countExecuted('DELETE FROM catalogo_articulo_opcional WHERE id_opcional = 7;'),
-            'the 0 -> n cleanup must fire exactly once'
-        );
+        $this->assertSame([], $db->executedContaining('DELETE FROM catalogo_articulo_opcional'));
     }
 
     public function test_is_grouped_reflects_bridge_membership(): void

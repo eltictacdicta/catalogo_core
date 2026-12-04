@@ -44,7 +44,8 @@ final class VentasConfiguradoresControllerTest extends TestCase
 
         $this->assertGreaterThan(0, $token);
         foreach (['nuevo_configurador', 'delete', 'save_configurador', 'set_grupo', 'quitar_grupo', 'set_opcional',
-            'quitar_opcional', 'add_flujo', 'quitar_flujo', 'quitar_articulo', 'asignar_articulos', 'asignar_familia'] as $accion) {
+            'quitar_opcional', 'add_flujo', 'quitar_flujo', 'quitar_articulo', 'asignar_articulos', 'asignar_familia',
+            'simular_paquete', 'importar_paquete'] as $accion) {
             $pos = strpos($src, "'" . $accion . "'");
             $this->assertNotFalse($pos, $accion);
             $this->assertGreaterThan($token, $pos, $accion);
@@ -68,5 +69,54 @@ final class VentasConfiguradoresControllerTest extends TestCase
         $this->assertSame(substr_count($view, 'method="post"'), substr_count($view, '{{ csrf_field() }}'));
         $this->assertStringContainsString('name="cantidad_min"', $view);
         $this->assertStringContainsString('ventas_flujos&amp;configurador=', $view);
+    }
+
+    public function test_package_import_validates_the_upload_and_uses_the_importer(): void
+    {
+        $src = $this->methodSource('paquete');
+
+        $this->assertStringContainsString("->files->get('paquete')", $src);
+        $this->assertStringContainsString("'xlsx'", $src);
+        $this->assertStringContainsString('self::MAX_PAQUETE', $src);
+        $this->assertStringContainsString('ConfiguradorPaqueteReader::desdeFichero(', $src);
+        $this->assertStringContainsString('->simular(', $src);
+        $this->assertStringContainsString('->importar(', $src);
+        $this->assertStringContainsString('ConfiguradorPaqueteImporter::csv(', $src);
+        $this->assertStringContainsString('self::MAX_PAQUETES', $src);
+        $this->assertStringContainsString('ConfiguradorPaqueteImporter::combinar(', $src);
+    }
+
+    public function test_export_all_is_a_read_only_zip_from_the_list(): void
+    {
+        $this->assertStringContainsString("->query->getBoolean('exportar_todos')", $this->methodSource('privateCore'));
+        $src = $this->methodSource('exportarTodos');
+        $this->assertStringContainsString('ConfiguradorPaqueteExporter::zip(', $src);
+        $this->assertStringContainsString('application/zip', $src);
+        $this->assertStringContainsString('@unlink($tmp)', $src, 'the temporary ZIP is always removed');
+    }
+
+    public function test_export_is_a_read_only_download(): void
+    {
+        $this->assertStringContainsString("->query->getBoolean('exportar')", $this->methodSource('privateCore'));
+        $src = $this->methodSource('exportar');
+        $this->assertStringContainsString('ConfiguradorPaqueteExporter::hojas(', $src);
+        $this->assertStringContainsString('$this->descargar(', $src);
+        $this->assertStringContainsString('$this->template = false', $this->methodSource('descargar'));
+    }
+
+    public function test_view_offers_export_import_and_the_log(): void
+    {
+        $view = (string) file_get_contents(self::VIEW);
+
+        $this->assertStringContainsString('enctype="multipart/form-data"', $view);
+        $this->assertStringContainsString('name="paquete[]"', $view);
+        $this->assertStringContainsString(' multiple required', $view, 'several packages per upload');
+        $this->assertStringContainsString('&amp;exportar_todos=1', $view);
+        $this->assertStringContainsString('rp.ficheros', $view, 'one summary per file');
+        $this->assertStringContainsString('name="simular_paquete"', $view);
+        $this->assertStringContainsString('name="importar_paquete"', $view);
+        $this->assertStringContainsString('&amp;exportar=1', $view);
+        $this->assertStringContainsString('fsc.resultado_paquete', $view);
+        $this->assertStringContainsString('fsc.log_paquete_csv', $view);
     }
 }

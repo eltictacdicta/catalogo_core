@@ -425,10 +425,6 @@ class OpcionalCsvImportService
             return ['id' => null, 'error' => ucfirst($decision['motivo']) . '.'];
         }
 
-        if ($info !== null && !empty($info['agrupado'])) {
-            return ['id' => null, 'error' => 'El opcional pertenece a un grupo y no se asigna a productos sueltos.'];
-        }
-
         // ---- Alta -----------------------------------------------------------
         if ($info === null) {
             if ($dryRun) {

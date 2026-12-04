@@ -125,7 +125,8 @@ final class InitCaracteristicasTablesTest extends TestCase
     public function test_init_wires_the_bootstrap(): void
     {
         $src = $this->initSource();
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
 
         $posDetalle = strpos($init, 'self::ensureArticuloDetalleTables();');
         $posCaracteristicas = strpos($init, 'self::ensureCaracteristicasTables();');

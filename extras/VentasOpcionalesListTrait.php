@@ -897,8 +897,8 @@ trait VentasOpcionalesListTrait
         $opcional->codigo = $codigo;
         $opcional->nombre = $nombre;
         $opcional->descripcion = $descripcion;
-        $refSap = trim((string) $this->request->request->get('ref_sap', ''));
-        $opcional->ref_sap = $refSap === '' ? null : $refSap;
+        $referencia = trim((string) $this->request->request->get('referencia', ''));
+        $opcional->referencia = $referencia === '' ? null : $referencia;
         $opcional->tipo_precio = $esPorcentaje
             ? \FSFramework\model\catalogo_opcional::TIPO_PRECIO_PORCENTAJE
             : \FSFramework\model\catalogo_opcional::TIPO_PRECIO_FIJO;
@@ -1177,7 +1177,7 @@ trait VentasOpcionalesListTrait
 
     /**
      * Exporta los opcionales a Excel.
-     * Columnas: Id (No editar), Ref SAP: (= referencia), Descripción, Precio, Familia, Subfamilia.
+     * Columnas: Id (No editar), Referencia, Descripción, Precio, Familia, Subfamilia.
      * Familia y Subfamilia quedan vacías (los opcionales ya no se asignan a
      * familias) pero se conservan para no cambiar el formato del fichero.
      */
@@ -1196,7 +1196,7 @@ trait VentasOpcionalesListTrait
             $sheet->setTitle('Opcionales');
 
             // Headers
-            $headers = ['Id (No editar)', 'Ref SAP:', 'Descripción', 'Precio', 'Familia', 'Subfamilia'];
+            $headers = ['Id (No editar)', 'Referencia', 'Descripción', 'Precio', 'Familia', 'Subfamilia'];
             foreach ($headers as $col => $header) {
                 $cell = chr(65 + $col) . '1';
                 $sheet->setCellValue($cell, $header);
@@ -1218,7 +1218,7 @@ trait VentasOpcionalesListTrait
 
             // Anchos de columna
             $sheet->getColumnDimension('A')->setWidth(10);  // Id
-            $sheet->getColumnDimension('B')->setWidth(20);  // Ref SAP
+            $sheet->getColumnDimension('B')->setWidth(20);  // Referencia
             $sheet->getColumnDimension('C')->setWidth(50);  // Descripción
             $sheet->getColumnDimension('D')->setWidth(12);  // Precio
             $sheet->getColumnDimension('E')->setWidth(25);  // Familia

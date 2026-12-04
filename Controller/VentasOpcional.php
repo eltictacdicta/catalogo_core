@@ -384,11 +384,6 @@ class VentasOpcional extends PageController
             return;
         }
 
-        if ($this->opcional->is_grouped()) {
-            $this->new_error_msg('Este opcional pertenece a un grupo. Asigna el grupo al artículo, no cada variante.');
-            return;
-        }
-
         $referencia = trim((string) $request->request->get('referencia', ''));
         if ($referencia === '') {
             return;

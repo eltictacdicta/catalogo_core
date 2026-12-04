@@ -73,6 +73,7 @@ class catalogo_idioma extends \fs_model
 
     public function ensure_defaults(): void
     {
+        self::olvidar_default();
         $count = $this->db->select('SELECT COUNT(*) as total FROM ' . $this->table_name . ';');
         if ($count && intval($count[0]['total']) > 0) {
             return;
@@ -104,14 +105,29 @@ class catalogo_idioma extends \fs_model
         return false;
     }
 
+    /**
+     * Fila del idioma por defecto ya leída en esta petición (false: no hay).
+     * Pintar el catálogo la pedía decenas de veces; cualquier escritura de
+     * esta clase la olvida.
+     *
+     * @var array<string, mixed>|false|null
+     */
+    private static $defaultRow = null;
+
     public function get_default()
     {
-        $data = $this->db->select('SELECT * FROM ' . $this->table_name . ' WHERE por_defecto = TRUE AND activo = TRUE LIMIT 1;');
-        if ($data) {
-            return new static($data[0]);
+        if (self::$defaultRow === null) {
+            $data = $this->db->select('SELECT * FROM ' . $this->table_name . ' WHERE por_defecto = TRUE AND activo = TRUE LIMIT 1;');
+            self::$defaultRow = $data ? $data[0] : false;
         }
 
-        return false;
+        return self::$defaultRow === false ? false : new static(self::$defaultRow);
+    }
+
+    /** Olvida el idioma por defecto leído (tras escribir o en tests). */
+    public static function olvidar_default(): void
+    {
+        self::$defaultRow = null;
     }
 
     /**
@@ -144,6 +160,7 @@ class catalogo_idioma extends \fs_model
      */
     public function set_default(string $codidioma): bool
     {
+        self::olvidar_default();
         $codidioma = self::normalize_code($codidioma);
         $target = $this->get($codidioma);
         if (!$target || !$target->activo) {
@@ -227,6 +244,7 @@ class catalogo_idioma extends \fs_model
 
     public function save()
     {
+        self::olvidar_default();
         if (!$this->test()) {
             return false;
         }
@@ -273,6 +291,7 @@ class catalogo_idioma extends \fs_model
 
     public function delete()
     {
+        self::olvidar_default();
         $count = $this->db->select('SELECT COUNT(*) as total FROM ' . $this->table_name . ';');
         if ($count && intval($count[0]['total']) <= 1) {
             $this->new_error_msg('No se puede eliminar el último idioma.');

@@ -175,7 +175,8 @@ final class InitOpcionalesTablesTest extends TestCase
     public function test_init_wires_bootstrap_after_articulo_opcional_grupo(): void
     {
         $src = $this->initSource();
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
 
         $posGrupo = strpos($init, 'self::ensureArticuloOpcionalGrupoTable();');
         $posOpcionales = strpos($init, 'self::ensureOpcionalesTarifaTables();');
@@ -245,7 +246,8 @@ final class InitOpcionalesTablesTest extends TestCase
             'Init must own an ensureOpcionalGrupoRelTable() helper'
         );
 
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
         $this->assertStringContainsString(
             'self::ensureOpcionalGrupoRelTable();',
             $init,
@@ -257,7 +259,8 @@ final class InitOpcionalesTablesTest extends TestCase
     {
         $src = $this->initSource();
 
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() delega los chequeos de arranque en runBootChecks() (BootCheckGuard).
+        $init = $this->methodSource($src, 'private static function runBootChecks(): void');
         $this->assertStringContainsString('self::ensureOpcionalGrupoIdiomaTable();', $init);
         $this->assertLessThan(
             (int) strpos($init, 'self::ensureOpcionalGrupoIdiomaTable();'),

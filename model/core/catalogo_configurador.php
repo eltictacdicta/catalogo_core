@@ -109,6 +109,25 @@ class catalogo_configurador extends \fs_model
         return $data ? new static($data[0]) : false;
     }
 
+    /**
+     * Configurador por código o, si no, por código externo, sin distinguir
+     * mayúsculas (lo que se escribe en una celda o en un Excel).
+     *
+     * @return static|false
+     */
+    public function get_por_codigo_o_externo(string $texto)
+    {
+        $t = $this->var2str(mb_strtoupper(trim($texto)));
+        foreach (['codigo', 'codigo_externo'] as $campo) {
+            $data = $this->db->select('SELECT * FROM ' . $this->table_name . ' WHERE UPPER(' . $campo . ') = ' . $t . ' ORDER BY id ASC;');
+            if ($data) {
+                return new static($data[0]);
+            }
+        }
+
+        return false;
+    }
+
     /** @return list<static> */
     public function all(): array
     {
@@ -283,7 +302,7 @@ class catalogo_configurador extends \fs_model
             . ' WHERE co.id_configurador = ' . $this->intval($this->id) . ' ORDER BY o.nombre ASC;');
     }
 
-    /** Añade o actualiza un suelto; un opcional que está en algún grupo se rechaza (OPG-08). */
+    /** Añade o actualiza un suelto; se rechaza si ya está en un grupo de este configurador (OPG-11). */
     public function set_opcional(int $idOpcional, bool $obligatorio, ?int $min = null, ?int $max = null): string
     {
         $error = self::validar_rango($min, $max);
@@ -293,8 +312,10 @@ class catalogo_configurador extends \fs_model
         if (!$this->db->select('SELECT id FROM ' . catalogo_opcional::TABLE . ' WHERE id = ' . $this->intval($idOpcional) . ';')) {
             return 'Opcional no encontrado.';
         }
-        if ($this->db->select('SELECT id FROM ' . catalogo_opcional_grupo_rel::TABLE . ' WHERE id_opcional = ' . $this->intval($idOpcional) . ';')) {
-            return 'Este opcional pertenece a un grupo. Añade el grupo, no cada variante.';
+        if ($this->db->select('SELECT r.id FROM ' . catalogo_opcional_grupo_rel::TABLE . ' r INNER JOIN ' . self::T_GRUPOS
+            . ' cg ON cg.id_grupo = r.id_grupo WHERE r.id_opcional = ' . $this->intval($idOpcional)
+            . ' AND cg.id_configurador = ' . $this->intval($this->id) . ';')) {
+            return 'Este opcional ya está en un grupo de este configurador.';
         }
 
         $where = ' WHERE id_configurador = ' . $this->intval($this->id) . ' AND id_opcional = ' . $this->intval($idOpcional) . ';';

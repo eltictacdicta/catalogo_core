@@ -292,7 +292,9 @@ final class CaracteristicaColumnDropTest extends TestCase
     public function test_upgrade_wires_the_clause_1_drop_and_init_does_not(): void
     {
         $src = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/Init.php');
-        $init = $this->methodSource($src, 'public function init(): void');
+        // init() runs the guarded boot checks (runBootChecks()): neither may drop.
+        $init = $this->methodSource($src, 'public function init(): void')
+            . $this->methodSource($src, 'private static function runBootChecks(): void');
         $upgrade = $this->methodSource($src, 'public static function upgrade(): void');
 
         self::assertStringNotContainsString(

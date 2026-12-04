@@ -35,6 +35,9 @@ final class ConfiguradorLoader
     private ?object $db;
     private FlujoResolver $flujos;
 
+    /** @var array<int, array{composicion: string, componentes: list<array{referencia: string, cantidad: int}>}> */
+    private array $composiciones = [];
+
     public function __construct(?object $db = null, ?FlujoResolver $flujos = null)
     {
         if ($db === null) {
@@ -116,18 +119,19 @@ final class ConfiguradorLoader
             . ' WHERE r.id_grupo IN (' . implode(',', array_keys($grupos)) . ') AND o.activo = TRUE'
             . ' ORDER BY o.nombre ASC;'
         );
+        // OPG-11: un suelto se omite solo si llega por uno de los grupos de este artículo (sale una vez).
+        $noEnGrupos = $grupos === [] ? '' : ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r'
+            . ' WHERE r.id_opcional = o.id AND r.id_grupo IN (' . implode(',', array_keys($grupos)) . '))';
         $sueltosCfg = $idConfigurador <= 0 ? [] : $this->rows(
             'SELECT o.*, co.obligatorio AS obligatorio_cfg, co.cantidad_min AS cantidad_min_cfg, co.cantidad_max AS cantidad_max_cfg'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_configurador_opcionales co ON o.id = co.id_opcional'
-            . ' WHERE co.id_configurador = ' . $idConfigurador . ' AND o.activo = TRUE'
-            . ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = o.id)'
+            . ' WHERE co.id_configurador = ' . $idConfigurador . ' AND o.activo = TRUE' . $noEnGrupos
             . ' ORDER BY o.nombre ASC;'
         );
         $sueltosArt = $this->rows(
             'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo, ao.cantidad_min AS cantidad_min_articulo'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_articulo_opcional ao ON o.id = ao.id_opcional'
-            . ' WHERE ao.referencia = ' . $ref . ' AND o.activo = TRUE'
-            . ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = o.id)'
+            . ' WHERE ao.referencia = ' . $ref . ' AND o.activo = TRUE' . $noEnGrupos
             . ' ORDER BY o.nombre ASC;'
         );
 
@@ -155,6 +159,35 @@ final class ConfiguradorLoader
             }
         }
 
+        // Composición (lote o alternativa) de cada opcional: una consulta (OCO-04).
+        $composiciones = [];
+        if ($ids !== []) {
+            foreach ($this->rows(
+                'SELECT id_opcional, tipo, referencia_pieza, cantidad FROM catalogo_opcional_componentes'
+                . ' WHERE id_opcional IN (' . implode(',', $ids) . ') ORDER BY id_opcional ASC, orden ASC, id ASC;'
+            ) as $c) {
+                $id = (int) $c['id_opcional'];
+                $composiciones[$id]['composicion'] = (string) $c['tipo'];
+                $composiciones[$id]['componentes'][] = ['referencia' => (string) $c['referencia_pieza'], 'cantidad' => (int) $c['cantidad']];
+            }
+        }
+        $this->composiciones = $composiciones;
+
+        // Equivalencias externas de cada pertenencia: una consulta para todos los grupos (CFG-27).
+        $equivalencias = [];
+        if ($grupos !== []) {
+            foreach ($this->rows(
+                'SELECT id_grupo, id_opcional, caracteristica, valor FROM catalogo_opcional_grupo_equivalencias'
+                . ' WHERE id_grupo IN (' . implode(',', array_keys($grupos)) . ')'
+                . ' ORDER BY id_grupo ASC, id_opcional ASC, orden ASC, id ASC;'
+            ) as $e) {
+                $equivalencias[(int) $e['id_grupo']][(int) $e['id_opcional']][] = [
+                    'caracteristica' => (string) $e['caracteristica'],
+                    'valor' => (string) $e['valor'],
+                ];
+            }
+        }
+
         foreach ($miembros as $o) {
             $gid = (int) $o['rel_id_grupo'];
             if (!isset($grupos[$gid])) {
@@ -162,6 +195,7 @@ final class ConfiguradorLoader
             }
             $grupos[$gid]['opcionales'][] = $this->opcional($o, $precios, $precioBase) + [
                 'codigo_externo' => self::texto($o['rel_codigo_externo'] ?? null),
+                'equivalencias' => $equivalencias[$gid][(int) $o['id']] ?? [],
             ];
         }
 
@@ -258,6 +292,8 @@ final class ConfiguradorLoader
             'cantidad_min' => (int) ($o['cantidad_min'] ?? 1),
             'cantidad_max' => max(1, (int) ($o['cantidad_max'] ?? 1)),
             'precio_unitario' => self::precio_unitario($o, $precios[(int) $o['id']] ?? null, $base),
+            'composicion' => $this->composiciones[(int) $o['id']]['composicion'] ?? null,
+            'componentes' => $this->composiciones[(int) $o['id']]['componentes'] ?? [],
         ];
     }
 

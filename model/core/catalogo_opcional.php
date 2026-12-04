@@ -447,9 +447,8 @@ class catalogo_opcional extends \fs_model
     }
 
     /**
-     * Adds the opcional to a group through the bridge (idempotent) and fires
-     * the "grouped ⇒ no direct article relations" cleanup on the 0 → ≥1
-     * membership transition only.
+     * Adds the opcional to a group through the bridge (idempotent). Its direct
+     * article relations are kept (OPG-11).
      */
     public function add_to_grupo(int $idGrupo): bool
     {
@@ -462,16 +461,8 @@ class catalogo_opcional extends \fs_model
             return false;
         }
 
-        $wasGrouped = $this->is_grouped();
-        if (!$this->grupo_rel_model()->add((int) $this->id, $idGrupo)) {
-            return false;
-        }
-
-        if (!$wasGrouped) {
-            $this->deleteDirectArticleRelations();
-        }
-
-        return true;
+        // OPG-11: agrupar no borra las asignaciones sueltas a artículos.
+        return (bool) $this->grupo_rel_model()->add((int) $this->id, $idGrupo);
     }
 
     /**
@@ -490,8 +481,7 @@ class catalogo_opcional extends \fs_model
 
     /**
      * Replaces the membership set with the normalized target set (`intval`,
-     * `> 0`, `array_unique`). Fires the first-membership cleanup exactly once
-     * on the 0 → ≥1 transition.
+     * `> 0`, `array_unique`). Direct article relations are kept (OPG-11).
      */
     public function set_grupos(array $idGrupos): bool
     {
@@ -508,7 +498,6 @@ class catalogo_opcional extends \fs_model
         }
 
         $current = $this->grupo_ids();
-        $wasGrouped = $current !== [];
 
         $rel = $this->grupo_rel_model();
         $ok = true;
@@ -521,10 +510,6 @@ class catalogo_opcional extends \fs_model
             if (!isset($target[$idGrupo])) {
                 $ok = $rel->remove((int) $this->id, $idGrupo) && $ok;
             }
-        }
-
-        if (!$wasGrouped && $target !== []) {
-            $this->deleteDirectArticleRelations();
         }
 
         return $ok;
@@ -590,15 +575,6 @@ class catalogo_opcional extends \fs_model
             'SELECT * FROM ' . catalogo_opcional_grupo::TABLE
             . ' WHERE id = ' . $this->intval($idGrupo) . ';'
         );
-    }
-
-    private function deleteDirectArticleRelations(): void
-    {
-        if (!$this->id) {
-            return;
-        }
-
-        $this->articulo_opcional_model()->delete_all_from_opcional((int) $this->id);
     }
 
     /**
@@ -812,13 +788,29 @@ class catalogo_opcional extends \fs_model
         return $this->db->select('SELECT * FROM ' . $this->table_name . ' WHERE id = ' . $this->intval($this->id) . ';');
     }
 
+    /**
+     * Referencia tal como se escribe: sin espacios en los extremos y sin entidades
+     * HTML (decodifica también las escapadas varias veces: «&amp;gt;» → «>»).
+     */
+    public static function referencia_sin_escapar(string $referencia): string
+    {
+        if (!class_exists(\FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::class)) {
+            require_once __DIR__ . '/../../Services/ReferenciasMigration.php';
+        }
+
+        return \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::referenciaSinEscapar($referencia);
+    }
+
     public function test()
     {
         $this->codigo = $this->no_html(trim((string) $this->codigo));
         if ($this->codigo === '') {
             $this->codigo = $this->get_new_codigo();
         }
-        $this->referencia = $this->no_html(trim((string) $this->referencia));
+        // La referencia es un identificador (SKU), como la del artículo: se guarda tal
+        // cual. no_html() la desfiguraba («>» → «&gt;», y otra vez en cada guardado) y
+        // contaba el escape en el límite de 18. Lo que ya llegue escapado se decodifica.
+        $this->referencia = self::referencia_sin_escapar((string) $this->referencia);
         if ($this->referencia === '') {
             $this->referencia = $this->referencia_automatica();
         }
@@ -945,6 +937,8 @@ class catalogo_opcional extends \fs_model
     {
         if ($this->id) {
             $this->grupo_rel_model()->delete_all_from_opcional((int) $this->id);
+            // OCO-02: su composición (lote o alternativa) va con él.
+            $this->componente_model()?->delete_all_from_opcional((int) $this->id);
         }
 
         if (!$this->db->exec('DELETE FROM ' . $this->table_name . ' WHERE id = ' . $this->intval($this->id) . ';')) {
@@ -957,6 +951,17 @@ class catalogo_opcional extends \fs_model
         $this->configurador_model()?->delete_all_from_opcional((int) $this->id);
 
         return true;
+    }
+
+    /**
+     * Composición seam (OCO-02). Overridable so the delete cascade is
+     * unit-testable without a database.
+     */
+    protected function componente_model(): ?catalogo_opcional_componente
+    {
+        require_once __DIR__ . '/catalogo_opcional_componente.php';
+
+        return new catalogo_opcional_componente();
     }
 
     /**
@@ -979,6 +984,7 @@ class catalogo_opcional extends \fs_model
      */
     public const DEPENDENT_TABLES = [
         'catalogo_opcional_grupo_rel',
+        'catalogo_opcional_componentes',
         'tarif_opcional_precio_historial',
         'catalogo_articulo_opcional',
         'catalogo_opcional_precios',

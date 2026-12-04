@@ -198,9 +198,50 @@
                     </thead>
                     <tbody>
                         {% for opcional in fsc.articulo_opcionales %}
+                        {% set composicion = fsc.composiciones[opcional.id] ?? null %}
                         <tr>
                             <td>{{ opcional.codigo }}</td>
-                            <td>{{ opcional.nombre }}</td>
+                            <td>
+                                {{ opcional.nombre }}
+                                {% if composicion %}
+                                <div class="small text-muted">
+                                    {% if composicion.tipo == 'lote' %}
+                                    <span class="label label-info">{{ 'optional-composition-lot'|trans }}</span>
+                                    {% for pieza in composicion.componentes %}{{ pieza.cantidad }} × {{ pieza.referencia }}{% if not loop.last %} + {% endif %}{% endfor %}
+                                    <button type="button" class="btn btn-link btn-xs"
+                                            hx-post="{{ fsc.url() }}"
+                                            hx-vals='{"desglosar_lote": "1", "id_opcional": "{{ opcional.id }}"}'
+                                            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                                            hx-confirm="{{ 'optional-composition-break-confirm'|trans }}">{{ 'optional-composition-break'|trans }}</button>
+                                    {% else %}
+                                    <span class="label label-default">{{ 'optional-composition-alternative'|trans }}</span>
+                                    {% for pieza in composicion.componentes %}{{ pieza.referencia }}{% if not loop.last %} / {% endif %}{% endfor %}
+                                    <button type="button" class="btn btn-link btn-xs"
+                                            hx-post="{{ fsc.url() }}"
+                                            hx-vals='{"convertir_alternativa": "1", "id_opcional": "{{ opcional.id }}"}'
+                                            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                                            hx-confirm="{{ 'optional-composition-group-confirm'|trans }}">{{ 'optional-composition-group'|trans }}</button>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                                <details class="small">
+                                    <summary class="text-muted" style="cursor: pointer;">{{ (composicion ? 'optional-composition-edit' : 'optional-composition-add')|trans }}</summary>
+                                    <div class="form-inline" style="margin-top: 4px;">
+                                        <select class="form-control input-sm" name="composicion_tipo_{{ opcional.id }}" aria-label="{{ 'optional-composition-type'|trans }}">
+                                            <option value="lote"{% if not composicion or composicion.tipo == 'lote' %} selected{% endif %}>{{ 'optional-composition-lot'|trans }}</option>
+                                            <option value="alternativa"{% if composicion and composicion.tipo == 'alternativa' %} selected{% endif %}>{{ 'optional-composition-alternative'|trans }}</option>
+                                        </select>
+                                        <input type="text" class="form-control input-sm" style="width: 18em;"
+                                               name="composicion_texto_{{ opcional.id }}"
+                                               value="{% if composicion %}{% for pieza in composicion.componentes %}{{ pieza.referencia }}={{ pieza.cantidad }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}"
+                                               placeholder="705X16=2, 705X17=2" aria-label="{{ 'optional-composition-pieces'|trans }}"/>
+                                        <button type="button" class="btn btn-default btn-xs"
+                                                hx-post="{{ fsc.url() }}"
+                                                hx-vals='{"editar_composicion": "1", "id_opcional": "{{ opcional.id }}"}'
+                                                hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML">{{ 'save'|trans }}</button>
+                                    </div>
+                                </details>
+                            </td>
                             <td class="text-right">{{ opcional.etiqueta_precio_base() }}</td>
                             <td class="text-right">{{ opcional.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}</td>
                             <td class="text-center">

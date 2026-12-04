@@ -3,8 +3,8 @@
  * This file is part of tarifario
  * Copyright (C) 2025 FSFramework Team
  *
- * Extiende catalogo_opcional del plugin catalogo_core con URLs, precios por tarifa
- * y el alias ref_sap de la referencia (REF-04).
+ * Extiende catalogo_opcional del plugin catalogo_core con URLs y precios por tarifa.
+ * La referencia es `catalogo_opcionales.referencia` (REF-04), sin alias.
  *
  * Catalog/tarifa visibility is no longer an opcional-owned flag
  * (`caracteristicas-producto` CAR-12 / D12): it is derived from the parent
@@ -19,28 +19,6 @@ require_once 'plugins/catalogo_core/model/tarif_opcional_ext.php';
 
 class tarif_opcional extends catalogo_opcional
 {
-    /**
-     * `ref_sap` y `codigo2` son alias de `referencia` (REF-04): la REF vive en
-     * catalogo_opcionales y tarif_opcional_ext ya no se escribe.
-     */
-    public function __get($name)
-    {
-        return in_array($name, ['ref_sap', 'codigo2'], true) ? $this->referencia : null;
-    }
-
-    /** @param mixed $value */
-    public function __set($name, $value)
-    {
-        if (in_array($name, ['ref_sap', 'codigo2'], true)) {
-            $this->referencia = $value === '' ? null : $value;
-        }
-    }
-
-    public function __isset($name)
-    {
-        return in_array($name, ['ref_sap', 'codigo2'], true) && $this->referencia !== null;
-    }
-
     public function url()
     {
         if (is_null($this->id)) {

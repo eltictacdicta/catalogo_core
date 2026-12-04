@@ -111,7 +111,10 @@
                     {% set nombre = '' %}
                     {% for g in r.grupos %}{% for o in g.opcionales %}{% if o.id == l.id_opcional %}{% set nombre = o.nombre %}{% endif %}{% endfor %}{% endfor %}
                     {% for o in r.sueltos %}{% if o.id == l.id_opcional %}{% set nombre = o.nombre %}{% endif %}{% endfor %}
-                    <tr><td>{{ nombre }}{% if l.cantidad > 1 %} × {{ l.cantidad }}{% endif %}</td><td class="text-right">{{ l.importe|number_format(2, ',', '.') }}</td></tr>
+                    <tr><td>{{ nombre }}{% if l.cantidad > 1 %} × {{ l.cantidad }}{% endif %}
+                        {%- if l.componentes is defined and l.componentes is not empty %}
+                        <div class="small text-muted">{{ 'optional-composition-lot'|trans }}: {% for c in l.componentes %}{{ c.cantidad }} × {{ c.referencia }}{% if not loop.last %} + {% endif %}{% endfor %}</div>
+                        {%- endif %}</td><td class="text-right">{{ l.importe|number_format(2, ',', '.') }}</td></tr>
                 {% endfor %}
                 <tr><th>{{ 'catalogo-configurador-precio-total'|trans }}</th><th class="text-right">{{ r.precio_total|number_format(2, ',', '.') }}</th></tr>
             </tbody>

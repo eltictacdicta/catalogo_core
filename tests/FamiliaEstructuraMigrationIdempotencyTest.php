@@ -302,7 +302,12 @@ final class FamiliaEstructuraMigrationIdempotencyTest extends TestCase
         $this->db->exec('DELETE FROM tarif_tarifa_articulo WHERE codtarifa IN (' . $list . ',' . $orphan . ');');
         $this->db->exec('DELETE FROM tarif_tarifa_familia WHERE codtarifa IN (' . $list . ',' . $orphan . ');');
         $this->db->exec('DELETE FROM tarif_tarifas WHERE codtarifa IN (' . $list . ',' . $orphan . ');');
-        $this->db->exec('DELETE FROM catalogo_listas_precio WHERE codlista = ' . $list . ';');
+        // The orphan list is never seeded here, but the legacy boot migration
+        // (CatalogLegacyTableMigration::syncMissingPriceLists) promotes every
+        // tarif_tarifas row when it runs while the fixtures exist, e.g. a web
+        // request in between. One leaked row would make the orphan tests fail
+        // forever, so it is removed with the rest of the fixtures.
+        $this->db->exec('DELETE FROM catalogo_listas_precio WHERE codlista IN (' . $list . ',' . $orphan . ');');
         $this->db->exec('DELETE FROM articulos WHERE referencia = ' . $article . ';');
         $this->db->exec('DELETE FROM familias WHERE codfamilia IN (' . $family1 . ',' . $family2 . ');');
     }

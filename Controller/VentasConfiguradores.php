@@ -8,11 +8,17 @@ namespace FSFramework\Plugins\catalogo_core\Controller;
 
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorAsignacionService.php';
+foreach (['Reader', 'Planner', 'Estado', 'Writer', 'Importer', 'Exporter'] as $pieza) {
+    require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorPaquete' . $pieza . '.php';
+}
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
 use FSFramework\Controller\PageController;
 use FSFramework\model\catalogo_configurador;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorAsignacionService;
+use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteExporter;
+use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteImporter;
+use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteReader;
 use Symfony\Component\HttpFoundation\InputBag;
 
 /**
@@ -44,6 +50,17 @@ class VentasConfiguradores extends PageController
     /** @var array<int, int> id_configurador => nº de artículos */
     public array $num_articulos = [];
     public bool $allow_delete = false;
+    /** @var array<string, mixed>|null resultado de simular o importar un paquete (CFG-30) */
+    public ?array $resultado_paquete = null;
+    /** CSV del log del paquete en base64, para descargarlo desde la página. */
+    public string $log_paquete_csv = '';
+
+    /** Tamaño máximo de un paquete subido (CFG-32). */
+    private const MAX_PAQUETE = 5 * 1024 * 1024;
+    /** Paquetes que se aceptan en una misma subida. */
+    private const MAX_PAQUETES = 100;
+    /** Entradas del log que se pintan; el CSV las lleva todas. */
+    public const LOG_VISIBLE = 500;
 
     public function __construct()
     {
@@ -71,6 +88,17 @@ class VentasConfiguradores extends PageController
             $this->configurador = $modelo->get($id) ?: null;
             if ($this->configurador === null) {
                 $this->new_error_msg('Configurador no encontrado.');
+            }
+        }
+
+        if ($this->configurador !== null && $this->request->query->getBoolean('exportar')) {
+            $this->exportar();
+            return;
+        }
+        if ($this->configurador === null && $this->request->query->getBoolean('exportar_todos')) {
+            $this->exportarTodos();
+            if ($this->template === false) {
+                return;
             }
         }
 
@@ -106,6 +134,10 @@ class VentasConfiguradores extends PageController
         }
         if ($post->has('delete')) {
             $this->eliminar($post->getInt('delete'));
+            return;
+        }
+        if ($post->has('simular_paquete') || $post->has('importar_paquete')) {
+            $this->paquete($post->has('importar_paquete'));
             return;
         }
         if ($this->configurador === null) {
@@ -200,11 +232,130 @@ class VentasConfiguradores extends PageController
         }
     }
 
+    /** Descarga el configurador abierto como paquete Excel (CFG-31). Solo lee. */
+    private function exportar(): void
+    {
+        $hojas = ConfiguradorPaqueteExporter::hojas($this->db, (int) $this->configurador->id);
+        if ($hojas === []) {
+            $this->new_error_msg('Configurador no encontrado.');
+            return;
+        }
+        $this->descargar(ConfiguradorPaqueteExporter::nombreFichero((string) $this->configurador->codigo), $hojas);
+    }
+
+    /**
+     * Descarga en un ZIP el paquete de cada configurador con grupos o con
+     * artículos que tienen opcionales (para completarlos en lote con SAP).
+     * Solo lee.
+     */
+    private function exportarTodos(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cfgzip');
+        if ($tmp === false) {
+            $this->new_error_msg('No se pudo preparar la exportación.');
+            return;
+        }
+        try {
+            $lote = ConfiguradorPaqueteExporter::zip($this->db, $tmp);
+            if ($lote['incluidos'] === []) {
+                $this->new_advice('Ningún configurador tiene grupos ni artículos con opcionales: no hay nada que exportar.');
+                return;
+            }
+            $this->template = false;
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="configuradores_' . date('Ymd_Hi') . '.zip"');
+            header('Content-Length: ' . (string) filesize($tmp));
+            header('Cache-Control: max-age=0');
+            readfile($tmp);
+        } catch (\Throwable $e) {
+            $this->new_error_msg('No se pudo exportar: ' . $e->getMessage());
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /** @param array<string, list<list<mixed>>> $hojas */
+    private function descargar(string $nombre, array $hojas): void
+    {
+        $this->template = false;
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $nombre . '"');
+        header('Cache-Control: max-age=0');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx(ConfiguradorPaqueteExporter::libro($hojas)))->save('php://output');
+    }
+
+    /**
+     * Simula o importa uno o varios paquetes subidos (CFG-29/30/32), uno tras
+     * otro y en orden de nombre. Lo existente nunca se cambia. Un fichero que
+     * no se puede leer se informa y no impide los demás.
+     */
+    private function paquete(bool $importar): void
+    {
+        $files = $this->request->files->get('paquete');
+        $files = array_values(array_filter(is_array($files) ? $files : [$files]));
+        if ($files === []) {
+            $this->new_error_msg('No se recibió ningún fichero válido.');
+            return;
+        }
+        if (count($files) > self::MAX_PAQUETES) {
+            $this->new_error_msg('Como máximo ' . self::MAX_PAQUETES . ' paquetes por subida.');
+            return;
+        }
+        usort($files, static fn ($a, $b): int => strnatcasecmp((string) $a->getClientOriginalName(), (string) $b->getClientOriginalName()));
+
+        $importer = new ConfiguradorPaqueteImporter($this->db);
+        $resultados = [];
+        foreach ($files as $file) {
+            $nombre = (string) $file->getClientOriginalName();
+            $error = match (true) {
+                !$file->isValid() => 'no se recibió bien',
+                strtolower(pathinfo($nombre, PATHINFO_EXTENSION)) !== 'xlsx' => 'debe ser un fichero .xlsx',
+                (int) $file->getSize() > self::MAX_PAQUETE => 'supera el tamaño máximo (5 MB)',
+                default => '',
+            };
+            if ($error === '') {
+                try {
+                    $paquete = ConfiguradorPaqueteReader::desdeFichero($file->getPathname());
+                } catch (\Throwable $e) {
+                    $error = 'no se pudo leer: ' . $e->getMessage();
+                }
+            }
+            if ($error !== '') {
+                $this->new_error_msg($nombre . ': ' . $error);
+                continue;
+            }
+            $resultados[$nombre] = $importar ? $importer->importar($paquete) : $importer->simular($paquete);
+        }
+        if ($resultados === []) {
+            return;
+        }
+
+        if (count($resultados) === 1) {
+            $this->resultado_paquete = reset($resultados);
+            $this->resultado_paquete['fichero'] = (string) array_key_first($resultados);
+        } else {
+            $this->resultado_paquete = ConfiguradorPaqueteImporter::combinar($resultados);
+            $this->resultado_paquete['fichero'] = count($resultados) . ' paquetes';
+        }
+        $this->log_paquete_csv = base64_encode(ConfiguradorPaqueteImporter::csv($this->resultado_paquete['log']));
+
+        $r = $this->resultado_paquete['resumen'];
+        if ($importar) {
+            $this->new_message('Paquete importado: ' . $r['creados'] . ' creados, ' . $r['anadidos'] . ' añadidos, '
+                . $r['completados'] . ' completados. Revisa el log.');
+        } else {
+            $this->new_advice('Simulación: no se ha guardado nada. Si el resultado es correcto, vuelve a subir '
+                . (count($resultados) > 1 ? 'los ficheros' : 'el fichero') . ' con «Importar».');
+        }
+    }
+
     private function cargarOpciones(): void
     {
         $this->todos_grupos = $this->rows('SELECT id, codigo, nombre FROM catalogo_opcional_grupos ORDER BY nombre ASC;');
+        // Candidatos a suelto del configurador: los que no están ya en uno de sus grupos (OPG-11).
         $this->todos_sueltos = $this->rows('SELECT o.id, o.codigo, o.nombre FROM catalogo_opcionales o'
-            . ' WHERE NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r WHERE r.id_opcional = o.id)'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_configurador_grupos cg'
+            . ' ON cg.id_grupo = r.id_grupo WHERE r.id_opcional = o.id AND cg.id_configurador = ' . (int) $this->configurador->id . ')'
             . ' ORDER BY o.nombre ASC LIMIT 2000;');
         $this->todos_flujos = $this->rows('SELECT id, codigo, nombre FROM catalogo_flujos ORDER BY codigo ASC;');
         $this->familias = $this->rows('SELECT codfamilia, descripcion FROM familias ORDER BY descripcion ASC;');

@@ -629,11 +629,9 @@ final class CatalogoOpcionalGrupoTest extends TestCase
         );
         $body = $this->methodBody($source, 'loadOpcionalesDisponibles');
 
-        $this->assertStringContainsString(
-            'all_activos_sin_grupo(',
-            $body,
-            'the available list must delegate to the bridge anti-join'
-        );
+        // OPG-11: grouped optionals can be assigned loose too, so they are offered.
+        $this->assertStringContainsString('all_activos(', $body);
+        $this->assertStringNotContainsString('all_activos_sin_grupo(', $body);
         $this->assertStringNotContainsString('id_grupo', $body);
     }
 

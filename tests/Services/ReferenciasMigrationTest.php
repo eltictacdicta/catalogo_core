@@ -101,4 +101,57 @@ final class ReferenciasMigrationTest extends TestCase
             ['id' => 2, 'codigo' => '1234567890123456789', 'referencia' => null, 'ref_sap' => 'opc2'],
         ]));
     }
+
+    public function test_escaped_optional_references_are_decoded_when_they_fit_and_are_free(): void
+    {
+        $this->assertSame([
+            1 => '501X16-->8',
+            2 => 'A&B',
+            8 => 'ZZZZZZZZZZZZZZZ&',
+        ], ReferenciasMigration::referenciasDesescapadas([
+            ['id' => 1, 'referencia' => '501X16--&gt;8'],
+            ['id' => 2, 'referencia' => 'A&amp;amp;B'],     // escapada dos veces
+            ['id' => 8, 'referencia' => str_repeat('Z', 15) . '&amp;'], // 16 al decodificar: cabe
+            ['id' => 3, 'referencia' => 'X&lt;' . str_repeat('9', 15)], // choca con el 4 (sin mayúsculas)
+            ['id' => 4, 'referencia' => 'x<' . str_repeat('9', 15)],
+            ['id' => 5, 'referencia' => 'SIN-ENTIDADES'],
+            ['id' => 6, 'referencia' => 'Q&amp;'],         // choca con el 7
+            ['id' => 7, 'referencia' => 'q&'],
+        ]));
+    }
+
+    public function test_decoding_escaped_references_updates_only_the_changed_rows(): void
+    {
+        $db = new class() extends \fs_db2 {
+            /** @var list<string> */
+            public array $executed = [];
+
+            public function __construct()
+            {
+            }
+
+            public function var2str($val)
+            {
+                return "'" . addslashes((string) $val) . "'";
+            }
+
+            public function exec($sql, $transaction = null, $params = [], $batch = false)
+            {
+                $this->executed[] = (string) $sql;
+
+                return true;
+            }
+
+            public function select($sql, $params = [])
+            {
+                return [
+                    ['id' => 1, 'referencia' => '501X16--&gt;8'],
+                    ['id' => 5, 'referencia' => 'SIN-ENTIDADES'],
+                ];
+            }
+        };
+        ReferenciasMigration::desescaparReferenciasOpcionales($db);
+
+        $this->assertSame(["UPDATE catalogo_opcionales SET referencia = '501X16-->8' WHERE id = 1;"], $db->executed);
+    }
 }

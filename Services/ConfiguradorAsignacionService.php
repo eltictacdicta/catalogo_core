@@ -89,6 +89,39 @@ class ConfiguradorAsignacionService
         return $modelo->set_de_articulo($referencia, $idConfigurador) ? '' : 'No se pudo guardar el configurador del artículo.';
     }
 
+    /**
+     * Fija el configurador escrito como texto (celda o Excel): código o, si no,
+     * código externo, sin distinguir mayúsculas. Vacío lo quita. No escribe si
+     * el artículo ya tiene ese configurador.
+     *
+     * @return array{0:string, 1:?string, 2:bool} error, código que queda asignado y si cambió
+     */
+    public function fijar_por_codigo(string $referencia, string $texto): array
+    {
+        $modelo = $this->configurador_model();
+        $actual = $modelo->ids_de_articulos([$referencia])[$referencia] ?? null;
+        $texto = trim($texto);
+        if ($texto === '') {
+            if ($actual === null) {
+                return ['', null, false];
+            }
+            $error = $this->fijar($referencia, null);
+
+            return [$error, null, $error === ''];
+        }
+
+        $cfg = $modelo->get_por_codigo_o_externo($texto);
+        if (!$cfg) {
+            return ['No existe ningún configurador con el código «' . $texto . '».', null, false];
+        }
+        if ($actual === (int) $cfg->id) {
+            return ['', (string) $cfg->codigo, false];
+        }
+        $error = $this->fijar($referencia, (int) $cfg->id);
+
+        return [$error, $error === '' ? (string) $cfg->codigo : null, $error === ''];
+    }
+
     public function quitar(int $idConfigurador, string $referencia): string
     {
         $modelo = $this->configurador_model();

@@ -32,6 +32,8 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/CatalogoOptions.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo_rel.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_componente.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/OpcionalComposicionService.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_opcional_grupo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_tarifa.php';
@@ -61,6 +63,8 @@ use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
+use FSFramework\model\catalogo_opcional_componente;
+use FSFramework\Plugins\catalogo_core\Services\OpcionalComposicionService;
 use FSFramework\model\catalogo_opcional_grupo;
 use FSFramework\model\tarif_articulo_imagen;
 use FSFramework\model\tarif_tarifa;
@@ -100,6 +104,12 @@ class VentasArticulo extends PageController
      */
     public array $descripciones_idioma = [];
     public array $articulo_opcionales = [];
+    /**
+     * Composición (lote o alternativa) de los opcionales sueltos, por id (OCO-01).
+     *
+     * @var array<int, array{tipo: string, componentes: list<array{referencia: string, cantidad: int}>}>
+     */
+    public array $composiciones = [];
     /** Configurador del artículo (CFG-19) y lo que aporta sin estar asignado directamente. */
     public ?catalogo_configurador $configurador_articulo = null;
     /** @var list<catalogo_configurador> */
@@ -263,6 +273,12 @@ class VentasArticulo extends PageController
             $this->addOpcionalArticulo($this->request);
         } elseif ($this->request->request->has('remove_opcional_articulo')) {
             $this->removeOpcionalArticulo($this->request);
+        } elseif ($this->request->request->has('editar_composicion')) {
+            $this->composicionOpcional($this->request, 'editar');
+        } elseif ($this->request->request->has('desglosar_lote')) {
+            $this->composicionOpcional($this->request, 'desglosar');
+        } elseif ($this->request->request->has('convertir_alternativa')) {
+            $this->composicionOpcional($this->request, 'convertir');
         } elseif ($this->request->request->has('add_grupo_articulo')) {
             $this->addGrupoArticulo($this->request);
         } elseif ($this->request->request->has('remove_grupo_articulo')) {
@@ -1057,6 +1073,9 @@ class VentasArticulo extends PageController
 
         $rel = new catalogo_articulo_opcional();
         $this->articulo_opcionales = $rel->get_opcionales_sueltos_from_articulo($this->articulo->referencia);
+        $this->composiciones = (new catalogo_opcional_componente())->para_opcionales(
+            array_map(static fn ($o): int => (int) $o->id, $this->articulo_opcionales)
+        );
         $this->cantidades_max = $rel->get_cantidades_max_from_articulo((string) $this->articulo->referencia);
         $this->loadRangos();
         $this->loadConfigurador();
@@ -1314,7 +1333,7 @@ class VentasArticulo extends PageController
 
         $opcionalModel = new catalogo_opcional();
         $this->opcionales_disponibles = [];
-        foreach ($opcionalModel->all_activos_sin_grupo(0, 500) as $opcional) {
+        foreach ($opcionalModel->all_activos(0, 500) as $opcional) { // también agrupados (OPG-11)
             if (!isset($asignados[(int) $opcional->id])) {
                 $this->opcionales_disponibles[] = $opcional;
             }
@@ -1430,6 +1449,48 @@ class VentasArticulo extends PageController
         }
 
         $this->respondAjax(false, 'No se pudo eliminar el grupo de opcionales.');
+    }
+
+    /**
+     * Lotes y alternativas (OCO-05..07): editar la composición, desglosar un
+     * lote en sus piezas o convertir una alternativa en un grupo exclusivo.
+     */
+    private function composicionOpcional(Request $request, string $accion): void
+    {
+        if (!$this->validateFormToken()) {
+            $this->respondAjax(false, 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.');
+            return;
+        }
+        $referencia = (string) $request->request->get('sreferencia', '');
+        if (!$this->puedeEditarArticulo($referencia, $this->codtarifa)) {
+            $this->respondAjax(false, 'No tienes permiso para modificar este artículo.');
+            return;
+        }
+        $art = $this->articulo->get($referencia);
+        $idOpcional = $request->request->getInt('id_opcional');
+        if (!$art || $idOpcional <= 0) {
+            $this->respondAjax(false, 'Artículo u opcional no encontrado.');
+            return;
+        }
+
+        $service = new OpcionalComposicionService();
+        $mensaje = '';
+        if ($accion === 'editar') {
+            $tipo = (string) $request->request->get('composicion_tipo_' . $idOpcional, catalogo_opcional_componente::LOTE);
+            $error = $service->editar($idOpcional, $tipo, (string) $request->request->get('composicion_texto_' . $idOpcional, ''));
+            $mensaje = 'Composición guardada.';
+        } elseif ($accion === 'desglosar') {
+            [$mensaje, $error] = $service->desglosar($referencia, $idOpcional);
+        } else {
+            [$mensaje, $error] = $service->convertir_en_grupo($referencia, $idOpcional, $this->lista_precio_defecto);
+        }
+
+        $this->articulo = $art;
+        if ($error !== '') {
+            $this->respondAjax(false, $error);
+            return;
+        }
+        $this->respondAjax(true, $mensaje, ['reload_opcionales_tab' => true]);
     }
 
     private function removeOpcionalArticulo(Request $request): void
