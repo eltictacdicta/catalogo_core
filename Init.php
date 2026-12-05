@@ -664,6 +664,19 @@ final class Init
      * `api.php` the plugin boot runs before the entry point builds its own
      * `fs_db2`, so the migrations would silently skip.
      */
+    /**
+     * Comprobaciones de datos para «Revisar y corregir» de system_updater (sin cambios).
+     *
+     * @return list<string>
+     */
+    public static function revisar(): array
+    {
+        require_once __DIR__ . '/Services/IntegridadRevision.php';
+        $db = self::plugin_db();
+
+        return $db instanceof \fs_db2 ? Services\IntegridadRevision::avisos($db) : ['No hay conexión con la base de datos.'];
+    }
+
     private static function plugin_db(): ?\fs_db2
     {
         try {
