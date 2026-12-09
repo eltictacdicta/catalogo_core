@@ -11,7 +11,7 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorEvaluador.
 /** CFG-34: desglose de grupos y opcionales del configurador de un artículo. */
 final class ConfiguradorDesgloseViewTest extends TestCase
 {
-    private function render(array $desglose, bool $conPrecios = true, array $editables = []): string
+    private function render(array $desglose, bool $conPrecios = true, array $editables = [], array $deGrupos = []): string
     {
         $twig = new \Twig\Environment(new \Twig\Loader\ChainLoader([
             new \Twig\Loader\ArrayLoader(['ficha.twig' => '<span class="ficha">{{ opc.nombre }} {{ opc.precio }} {{ tarifa }}</span>']),
@@ -22,7 +22,8 @@ final class ConfiguradorDesgloseViewTest extends TestCase
         $twig->addFunction(new \Twig\TwigFunction('trans', $trans));
 
         return $twig->render('partials/articulos/configurador_desglose.html.twig', ['desglose' => $desglose, 'con_precios' => $conPrecios]
-            + ($editables === [] ? [] : ['editables' => ['plantilla' => 'ficha.twig', 'items' => $editables, 'contexto' => ['tarifa' => 'T1']]]));
+            + ($editables === [] ? [] : ['editables' => ['plantilla' => 'ficha.twig', 'items' => $editables, 'contexto' => ['tarifa' => 'T1']]])
+            + ($deGrupos === [] ? [] : ['editables_grupos' => ['plantilla' => 'ficha.twig', 'items' => $deGrupos, 'contexto' => ['tarifa' => 'T2']]]));
     }
 
     private function opc(int $id, string $nombre, float $precio = 0.0, array $extra = []): array
@@ -81,5 +82,14 @@ final class ConfiguradorDesgloseViewTest extends TestCase
         $this->assertSame(1, substr_count($html, 'Cerradura'), 'once, as the caller\'s editable item');
         $this->assertStringContainsString('<span class="ficha">Cerradura 47,00 T1</span>', $html);
         $this->assertLessThan(strpos($html, 'Potencia'), strpos($html, 'class="ficha"'), 'in its place of the order');
+    }
+
+    public function test_the_caller_can_render_group_options_too(): void
+    {
+        $html = $this->render($this->desglose(), false, [], [20 => ['nombre' => '230V/50Hz', 'precio' => '12,00']]);
+
+        $this->assertSame(1, substr_count($html, '230V/50Hz'));
+        $this->assertStringContainsString('<span class="ficha">230V/50Hz 12,00 T2</span>', $html);
+        $this->assertStringContainsString('Cerradura', $html, 'loose options keep the default rendering');
     }
 }

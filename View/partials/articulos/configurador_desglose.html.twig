@@ -3,9 +3,11 @@
     Entrada: `desglose` = resultado de ConfiguradorEvaluador (ConfiguradorService::evaluar);
     `con_precios` (por defecto true) muestra el precio de la lista;
     `editables` = {plantilla, items: {id: item}, contexto} pinta esos sueltos con la
-    plantilla del llamador (p. ej. su ficha editable), en su sitio del orden. -#}
+    plantilla del llamador (p. ej. su ficha editable), en su sitio del orden;
+    `editables_grupos` (misma forma) hace lo mismo con los opcionales de los grupos. -#}
 {% set con_precios = con_precios ?? true %}
 {% set editables = editables ?? {plantilla: null, items: {}, contexto: {}} %}
+{% set editables_grupos = editables_grupos ?? {plantilla: null, items: {}, contexto: {}} %}
 {#- Solo lo que ve el artículo: lo oculto por reglas no se lista. -#}
 {% macro opcionales(lista, con_precios, marcar_origen, editables) %}
     {% set items = editables.items ?? {} %}
@@ -36,7 +38,7 @@
             <span class="label label-default">{{ (g.exclusivo ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
             {% if g.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
             {% if g.origen == 'articulo' %}<span class="label label-info">{{ 'catalogo-configurador-desglose-del-articulo'|trans }}</span>{% endif %}
-            {{ _self.opcionales(g.opcionales, con_precios, false, {}) }}
+            {{ _self.opcionales(g.opcionales, con_precios, false, editables_grupos) }}
         </div>
     {% else %}
         <div class="cfg-desglose-sueltos" style="margin-bottom: 6px;">

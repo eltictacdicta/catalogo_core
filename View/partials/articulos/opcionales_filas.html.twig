@@ -69,7 +69,7 @@
 {% macro fila_miembro(o) %}
     <tr class="cfg-fila-miembro{% if o.deshabilitado %} text-muted{% endif %}">
         <td style="padding-left: 2em;">{{ o.nombre }}</td>
-        <td class="text-right">{{ o.precio|number_format(2, ',', '.') }}</td>
+        <td class="text-right">{% if o.precio != 0 %}{{ o.precio|number_format(2, ',', '.') }}{% endif %}</td>
         <td colspan="4"></td>
     </tr>
 {% endmacro %}
