@@ -11,14 +11,18 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorEvaluador.
 /** CFG-34: desglose de grupos y opcionales del configurador de un artículo. */
 final class ConfiguradorDesgloseViewTest extends TestCase
 {
-    private function render(array $desglose, bool $conPrecios = true): string
+    private function render(array $desglose, bool $conPrecios = true, array $editables = []): string
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(FS_FOLDER . '/plugins/catalogo_core/View'));
+        $twig = new \Twig\Environment(new \Twig\Loader\ChainLoader([
+            new \Twig\Loader\ArrayLoader(['ficha.twig' => '<span class="ficha">{{ opc.nombre }} {{ opc.precio }} {{ tarifa }}</span>']),
+            new \Twig\Loader\FilesystemLoader(FS_FOLDER . '/plugins/catalogo_core/View'),
+        ]));
         $trans = static fn (string $k, array $p = []): string => $k . ($p === [] ? '' : json_encode($p));
         $twig->addFilter(new \Twig\TwigFilter('trans', $trans));
         $twig->addFunction(new \Twig\TwigFunction('trans', $trans));
 
-        return $twig->render('partials/articulos/configurador_desglose.html.twig', ['desglose' => $desglose, 'con_precios' => $conPrecios]);
+        return $twig->render('partials/articulos/configurador_desglose.html.twig', ['desglose' => $desglose, 'con_precios' => $conPrecios]
+            + ($editables === [] ? [] : ['editables' => ['plantilla' => 'ficha.twig', 'items' => $editables, 'contexto' => ['tarifa' => 'T1']]]));
     }
 
     private function opc(int $id, string $nombre, float $precio = 0.0, array $extra = []): array
@@ -50,14 +54,12 @@ final class ConfiguradorDesgloseViewTest extends TestCase
     {
         $html = $this->render($this->desglose());
 
-        $this->assertLessThan(strpos($html, 'Patas'), strpos($html, 'Cerradura'));
-        $this->assertLessThan(strpos($html, 'Potencia'), strpos($html, 'Patas'));
+        $this->assertLessThan(strpos($html, 'Potencia'), strpos($html, 'Cerradura'));
         $this->assertStringContainsString('230V/50Hz', $html);
-        $this->assertSame(1, substr_count($html, '115V/60Hz'), 'the hidden option is only in the hover title, not listed');
-        $this->assertStringContainsString('catalogo-configurador-desglose-ocultos{&quot;%n%&quot;:1}', $html);
-        $this->assertStringContainsString('title="115V/60Hz"', $html, 'the hidden ones are named on hover');
-        $this->assertStringContainsString('catalogo-configurador-desglose-grupo-oculto', $html);
-        $this->assertStringNotContainsString('Ruedas', $html, 'a hidden group does not list its options');
+        $this->assertStringNotContainsString('115V/60Hz', $html, 'what a rule hides is not listed');
+        $this->assertStringNotContainsString('ocultos', $html, 'nor counted');
+        $this->assertStringNotContainsString('Patas', $html, 'a hidden group is not listed');
+        $this->assertStringNotContainsString('Ruedas', $html);
         $this->assertStringContainsString('catalogo-configurador-desglose-elige-uno', $html);
         $this->assertStringContainsString('+46,00', $html);
     }
@@ -70,5 +72,14 @@ final class ConfiguradorDesgloseViewTest extends TestCase
     public function test_empty_configuration(): void
     {
         $this->assertStringContainsString('catalogo-configurador-sin-opciones', $this->render(['elementos' => []]));
+    }
+
+    public function test_the_caller_can_render_loose_options_in_their_place(): void
+    {
+        $html = $this->render($this->desglose(), false, [10 => ['nombre' => 'Cerradura', 'precio' => '47,00']]);
+
+        $this->assertSame(1, substr_count($html, 'Cerradura'), 'once, as the caller\'s editable item');
+        $this->assertStringContainsString('<span class="ficha">Cerradura 47,00 T1</span>', $html);
+        $this->assertLessThan(strpos($html, 'Potencia'), strpos($html, 'class="ficha"'), 'in its place of the order');
     }
 }

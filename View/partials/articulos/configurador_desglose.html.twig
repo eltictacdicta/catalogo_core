@@ -1,48 +1,47 @@
 {#- Desglose del configurador de un artículo (CFG-34): grupos y sueltos en el
     orden del configurador, con sus opcionales. Solo lectura.
     Entrada: `desglose` = resultado de ConfiguradorEvaluador (ConfiguradorService::evaluar);
-    `con_precios` (por defecto true) muestra el precio de la lista. -#}
+    `con_precios` (por defecto true) muestra el precio de la lista;
+    `editables` = {plantilla, items: {id: item}, contexto} pinta esos sueltos con la
+    plantilla del llamador (p. ej. su ficha editable), en su sitio del orden. -#}
 {% set con_precios = con_precios ?? true %}
-{% macro opcionales(lista, con_precios, marcar_origen) %}
-    {% set visibles = lista|filter(o => o.visible) %}
-    {% set ocultos = lista|filter(o => not o.visible) %}
-    {% if visibles is not empty %}
+{% set editables = editables ?? {plantilla: null, items: {}, contexto: {}} %}
+{#- Solo lo que ve el artículo: lo oculto por reglas no se lista. -#}
+{% macro opcionales(lista, con_precios, marcar_origen, editables) %}
+    {% set items = editables.items ?? {} %}
     <ul class="cfg-desglose-opcionales">
-        {% for o in visibles %}
+        {% for o in lista|filter(o => o.visible) %}
+            {% if items[o.id] is defined %}
+            <li class="cfg-desglose-editable">{% include editables.plantilla with editables.contexto|merge({opc: items[o.id]}) only %}</li>
+            {% else %}
             <li{% if o.deshabilitado %} class="text-muted"{% endif %}>
                 {{ o.nombre }}
                 {% if con_precios and o.precio != 0 %}<small class="text-muted">+{{ o.precio|number_format(2, ',', '.') }}</small>{% endif %}
                 {% if o.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
                 {% if marcar_origen and o.origen == 'articulo' %}<span class="label label-info">{{ 'catalogo-configurador-desglose-del-articulo'|trans }}</span>{% endif %}
             </li>
+            {% endif %}
         {% endfor %}
     </ul>
-    {% endif %}
-    {% if ocultos is not empty %}
-        <small class="text-muted cfg-desglose-ocultos" title="{{ ocultos|map(o => o.nombre)|join(', ') }}">
-            {{ trans('catalogo-configurador-desglose-ocultos', {'%n%': ocultos|length}) }}
-        </small>
-    {% endif %}
 {% endmacro %}
+{% set mostrados = (desglose.elementos ?? [])|filter(e => e.tipo == 'grupo'
+    ? (e.grupo.visible and e.grupo.opcionales|filter(o => o.visible) is not empty)
+    : e.opcionales|filter(o => o.visible) is not empty) %}
 <div class="cfg-desglose">
-{% for e in desglose.elementos ?? [] %}
+{% for e in mostrados %}
     {% if e.tipo == 'grupo' %}
         {% set g = e.grupo %}
-        <div class="cfg-desglose-grupo{% if not g.visible %} text-muted{% endif %}" style="margin-bottom: 6px;">
+        <div class="cfg-desglose-grupo" style="margin-bottom: 6px;">
             <strong>{{ g.nombre }}</strong> <small class="text-muted">{{ g.codigo }}</small>
             <span class="label label-default">{{ (g.exclusivo ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
             {% if g.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
             {% if g.origen == 'articulo' %}<span class="label label-info">{{ 'catalogo-configurador-desglose-del-articulo'|trans }}</span>{% endif %}
-            {% if not g.visible %}
-                <em>{{ 'catalogo-configurador-desglose-grupo-oculto'|trans }}</em>
-            {% else %}
-                {{ _self.opcionales(g.opcionales, con_precios, false) }}
-            {% endif %}
+            {{ _self.opcionales(g.opcionales, con_precios, false, {}) }}
         </div>
     {% else %}
         <div class="cfg-desglose-sueltos" style="margin-bottom: 6px;">
             <strong>{{ 'article-optionals-loose'|trans }}</strong>
-            {{ _self.opcionales(e.opcionales, con_precios, true) }}
+            {{ _self.opcionales(e.opcionales, con_precios, true, editables) }}
         </div>
     {% endif %}
 {% else %}

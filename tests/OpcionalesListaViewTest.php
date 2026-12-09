@@ -108,7 +108,8 @@ final class OpcionalesListaViewTest extends TestCase
         $this->assertStringNotContainsString('"id_opcional": "11"', $html, 'the configurator option has no article controls');
         $this->assertSame(2, substr_count($html, 'catalogo-configurador-lista-del-configurador'));
         $this->assertStringContainsString('index.php?page=ventas_configurador&amp;id=1', $html);
-        $this->assertStringContainsString('title="115V/60Hz"', $html, 'what a rule hides is counted, named on hover');
+        $this->assertStringNotContainsString('115V/60Hz', $html, 'what a rule hides is not listed');
+        $this->assertStringNotContainsString('ocult', $html);
     }
 
     public function test_one_price_column_and_every_row_fits_it(): void
@@ -162,5 +163,31 @@ final class OpcionalesListaViewTest extends TestCase
         $this->assertSame([3, 2], array_keys($grupos));
         $this->assertSame([10, 11], array_keys($sueltos));
         $this->assertSame([[], []], ConfiguradorEvaluador::ids_del_desglose(null));
+    }
+
+    public function test_a_hidden_configurator_item_is_not_listed_but_an_own_one_keeps_its_controls(): void
+    {
+        $d = (new ConfiguradorEvaluador())->evaluar([
+            'precio_base' => 0.0,
+            'grupos' => [
+                ['id' => 2, 'codigo' => 'POT', 'nombre' => 'Potencia', 'exclusivo' => true, 'obligatorio' => false, 'origen' => 'configurador', 'orden' => 10,
+                    'opcionales' => [$this->opc(20, '230V')]],
+            ],
+            'sueltos' => [
+                $this->opc(11, 'Cerradura', ['orden' => 20, 'origen' => 'configurador']),
+                $this->opc(12, 'Propio', ['orden' => 30, 'origen' => 'articulo']),
+            ],
+            'flujos' => [['codigo' => 'F', 'prioridad' => 0, 'scope' => 'articulo', 'condiciones' => [], 'acciones' => [
+                ['accion' => 'ocultar', 'sujeto_tipo' => 'grupo', 'sujeto_codigo' => 'POT'],
+                ['accion' => 'ocultar', 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'C11'],
+                ['accion' => 'ocultar', 'sujeto_tipo' => 'opcional', 'sujeto_codigo' => 'C12'],
+            ]]],
+        ], []);
+        $html = $this->render($d, [], [12 => $this->directoOpcional(12, 'Propio')]);
+
+        $this->assertStringNotContainsString('Potencia', $html);
+        $this->assertStringNotContainsString('230V', $html);
+        $this->assertStringNotContainsString('Cerradura', $html);
+        $this->assertStringContainsString('"remove_opcional_articulo": "1", "id_opcional": "12"', $html);
     }
 }

@@ -23,12 +23,11 @@
     {% set nombre = grupo ? grupo.nombre : directo.nombre %}
     {% set codigo = grupo ? grupo.codigo : directo.codigo %}
     {% set id = grupo ? grupo.id : directo.id %}
-    <tr class="active cfg-fila-grupo{% if grupo and not grupo.visible %} text-muted{% endif %}">
+    <tr class="active cfg-fila-grupo">
         <td colspan="2">
             <strong><a href="index.php?page=ventas_opcional_grupo&amp;id={{ id }}">{{ nombre }}</a></strong>
             <small class="text-muted">{{ codigo }}</small>
             <span class="label label-default">{{ ((grupo ? grupo.exclusivo : directo.exclusivo) ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
-            {% if grupo and not grupo.visible %}<em>{{ 'catalogo-configurador-desglose-grupo-oculto'|trans }}</em>{% endif %}
             {% if not grupo %}<em>{{ 'catalogo-configurador-lista-sin-opcionales'|trans }}</em>{% endif %}
         </td>
         {% if directo %}
@@ -83,13 +82,11 @@
 
 {#- Suelto. `nodo` = del desglose (o null); `directo` = opcional asignado al artículo (o null). -#}
 {% macro fila_suelto(nodo, directo, fsc, url_configurador, nota) %}
-    {% set oculto = nodo and not nodo.visible %}
-    <tr class="cfg-fila-suelto{% if oculto %} text-muted{% endif %}">
+    <tr class="cfg-fila-suelto">
     {% if directo %}
         {% set composicion = fsc.composiciones[directo.id] ?? null %}
         <td>
             {{ directo.nombre }} <small class="text-muted">{{ directo.codigo }}</small>
-            {% if oculto %}<em>{{ 'catalogo-configurador-lista-oculto-regla'|trans }}</em>{% endif %}
             {% if nota %}<div class="small text-muted"><em>{{ nota }}</em></div>{% endif %}
             {% if composicion %}
             <div class="small text-muted">
@@ -169,17 +166,4 @@
         <td colspan="4" class="text-right">{{ _self.del_configurador(nodo.obligatorio, url_configurador) }}</td>
     {% endif %}
     </tr>
-{% endmacro %}
-
-{#- «+N ocultos por regla» de lo que no es del artículo. -#}
-{% macro fila_ocultos(ocultos) %}
-    {% if ocultos is not empty %}
-    <tr class="cfg-fila-ocultos">
-        <td colspan="6" style="padding-left: 2em;">
-            <small class="text-muted" title="{{ ocultos|map(o => o.nombre)|join(', ') }}">
-                {{ trans('catalogo-configurador-desglose-ocultos', {'%n%': ocultos|length}) }}
-            </small>
-        </td>
-    </tr>
-    {% endif %}
 {% endmacro %}

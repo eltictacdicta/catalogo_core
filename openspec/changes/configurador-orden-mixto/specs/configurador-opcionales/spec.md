@@ -23,10 +23,10 @@ consumidores existentes. El simulador MUST pintar según `elementos`.
 ### Requirement: CFG-34 — Desglose del configurador en la ficha
 
 La pestaña de opcionales del artículo MUST mostrar, si tiene configurador, el
-desglose de lo que ve el artículo: grupos y sueltos en el orden de CFG-33, los
-opcionales visibles de cada grupo y cuántos oculta una regla (con sus nombres
-al pasar el ratón). Un grupo oculto MUST indicarse como tal sin listar sus
-opcionales. El parcial `partials/articulos/configurador_desglose.html.twig`
+desglose de lo que ve el artículo: grupos y sueltos en el orden de CFG-33 y los
+opcionales visibles de cada grupo. Lo que una regla oculta en el artículo
+(grupo u opcional) MUST NOT listarse ni contarse. El llamador MAY pintar los
+sueltos del artículo con su propia plantilla editable (`editables`), en su sitio. El parcial `partials/articulos/configurador_desglose.html.twig`
 MUST poder reutilizarse sin precios (`con_precios: false`).
 
 - Test: `plugins/catalogo_core/tests/ConfiguradorDesgloseViewTest.php`

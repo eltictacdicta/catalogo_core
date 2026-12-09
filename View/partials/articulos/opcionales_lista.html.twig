@@ -19,25 +19,30 @@
             </tr>
         </thead>
         <tbody>
+        {#- Solo lo que ve el artículo: lo oculto por reglas no se lista, salvo lo
+            asignado al propio artículo (necesita sus controles para quitarlo). -#}
+        {% set hay = false %}
         {% for e in fsc.desglose_configurador.elementos ?? [] %}
             {% if e.tipo == 'grupo' %}
                 {% set g = e.grupo %}
-                {{ filas.fila_grupo(g, fsc.grupos_directos[g.id] ?? null, fsc, url_cfg) }}
-                {% if g.visible %}
-                    {% for o in g.opcionales|filter(o => o.visible) %}{{ filas.fila_miembro(o) }}{% endfor %}
-                    {{ filas.fila_ocultos(g.opcionales|filter(o => not o.visible)) }}
+                {% set directo = fsc.grupos_directos[g.id] ?? null %}
+                {% if (g.visible and g.opcionales|filter(o => o.visible) is not empty) or directo %}
+                    {% set hay = true %}
+                    {{ filas.fila_grupo(g, directo, fsc, url_cfg) }}
+                    {% if g.visible %}
+                        {% for o in g.opcionales|filter(o => o.visible) %}{{ filas.fila_miembro(o) }}{% endfor %}
+                    {% endif %}
                 {% endif %}
             {% else %}
                 {% for o in e.opcionales %}
                     {% set directo = fsc.opcionales_directos[o.id] ?? null %}
-                    {% if o.visible or directo %}{{ filas.fila_suelto(o, directo, fsc, url_cfg, null) }}{% endif %}
+                    {% if o.visible or directo %}{% set hay = true %}{{ filas.fila_suelto(o, directo, fsc, url_cfg, null) }}{% endif %}
                 {% endfor %}
-                {{ filas.fila_ocultos(e.opcionales|filter(o => not o.visible and fsc.opcionales_directos[o.id] is not defined)) }}
             {% endif %}
         {% endfor %}
         {% for g in fsc.grupos_sin_desglose %}{{ filas.fila_grupo(null, g, fsc, url_cfg) }}{% endfor %}
         {% for o in fsc.opcionales_sin_desglose %}{{ filas.fila_suelto(null, o, fsc, url_cfg, 'catalogo-configurador-lista-sin-desglose'|trans) }}{% endfor %}
-        {% if fsc.desglose_configurador.elementos ?? [] is empty and fsc.grupos_sin_desglose is empty and fsc.opcionales_sin_desglose is empty %}
+        {% if not hay and fsc.grupos_sin_desglose is empty and fsc.opcionales_sin_desglose is empty %}
             <tr><td colspan="6" class="text-muted">{{ 'catalogo-configurador-sin-opciones'|trans }}</td></tr>
         {% endif %}
         </tbody>
