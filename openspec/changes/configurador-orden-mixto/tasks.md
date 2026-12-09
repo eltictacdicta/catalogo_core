@@ -6,3 +6,7 @@
 - [x] 4 `set_opcional(..., $orden)` y el campo «Orden» en la página del configurador.
 - [x] 5 Simulador de la ficha del artículo pinta según `elementos`.
 - [ ] 6 `tpvmod` y paquete Excel (pendiente).
+- [x] 7 Desglose del configurador en la ficha (CFG-34); `loadConfigurador()` tras cargar los grupos directos.
+- [x] 8 Incidente 2026-12-09: eliminada la migración OPG-08 (ver delta). Datos restaurados en ddev
+      desde las reglas `CLS…` del clasificador y los precios por artículo (876 filas, exacto);
+      copia previa en `backups/2026-12-09-antes-de-restaurar-tensiones.sql`.

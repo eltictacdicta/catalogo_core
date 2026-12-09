@@ -119,6 +119,9 @@ class VentasArticulo extends PageController
     /** @var list<array<string, mixed>> */
     public array $heredados_sueltos = [];
 
+    /** @var array<string, mixed>|null desglose del configurador para este artículo (CFG-34) */
+    public ?array $desglose_configurador = null;
+
     /** @var array<int, int> id_opcional => máximo por producto de los sueltos */
     public array $cantidades_max = [];
     /** @var array<int, ?int> id_opcional => mínimo por producto de los sueltos (null = se hereda) */
@@ -1078,10 +1081,11 @@ class VentasArticulo extends PageController
         );
         $this->cantidades_max = $rel->get_cantidades_max_from_articulo((string) $this->articulo->referencia);
         $this->loadRangos();
-        $this->loadConfigurador();
 
         $grupoRel = new catalogo_articulo_opcional_grupo();
         $this->articulo_grupos = $grupoRel->get_grupos_from_articulo($this->articulo->referencia);
+        // Después de los grupos directos: lo heredado los descuenta.
+        $this->loadConfigurador();
 
         $this->loadOpcionalesDisponibles();
         $this->loadGruposDisponibles();
@@ -1660,6 +1664,13 @@ class VentasArticulo extends PageController
 
         $directosGrupo = array_map(static fn ($g): int => (int) $g->id, $this->articulo_grupos);
         $directosSuelto = array_map(static fn ($o): int => (int) $o->id, $this->articulo_opcionales);
+        try {
+            // Lo que ve el artículo: grupos y sueltos en orden, con lo oculto por reglas (CFG-34).
+            $this->desglose_configurador = (new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorService())
+                ->evaluar((string) $this->articulo->referencia, '', []);
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] desglose del configurador: ' . $e->getMessage());
+        }
         $this->heredados_grupos = array_values(array_filter(
             $this->configurador_articulo->grupos(),
             static fn (array $g): bool => !in_array((int) $g['id_grupo'], $directosGrupo, true)

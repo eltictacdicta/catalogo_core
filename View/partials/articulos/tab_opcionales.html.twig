@@ -42,7 +42,15 @@
                 {% endif %}
             </div>
 
-            {% if fsc.heredados_grupos is not empty or fsc.heredados_sueltos is not empty %}
+            {% if fsc.desglose_configurador is not null %}
+            <div class="panel panel-info">
+                <div class="panel-heading"><strong>{{ trans('catalogo-configurador-desglose-titulo', {'%codigo%': fsc.configurador_articulo.codigo}) }}</strong></div>
+                <div class="panel-body" style="padding: 8px 12px;">
+                    {% include '@catalogo_core/partials/articulos/configurador_desglose.html.twig' with {desglose: fsc.desglose_configurador} %}
+                    <small class="text-muted">{{ 'catalogo-configuradores-heredado-ayuda'|trans }}</small>
+                </div>
+            </div>
+            {% elseif fsc.heredados_grupos is not empty or fsc.heredados_sueltos is not empty %}
             <div class="alert alert-info" style="padding: 8px 12px;">
                 <strong>{{ 'catalogo-configuradores-heredado'|trans }} {{ fsc.configurador_articulo.codigo }}</strong>
                 <ul style="margin: 5px 0 0; padding-left: 1.2em;">

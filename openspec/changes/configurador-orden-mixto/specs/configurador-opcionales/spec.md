@@ -19,3 +19,27 @@ consumidores existentes. El simulador MUST pintar según `elementos`.
 - **THEN** `elementos` es: suelto 10, grupo 20, sueltos 30+40, «Potencia», y después lo que no tiene orden
 
 - Test: `plugins/catalogo_core/tests/ConfiguradorEvaluadorTest.php`, `plugins/catalogo_core/tests/ConfiguradorLoaderTest.php`
+
+### Requirement: CFG-34 — Desglose del configurador en la ficha
+
+La pestaña de opcionales del artículo MUST mostrar, si tiene configurador, el
+desglose de lo que ve el artículo: grupos y sueltos en el orden de CFG-33, los
+opcionales visibles de cada grupo y cuántos oculta una regla (con sus nombres
+al pasar el ratón). Un grupo oculto MUST indicarse como tal sin listar sus
+opcionales. El parcial `partials/articulos/configurador_desglose.html.twig`
+MUST poder reutilizarse sin precios (`con_precios: false`).
+
+- Test: `plugins/catalogo_core/tests/ConfiguradorDesgloseViewTest.php`
+
+## REMOVED Requirements
+
+### Requirement: OPG-08 — migración de sueltos agrupados
+
+`CatalogLegacyTableMigration::migrateGroupedOptionalAssignments()` se elimina:
+convertía cada suelto de un opcional agrupado en el grupo asignado al artículo
+y borraba el suelto. Contradice OPG-11 y, al correr en el chequeo de arranque
+tras la versión 1.32.0, borró 876 asignaciones reales y asignó 17.688 grupos
+«Potencia» de otros configuradores (2026-12-09). Ninguna migración MUST
+convertir ni borrar asignaciones sueltas por pertenecer a un grupo.
+
+- Test: `plugins/catalogo_core/tests/Services/CatalogLegacyTableMigrationTest.php`, `plugins/catalogo_core/tests/Integration/CatalogoOpcionalGroupMigrationTest.php`
