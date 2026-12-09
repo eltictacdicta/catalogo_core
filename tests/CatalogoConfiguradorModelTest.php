@@ -117,6 +117,9 @@ final class CatalogoConfiguradorModelTest extends TestCase
                 $this->assertMatchesRegularExpression('#<nombre>' . $col . '</nombre>\s*<tipo>integer</tipo>\s*<nulo>YES</nulo>#', $xml, $tabla . '.' . $col);
             }
         }
+        // CFG-33: los sueltos comparten el orden de los grupos; nulo = al final.
+        $xml = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/model/table/catalogo_configurador_opcionales.xml');
+        $this->assertMatchesRegularExpression('#<nombre>orden</nombre>\s*<tipo>integer</tipo>\s*<nulo>YES</nulo>#', $xml);
         $xml = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/model/table/catalogo_articulo_configurador.xml');
         $this->assertStringContainsString('PRIMARY KEY (referencia)', $xml, 'one configurator per article');
     }

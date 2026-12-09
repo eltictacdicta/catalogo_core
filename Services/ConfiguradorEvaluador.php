@@ -30,6 +30,7 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *           opcionales: list<{id, codigo, nombre, codigo_externo, cantidad_min,
  *                             cantidad_max, precio_unitario}>}>
  *   sueltos: list<{id, codigo, nombre, obligatorio, cantidad_min, cantidad_max, precio_unitario}>
+ *   grupos[].orden y sueltos[].orden (opcionales): orden del configurador, compartido (CFG-33)
  *   flujos: salida de FlujoResolver::get_aplicables() (ya en orden FLC-06)
  *
  * Entrada `$seleccion`: list<{id_grupo, id_opcional, cantidad}>; id_grupo 0 = suelto.
@@ -56,6 +57,10 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *     del lote, no la suma de las piezas (OCO-04)
  *   precio_total: float (base + suma de importes ya redondeados)
  *   valores: list<{caracteristica, valor, cantidad, sin_equivalente_externo}>
+ *   elementos: list<{tipo: 'grupo', grupo} | {tipo: 'sueltos', opcionales: list<Nodo>}>
+ *     orden de pintado (CFG-33): grupos y sueltos juntos por `orden`; lo que no
+ *     tiene orden va después, primero los grupos y luego los sueltos (como antes).
+ *     Los sueltos seguidos comparten un bloque. Grupo y Nodo llevan `orden` (null = sin orden).
  *
  * Una sola pasada: las condiciones se evalúan contra la selección de entrada y
  * las preselecciones no disparan flujos (los ciclos ya se rechazan al guardar,
@@ -107,13 +112,15 @@ final class ConfiguradorEvaluador
                 'cantidad_total' => array_sum(array_column($nodos, 'cantidad')),
                 'codigo_externo_cantidad' => $g['codigo_externo_cantidad'] ?? null,
                 'opcionales' => $nodos,
+                'orden' => isset($g['orden']) ? (int) $g['orden'] : null,
             ];
             $grupoPorCodigo[(string) $g['codigo']] = $id;
         }
 
         $sueltos = [];
         foreach ((array) ($datos['sueltos'] ?? []) as $o) {
-            $sueltos[(int) $o['id']] = $this->nodo($o, (bool) ($o['obligatorio'] ?? false), $sel['0:' . (int) $o['id']] ?? 0);
+            $sueltos[(int) $o['id']] = $this->nodo($o, (bool) ($o['obligatorio'] ?? false), $sel['0:' . (int) $o['id']] ?? 0)
+                + ['orden' => isset($o['orden']) ? (int) $o['orden'] : null];
         }
 
         // Índices para condiciones y acciones sobre opcionales.
@@ -179,20 +186,69 @@ final class ConfiguradorEvaluador
         [$errores, $conocidas] = $this->validar($sel, $grupos, $sueltos, $cantidadTotal);
         [$lineas, $total, $valores] = $this->precioYValores($conocidas, $grupos, $sueltos, (float) ($datos['precio_base'] ?? 0.0));
 
-        return [
-            'grupos' => array_values(array_map(static function (array $g): array {
-                $g['opcionales'] = array_values($g['opcionales']);
+        $grupos = array_values(array_map(static function (array $g): array {
+            $g['opcionales'] = array_values($g['opcionales']);
 
-                return $g;
-            }, $grupos)),
-            'sueltos' => array_values($sueltos),
+            return $g;
+        }, $grupos));
+        $sueltos = array_values($sueltos);
+
+        return [
+            'grupos' => $grupos,
+            'sueltos' => $sueltos,
             'errores' => $errores,
             'valido' => $errores === [],
             'precio_base' => round((float) ($datos['precio_base'] ?? 0.0), 2),
             'lineas' => $lineas,
             'precio_total' => $total,
             'valores' => $valores,
+            'elementos' => self::elementos($grupos, $sueltos),
         ];
+    }
+
+    /**
+     * Orden de pintado (CFG-33): grupos y sueltos por su `orden` compartido; a
+     * igual orden, el grupo primero. Lo que no tiene orden va al final en el
+     * orden de siempre (grupos y después sueltos). Los sueltos seguidos se
+     * juntan en un bloque.
+     *
+     * @param list<array<string, mixed>> $grupos
+     * @param list<array<string, mixed>> $sueltos
+     * @return list<array<string, mixed>>
+     */
+    private static function elementos(array $grupos, array $sueltos): array
+    {
+        $items = [];
+        foreach ($grupos as $i => $g) {
+            $items[] = ['orden' => $g['orden'] ?? null, 'rango' => 0, 'pos' => $i, 'tipo' => 'grupo', 'dato' => $g];
+        }
+        foreach ($sueltos as $i => $o) {
+            $items[] = ['orden' => $o['orden'] ?? null, 'rango' => 1, 'pos' => $i, 'tipo' => 'suelto', 'dato' => $o];
+        }
+        usort($items, static function (array $a, array $b): int {
+            $sinOrden = ($a['orden'] === null) <=> ($b['orden'] === null);
+            if ($sinOrden !== 0) {
+                return $sinOrden;
+            }
+
+            return [$a['orden'] ?? 0, $a['rango'], $a['pos']] <=> [$b['orden'] ?? 0, $b['rango'], $b['pos']];
+        });
+
+        $elementos = [];
+        foreach ($items as $item) {
+            if ($item['tipo'] === 'grupo') {
+                $elementos[] = ['tipo' => 'grupo', 'grupo' => $item['dato']];
+                continue;
+            }
+            $ultimo = count($elementos) - 1;
+            if ($ultimo >= 0 && $elementos[$ultimo]['tipo'] === 'sueltos') {
+                $elementos[$ultimo]['opcionales'][] = $item['dato'];
+            } else {
+                $elementos[] = ['tipo' => 'sueltos', 'opcionales' => [$item['dato']]];
+            }
+        }
+
+        return $elementos;
     }
 
     /**

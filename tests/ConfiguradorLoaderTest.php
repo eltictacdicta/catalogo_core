@@ -283,4 +283,36 @@ final class ConfiguradorLoaderTest extends TestCase
         $this->assertSame([], $porId[102]['componentes']);
         $this->assertCount(1, array_filter($db->selects, static fn (string $q): bool => str_contains($q, 'catalogo_opcional_componentes')));
     }
+
+    public function test_configurador_order_reaches_groups_and_loose_options(): void
+    {
+        $tablas = $this->tablasConConfigurador();
+        $tablas['catalogo_configurador_grupos'][0]['orden_cfg'] = 40;
+        $tablas['catalogo_configurador_opcionales'][0]['orden_cfg'] = 15;
+        $db = new ConfiguradorLoaderFakeDb($tablas);
+        $datos = $this->loader($db)->cargar('REF', 'GEN', 100.0);
+
+        $this->assertSame(40, $datos['grupos'][0]['orden']);
+        $this->assertNull($datos['grupos'][1]['orden'], 'a direct-only group has no configurador order');
+        $this->assertSame(15, $datos['sueltos'][0]['orden']);
+        $sql = implode("\n", $db->selects);
+        $this->assertStringContainsString('cg.orden AS orden_cfg', $sql);
+        $this->assertStringContainsString('co.orden AS orden_cfg', $sql);
+    }
+
+    public function test_direct_loose_option_keeps_the_configurador_order(): void
+    {
+        $tablas = $this->tablasConConfigurador();
+        $tablas['catalogo_configurador_opcionales'][0]['orden_cfg'] = 15;
+        $tablas['catalogo_articulo_opcional'] = [
+            $tablas['catalogo_configurador_opcionales'][0] + ['obligatorio_en_articulo' => 'f', 'cantidad_max_articulo' => 3, 'cantidad_min_articulo' => null],
+            ['id' => 60, 'codigo' => 'SOLO', 'nombre' => 'Solo del artículo', 'precio' => 1, 'tipo_precio' => 'fijo', 'porcentaje' => null,
+                'cantidad_min' => 1, 'cantidad_max' => 1, 'obligatorio_en_articulo' => 'f', 'cantidad_max_articulo' => 1, 'cantidad_min_articulo' => null],
+        ];
+        $datos = $this->loader(new ConfiguradorLoaderFakeDb($tablas))->cargar('REF', 'GEN', 100.0);
+
+        $porId = array_column($datos['sueltos'], null, 'id');
+        $this->assertSame([15, 'articulo'], [$porId[50]['orden'], $porId[50]['origen']]);
+        $this->assertNull($porId[60]['orden']);
+    }
 }

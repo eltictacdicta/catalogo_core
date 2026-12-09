@@ -18,7 +18,10 @@
 {% else %}
 <div class="row">
     <div class="col-md-7">
-        {% for g in r.grupos %}
+        {#- Grupos y sueltos en el orden del configurador (CFG-33). -#}
+        {% for e in r.elementos %}
+            {% if e.tipo == 'grupo' %}
+            {% set g = e.grupo %}
             {% if g.visible %}
             <fieldset class="form-group"{% if g.deshabilitado %} disabled{% endif %}>
                 <legend style="font-size: 1em; margin-bottom: 5px;">
@@ -66,12 +69,10 @@
                 {% endif %}
             </fieldset>
             {% endif %}
-        {% endfor %}
-
-        {% if r.sueltos is not empty %}
+            {% elseif e.opcionales|filter(o => o.visible) is not empty %}
         <fieldset class="form-group">
             <legend style="font-size: 1em; margin-bottom: 5px;">{{ 'article-optionals-loose'|trans }}</legend>
-            {% for o in r.sueltos %}
+            {% for o in e.opcionales %}
                 {% if o.visible %}
                 <div class="checkbox"{% if o.deshabilitado %} style="opacity: .5;"{% endif %}>
                     <label>
@@ -90,7 +91,8 @@
                 {% endif %}
             {% endfor %}
         </fieldset>
-        {% endif %}
+            {% endif %}
+        {% endfor %}
     </div>
 
     <div class="col-md-5">

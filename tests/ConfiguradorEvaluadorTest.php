@@ -350,12 +350,12 @@ final class ConfiguradorEvaluadorTest extends TestCase
         $r = (new ConfiguradorEvaluador())->evaluar($this->datos(), []);
 
         $this->assertSame(
-            ['grupos', 'sueltos', 'errores', 'valido', 'precio_base', 'lineas', 'precio_total', 'valores'],
+            ['grupos', 'sueltos', 'errores', 'valido', 'precio_base', 'lineas', 'precio_total', 'valores', 'elementos'],
             array_keys($r)
         );
         $this->assertSame(
             ['id', 'codigo', 'codigo_externo', 'nombre', 'exclusivo', 'visible', 'obligatorio', 'deshabilitado', 'origen',
-                'cantidad_min', 'cantidad_max', 'cantidad_total', 'codigo_externo_cantidad', 'opcionales'],
+                'cantidad_min', 'cantidad_max', 'cantidad_total', 'codigo_externo_cantidad', 'opcionales', 'orden'],
             array_keys($r['grupos'][0])
         );
         $this->assertSame(
@@ -501,5 +501,63 @@ final class ConfiguradorEvaluadorTest extends TestCase
 
         $this->assertNull($this->nodo($r, 0, 30)['composicion']);
         $this->assertSame([], $r['lineas'][0]['componentes']);
+    }
+
+    // ---- CFG-33 orden mixto de grupos y sueltos ----
+
+    /** @return list<string> tipo:id de cada elemento, en orden de pintado */
+    private function elementos(array $r): array
+    {
+        $out = [];
+        foreach ($r['elementos'] as $e) {
+            $out[] = $e['tipo'] === 'grupo'
+                ? 'g:' . $e['grupo']['codigo']
+                : 's:' . implode('+', array_column($e['opcionales'], 'codigo'));
+        }
+
+        return $out;
+    }
+
+    public function test_without_order_groups_come_first_then_the_loose_ones(): void
+    {
+        $r = (new ConfiguradorEvaluador())->evaluar($this->datos(), []);
+
+        $this->assertSame(['g:MOTOR', 'g:EXTRAS', 's:ALFOMBRAS'], $this->elementos($r));
+    }
+
+    public function test_groups_and_loose_options_share_one_order(): void
+    {
+        $datos = $this->datos([], [
+            'grupos' => [
+                $this->grupo(1, 'MOTOR', [$this->opc(10, 'DIESEL')], ['orden' => 20]),
+                $this->grupo(2, 'POTENCIA', [$this->opc(20, '230V/50Hz')], ['orden' => 90]),
+                $this->grupo(3, 'DIRECTO', [$this->opc(21, 'X')]),
+            ],
+            'sueltos' => [
+                $this->opc(30, 'ALFOMBRAS', 0.0, ['orden' => 10]),
+                $this->opc(31, 'CERRADURA', 0.0, ['orden' => 30]),
+                $this->opc(32, 'RUEDAS', 0.0, ['orden' => 40]),
+                $this->opc(33, 'SIN_ORDEN'),
+            ],
+        ]);
+        $r = (new ConfiguradorEvaluador())->evaluar($datos, []);
+
+        // Consecutive loose options share one block; anything without an order goes last.
+        $this->assertSame(
+            ['s:ALFOMBRAS', 'g:MOTOR', 's:CERRADURA+RUEDAS', 'g:POTENCIA', 'g:DIRECTO', 's:SIN_ORDEN'],
+            $this->elementos($r)
+        );
+        $this->assertSame(90, $r['grupos'][1]['orden']);
+        $this->assertNull($r['grupos'][2]['orden']);
+        $this->assertSame(10, $this->nodo($r, 0, 30)['orden']);
+        $this->assertSame(['grupos', 'sueltos'], array_slice(array_keys($r), 0, 2), 'grupos/sueltos are kept for existing consumers');
+    }
+
+    public function test_elements_carry_the_evaluated_state(): void
+    {
+        $datos = $this->datos([$this->flujo([], [$this->acc('ocultar', 'opcional', 'ALFOMBRAS')])]);
+        $r = (new ConfiguradorEvaluador())->evaluar($datos, []);
+
+        $this->assertFalse($r['elementos'][2]['opcionales'][0]['visible'], 'a hidden loose option stays hidden in elementos');
     }
 }

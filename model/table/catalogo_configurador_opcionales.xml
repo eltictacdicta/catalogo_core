@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     Opcionales sueltos de un configurador. Rango nulo = se hereda del opcional.
+    orden: compartido con catalogo_configurador_grupos.orden (CFG-33); nulo = al final.
 -->
 <tabla>
     <columna>
@@ -31,6 +32,11 @@
     </columna>
     <columna>
         <nombre>cantidad_max</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
+    <columna>
+        <nombre>orden</nombre>
         <tipo>integer</tipo>
         <nulo>YES</nulo>
     </columna>

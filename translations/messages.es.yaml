@@ -283,6 +283,8 @@ catalogo-configuradores-confirmar-borrado: "¿Eliminar este configurador? Sus ar
 catalogo-configuradores-rango-ayuda: "Mínimo y máximo: vacío = se hereda del grupo o del opcional. En un grupo cuentan las unidades elegidas en total."
 catalogo-configuradores-minimo: "Mínimo"
 catalogo-configuradores-hereda: "hereda"
+catalogo-configuradores-orden: "Orden"
+catalogo-configuradores-orden-ayuda: "Grupos y opcionales sueltos comparten el orden: se muestran de menor a mayor. Lo que no tiene orden va al final, primero los grupos."
 catalogo-configuradores-asignar-ayuda: "Asignar es una acción puntual: los artículos que ya usan otro configurador se saltan, y los que entren después en una familia no lo reciben."
 catalogo-configuradores-asignar-referencias: "Asignar a estas referencias (separadas por espacios, comas o líneas)"
 catalogo-configuradores-asignar-familia: "Asignar a los artículos actuales de una familia"

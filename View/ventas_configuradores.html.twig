@@ -216,12 +216,13 @@
                 <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-groups'|trans }}</h3></div>
                 <div class="panel-body">
                     <p class="help-block">{{ 'catalogo-configuradores-rango-ayuda'|trans }}</p>
+                    <p class="help-block">{{ 'catalogo-configuradores-orden-ayuda'|trans }}</p>
                     <table class="table table-condensed">
                         <thead>
                             <tr>
                                 <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
                                 <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
-                                <th>{{ 'catalogo-flujos-prioridad'|trans }}</th>
+                                <th>{{ 'catalogo-configuradores-orden'|trans }}</th>
                                 <th>{{ 'catalogo-configuradores-minimo'|trans }}</th>
                                 <th>{{ 'catalogo-configurador-maximo'|trans }}</th>
                                 <th></th>
@@ -237,7 +238,7 @@
                                         <input type="hidden" name="set_grupo" value="1"/>
                                         <input type="hidden" name="id_grupo" value="{{ g.id_grupo }}"/>
                                         <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"{% if g.obligatorio %} checked{% endif %}/> {{ 'optional-required-tpv'|trans }}</label>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="orden" value="{{ g.orden }}" aria-label="{{ 'catalogo-flujos-prioridad'|trans }}"/>
+                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="orden" value="{{ g.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/>
                                         <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_min" min="0" value="{{ g.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/>
                                         <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_max" min="1" value="{{ g.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/>
                                         <button type="submit" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>
@@ -281,6 +282,7 @@
                                         <input type="hidden" name="set_opcional" value="1"/>
                                         <input type="hidden" name="id_opcional" value="{{ o.id_opcional }}"/>
                                         <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"{% if o.obligatorio %} checked{% endif %}/> {{ 'optional-required-tpv'|trans }}</label>
+                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="orden" value="{{ o.orden }}" placeholder="{{ 'catalogo-configuradores-orden'|trans }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/>
                                         <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_min" min="0" value="{{ o.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/>
                                         <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_max" min="1" value="{{ o.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/>
                                         <button type="submit" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>

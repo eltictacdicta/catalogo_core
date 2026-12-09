@@ -252,6 +252,8 @@ catalogo-configuradores-confirmar-borrado: "Delete this configurator? Its articl
 catalogo-configuradores-rango-ayuda: "Minimum and maximum: empty = inherited from the group or option. For a group they count the total units chosen."
 catalogo-configuradores-minimo: "Minimum"
 catalogo-configuradores-hereda: "inherits"
+catalogo-configuradores-orden: "Order"
+catalogo-configuradores-orden-ayuda: "Groups and loose optionals share one order, shown from lowest to highest. Anything without an order goes last, groups first."
 catalogo-configuradores-asignar-ayuda: "Assigning is a one-off action: articles already using another configurator are skipped, and articles that join a family later do not get it."
 catalogo-configuradores-asignar-referencias: "Assign to these references (separated by spaces, commas or lines)"
 catalogo-configuradores-asignar-familia: "Assign to the current articles of a family"

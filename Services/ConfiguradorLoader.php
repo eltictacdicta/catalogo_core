@@ -78,13 +78,15 @@ final class ConfiguradorLoader
         $grupos = [];
         if ($idConfigurador > 0) {
             foreach ($this->rows(
-                'SELECT g.*, cg.obligatorio AS obligatorio_cfg, cg.cantidad_min AS cmin_cfg, cg.cantidad_max AS cmax_cfg FROM catalogo_opcional_grupos g'
+                'SELECT g.*, cg.obligatorio AS obligatorio_cfg, cg.cantidad_min AS cmin_cfg, cg.cantidad_max AS cmax_cfg, cg.orden AS orden_cfg FROM catalogo_opcional_grupos g'
                 . ' INNER JOIN catalogo_configurador_grupos cg ON g.id = cg.id_grupo'
                 . ' WHERE cg.id_configurador = ' . $idConfigurador . ' AND g.activo = TRUE'
                 . ' ORDER BY cg.orden ASC, g.nombre ASC;'
             ) as $g) {
                 $grupos[(int) $g['id']] = $this->grupo($g, self::bool($g['obligatorio_cfg'] ?? false), 'configurador');
                 $grupos[(int) $g['id']]['rango_cfg'] = [self::entero($g['cmin_cfg'] ?? null), self::entero($g['cmax_cfg'] ?? null)];
+                // Orden del configurador, compartido con sus sueltos (CFG-33).
+                $grupos[(int) $g['id']]['orden'] = self::entero($g['orden_cfg'] ?? null);
             }
         }
         foreach ($this->rows(
@@ -123,7 +125,7 @@ final class ConfiguradorLoader
         $noEnGrupos = $grupos === [] ? '' : ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r'
             . ' WHERE r.id_opcional = o.id AND r.id_grupo IN (' . implode(',', array_keys($grupos)) . '))';
         $sueltosCfg = $idConfigurador <= 0 ? [] : $this->rows(
-            'SELECT o.*, co.obligatorio AS obligatorio_cfg, co.cantidad_min AS cantidad_min_cfg, co.cantidad_max AS cantidad_max_cfg'
+            'SELECT o.*, co.obligatorio AS obligatorio_cfg, co.cantidad_min AS cantidad_min_cfg, co.cantidad_max AS cantidad_max_cfg, co.orden AS orden_cfg'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_configurador_opcionales co ON o.id = co.id_opcional'
             . ' WHERE co.id_configurador = ' . $idConfigurador . ' AND o.activo = TRUE' . $noEnGrupos
             . ' ORDER BY o.nombre ASC;'
@@ -209,11 +211,13 @@ final class ConfiguradorLoader
             $item['obligatorio'] = self::bool($o['obligatorio_cfg'] ?? false);
             $item['codigo_externo'] = null;
             $item['origen'] = 'configurador';
+            $item['orden'] = self::entero($o['orden_cfg'] ?? null);
             $sueltos[(int) $o['id']] = $item;
         }
         foreach ($sueltosArt as $o) {
             $id = (int) $o['id'];
-            $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase) + ['codigo_externo' => null];
+            // Solo del artículo: sin orden del configurador, sale después de lo ordenado (CFG-33).
+            $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase) + ['codigo_externo' => null, 'orden' => null];
             // El máximo directo (máximo por producto) siempre existe y siempre gana (CFG-23).
             $base['cantidad_max'] = max(1, (int) ($o['cantidad_max_articulo'] ?? $base['cantidad_max']));
             $base['cantidad_min'] = min(self::entero($o['cantidad_min_articulo'] ?? null) ?? $base['cantidad_min'], $base['cantidad_max']);
@@ -268,6 +272,7 @@ final class ConfiguradorLoader
             'origen' => $origen,
             'codigo_externo_cantidad' => self::texto($g['codigo_externo_cantidad'] ?? null),
             'rango_base' => [self::entero($g['cantidad_min'] ?? null), self::entero($g['cantidad_max'] ?? null)],
+            'orden' => null,
             'opcionales' => [],
         ];
     }

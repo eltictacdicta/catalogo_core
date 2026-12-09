@@ -299,11 +299,15 @@ class catalogo_configurador extends \fs_model
     {
         return $this->rows('SELECT co.*, o.codigo, o.nombre FROM ' . self::T_OPCIONALES . ' co'
             . ' INNER JOIN ' . catalogo_opcional::TABLE . ' o ON o.id = co.id_opcional'
-            . ' WHERE co.id_configurador = ' . $this->intval($this->id) . ' ORDER BY o.nombre ASC;');
+            . ' WHERE co.id_configurador = ' . $this->intval($this->id)
+            . ' ORDER BY CASE WHEN co.orden IS NULL THEN 1 ELSE 0 END ASC, co.orden ASC, o.nombre ASC;');
     }
 
-    /** Añade o actualiza un suelto; se rechaza si ya está en un grupo de este configurador (OPG-11). */
-    public function set_opcional(int $idOpcional, bool $obligatorio, ?int $min = null, ?int $max = null): string
+    /**
+     * Añade o actualiza un suelto; se rechaza si ya está en un grupo de este configurador (OPG-11).
+     * `$orden` es el compartido con los grupos (CFG-33); null = no lo cambia (al crear, sin orden).
+     */
+    public function set_opcional(int $idOpcional, bool $obligatorio, ?int $min = null, ?int $max = null, ?int $orden = null): string
     {
         $error = self::validar_rango($min, $max);
         if ($error !== '') {
@@ -321,10 +325,11 @@ class catalogo_configurador extends \fs_model
         $where = ' WHERE id_configurador = ' . $this->intval($this->id) . ' AND id_opcional = ' . $this->intval($idOpcional) . ';';
         $sql = $this->db->select('SELECT id FROM ' . self::T_OPCIONALES . $where)
             ? 'UPDATE ' . self::T_OPCIONALES . ' SET obligatorio = ' . $this->var2str($obligatorio)
-                . ', cantidad_min = ' . $this->var2str($min) . ', cantidad_max = ' . $this->var2str($max) . $where
-            : 'INSERT INTO ' . self::T_OPCIONALES . ' (id_configurador, id_opcional, obligatorio, cantidad_min, cantidad_max) VALUES ('
+                . ', cantidad_min = ' . $this->var2str($min) . ', cantidad_max = ' . $this->var2str($max)
+                . ($orden === null ? '' : ', orden = ' . $this->intval($orden)) . $where
+            : 'INSERT INTO ' . self::T_OPCIONALES . ' (id_configurador, id_opcional, obligatorio, cantidad_min, cantidad_max, orden) VALUES ('
                 . $this->intval($this->id) . ',' . $this->intval($idOpcional) . ',' . $this->var2str($obligatorio) . ','
-                . $this->var2str($min) . ',' . $this->var2str($max) . ');';
+                . $this->var2str($min) . ',' . $this->var2str($max) . ',' . $this->var2str($orden) . ');';
 
         return $this->db->exec($sql) ? '' : 'No se pudo guardar el opcional.';
     }
