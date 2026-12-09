@@ -39,7 +39,7 @@ class catalogo_opcional extends \fs_model
         parent::__construct(self::TABLE);
 
         if ($data) {
-            $this->id = intval($data['id']);
+            $this->id = isset($data['id']) ? intval($data['id']) : null;
             $this->codigo = $data['codigo'];
             $this->referencia = $data['referencia'] ?? null;
             $this->nombre = $data['nombre'];

@@ -483,7 +483,7 @@ class articulo extends \fs_model
 
             if (!is_null($this->codimpuesto)) {
                 $encontrado = FALSE;
-                foreach (self::$impuestos as $i) {
+                foreach (self::$impuestos ?? [] as $i) {
                     if ($i->codimpuesto == $this->codimpuesto) {
                         $this->iva = $i->iva;
                         $encontrado = TRUE;
@@ -732,7 +732,7 @@ class articulo extends \fs_model
             $this->codimpuesto = $codimpuesto;
 
             $encontrado = FALSE;
-            foreach (self::$impuestos as $i) {
+            foreach (self::$impuestos ?? [] as $i) {
                 if ($i->codimpuesto == $this->codimpuesto) {
                     $this->iva = floatval($i->iva);
                     $encontrado = TRUE;
