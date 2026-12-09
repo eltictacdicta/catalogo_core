@@ -77,20 +77,22 @@ final class CatalogoOpcionalGroupMigrationTest extends TestCase
         return (string) preg_replace('/\s+/', ' ', $text);
     }
 
-    public function test_migrate_if_needed_runs_the_bridge_migration_before_grouped_assignments(): void
+    public function test_migrate_if_needed_runs_the_bridge_migration(): void
     {
         $migrate = $this->methodSource($this->migrationSource(), 'function migrateIfNeeded(');
 
-        $posBridge = strpos($migrate, 'self::migrateOpcionalGroupRelations($db);');
-        $posGrouped = strpos($migrate, 'self::migrateGroupedOptionalAssignments($db);');
+        $this->assertStringContainsString('self::migrateOpcionalGroupRelations($db);', $migrate);
+    }
 
-        $this->assertNotFalse($posBridge, 'migrateIfNeeded must call migrateOpcionalGroupRelations()');
-        $this->assertNotFalse($posGrouped, 'migrateIfNeeded must call migrateGroupedOptionalAssignments()');
-        $this->assertLessThan(
-            $posGrouped,
-            $posBridge,
-            'the bridge must be created + backfilled BEFORE the grouped-assignment rewrite reads it'
-        );
+    /** OPG-11: an optional can be grouped and loose at once; no boot check may undo that. */
+    public function test_no_migration_turns_loose_grouped_optionals_into_groups(): void
+    {
+        $src = $this->migrationSource();
+
+        $this->assertStringNotContainsString('function migrateGroupedOptionalAssignments(', $src);
+        $this->assertStringNotContainsString('INSERT IGNORE INTO catalogo_articulo_opcional_grupo', $src);
+        $this->assertDoesNotMatchRegularExpression('/DELETE ao FROM catalogo_articulo_opcional ao/', $src);
+        $this->assertDoesNotMatchRegularExpression('/DELETE FROM catalogo_articulo_opcional ao\s/', $src);
     }
 
     public function test_bridge_migration_exists_and_does_not_early_return_after_create(): void
@@ -145,23 +147,6 @@ final class CatalogoOpcionalGroupMigrationTest extends TestCase
             . 'WHERE o.id_grupo IS NOT NULL AND o.id_grupo > 0;',
             $normalized,
             'MySQL backfill must be INSERT IGNORE'
-        );
-    }
-
-    public function test_grouped_assignments_join_the_bridge(): void
-    {
-        $method = $this->methodSource($this->migrationSource(), 'function migrateGroupedOptionalAssignments(');
-
-        $this->assertStringContainsString(
-            'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional',
-            $method,
-            'the grouped-assignment read must source membership from the bridge'
-        );
-        $this->assertStringContainsString("self::tableExists(\$db, 'catalogo_opcional_grupo_rel')", $method);
-        $this->assertStringNotContainsString(
-            'o.id_grupo IS NOT NULL AND o.id_grupo > 0',
-            $method,
-            'the grouped-assignment read must no longer filter on the frozen column'
         );
     }
 }

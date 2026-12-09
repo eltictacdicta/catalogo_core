@@ -927,7 +927,8 @@ final class CatalogLegacyTableMigrationTest extends TestCase
         $this->assertCount(1, $db->tables['catalogo_opcional_grupo_rel']);
     }
 
-    public function test_grouped_assignments_read_the_bridge(): void
+    /** OPG-11: grouped and loose at once. OPG-08's rewrite deleted 876 real assignments (2026-12-09). */
+    public function test_a_loose_grouped_optional_survives_the_migration(): void
     {
         $tables = $this->baseTables();
         unset(
@@ -945,21 +946,9 @@ final class CatalogLegacyTableMigrationTest extends TestCase
 
         CatalogLegacyTableMigration::migrateIfNeeded($db);
 
-        $inserts = $this->executedContaining($db, 'INSERT IGNORE INTO catalogo_articulo_opcional_grupo');
-        $this->assertNotEmpty($inserts);
-        $this->assertStringContainsString(
-            'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional',
-            $inserts[0],
-            'the grouped-assignment insert must source membership from the bridge'
-        );
-
-        $deletes = $this->executedContaining($db, 'DELETE ao FROM catalogo_articulo_opcional');
-        $this->assertNotEmpty($deletes);
-        $this->assertStringContainsString(
-            'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional',
-            $deletes[0],
-            'the grouped-assignment delete must source membership from the bridge'
-        );
+        $this->assertSame([], $this->executedContaining($db, 'INSERT IGNORE INTO catalogo_articulo_opcional_grupo'));
+        $this->assertSame([], $this->executedContaining($db, 'DELETE ao FROM catalogo_articulo_opcional'));
+        $this->assertCount(1, $db->tables['catalogo_articulo_opcional'], 'the loose assignment is kept');
     }
 
     public function test_versatilidad_tables_are_created_when_missing(): void

@@ -70,7 +70,6 @@ final class CatalogLegacyTableMigration
         self::syncOptionalGroupColumns($db);
         self::syncArticuloOpcionalGrupoTable($db);
         self::migrateOpcionalGroupRelations($db);
-        self::migrateGroupedOptionalAssignments($db);
         self::syncObligatorioColumns($db);
         self::syncOpcionalVersatilidad($db);
         self::syncCodigoExternoColumns($db);
@@ -517,52 +516,10 @@ final class CatalogLegacyTableMigration
         return (bool) $data;
     }
 
-    /**
-     * Convierte asignaciones directas artículo↔opcional agrupado en artículo↔grupo
-     * y elimina relaciones directas inválidas.
-     *
-     * Reads the M:N bridge (not the frozen `id_grupo` column), so an opcional
-     * in two groups propagates the article to both groups.
-     */
-    private static function migrateGroupedOptionalAssignments(\fs_db2 $db): void
-    {
-        if (!self::tableExists($db, 'catalogo_articulo_opcional')
-            || !self::tableExists($db, 'catalogo_opcionales')
-            || !self::tableExists($db, 'catalogo_articulo_opcional_grupo')
-            || !self::tableExists($db, 'catalogo_opcional_grupo_rel')) {
-            return;
-        }
-
-        if (self::isPostgres($db)) {
-            $db->exec(
-                'INSERT INTO catalogo_articulo_opcional_grupo (referencia, id_grupo) '
-                . 'SELECT DISTINCT ao.referencia, r.id_grupo '
-                . 'FROM catalogo_articulo_opcional ao '
-                . 'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional '
-                . 'ON CONFLICT (referencia, id_grupo) DO NOTHING;'
-            );
-        } else {
-            $db->exec(
-                'INSERT IGNORE INTO catalogo_articulo_opcional_grupo (referencia, id_grupo) '
-                . 'SELECT DISTINCT ao.referencia, r.id_grupo '
-                . 'FROM catalogo_articulo_opcional ao '
-                . 'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional;'
-            );
-        }
-
-        if (self::isPostgres($db)) {
-            $db->exec(
-                'DELETE FROM catalogo_articulo_opcional ao '
-                . 'USING catalogo_opcional_grupo_rel r '
-                . 'WHERE ao.id_opcional = r.id_opcional;'
-            );
-        } else {
-            $db->exec(
-                'DELETE ao FROM catalogo_articulo_opcional ao '
-                . 'INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = ao.id_opcional;'
-            );
-        }
-    }
+    // migrateGroupedOptionalAssignments() (OPG-08) se eliminó el 2026-12-09: convertía
+    // cada suelto de un opcional agrupado en el grupo entero asignado al artículo y
+    // borraba el suelto. Contradice OPG-11 (agrupado y suelto a la vez) y, al correr
+    // en el chequeo de arranque, borró 876 asignaciones reales. No reintroducir.
 
     /**
      * Crea la tabla de grupos y añade id_grupo a opcionales en instalaciones existentes.
