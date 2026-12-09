@@ -59,8 +59,9 @@ final class OpcionalesListaViewTest extends TestCase
             public int $cantidad_min = 1;
             public bool $obligatorio_en_articulo = false;
             public function __construct(public int $id, public string $nombre) { $this->codigo = 'C' . $id; }
-            public function etiqueta_precio_base(): string { return '10,00'; }
             public function precio_para_articulo(): float { return 12.0; }
+            public function es_precio_porcentaje(): bool { return $this->id === 40; }
+            public function etiqueta_precio_lista(): string { return '10%'; }
         };
     }
 
@@ -108,6 +109,32 @@ final class OpcionalesListaViewTest extends TestCase
         $this->assertSame(2, substr_count($html, 'catalogo-configurador-lista-del-configurador'));
         $this->assertStringContainsString('index.php?page=ventas_configurador&amp;id=1', $html);
         $this->assertStringContainsString('title="115V/60Hz"', $html, 'what a rule hides is counted, named on hover');
+    }
+
+    public function test_one_price_column_and_every_row_fits_it(): void
+    {
+        $html = $this->render($this->desglose(), [3 => $this->directoGrupo(3, 'Parrilla')], [10 => $this->directoOpcional(10, 'Esterilizador')]);
+
+        $this->assertSame(6, preg_match_all('#<th[ >]#', (string) strstr(strstr($html, '<thead>'), '</thead>', true)));
+        $this->assertStringNotContainsString('optional-calculated-price', $html);
+        preg_match('#<tr class="cfg-fila-suelto">\s*<td>\s*Esterilizador.*?</tr>#s', $html, $fila);
+        $this->assertStringContainsString('12,00', $fila[0], 'the price this article pays');
+        $this->assertStringNotContainsString('10,00', $fila[0], 'not the base price beside it');
+
+        preg_match_all('#<tr[^>]*>(.*?)</tr>#s', (string) strstr($html, '<tbody>'), $filas);
+        foreach ($filas[1] as $fila) {
+            preg_match_all('#<td(?:[^>]*colspan="(\d+)")?[^>]*>#', $fila, $celdas);
+            $ancho = array_sum(array_map(static fn (string $c): int => $c === '' ? 1 : (int) $c, $celdas[1]));
+            $this->assertSame(6, $ancho, 'row width: ' . substr(trim(strip_tags($fila)), 0, 40));
+        }
+    }
+
+    public function test_a_percentage_price_shows_the_percentage_under_the_amount(): void
+    {
+        $html = $this->render(['elementos' => []], [], [], ['opcionales_sin_desglose' => [$this->directoOpcional(40, 'Pintura')]]);
+
+        $this->assertStringContainsString('12,00', $html);
+        $this->assertStringContainsString('10%', $html);
     }
 
     public function test_assigned_items_the_configurator_does_not_show_still_get_a_row(): void

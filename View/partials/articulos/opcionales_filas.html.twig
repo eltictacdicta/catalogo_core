@@ -1,8 +1,10 @@
 {#- Filas de la lista única de opciones del artículo (CFG-35). Cada grupo o
     suelto asignado al artículo lleva aquí sus controles; lo que solo aporta el
     configurador se muestra una vez, con enlace para editarlo allí.
+    Un solo precio: el que cuesta en este artículo (lista por defecto; si va por
+    porcentaje, sobre el PVP del artículo, con el % al lado).
     Las celdas siguen las columnas de la tabla de tab_opcionales:
-    nombre | precio | PVP | mínimo | máximo | obligatorio | acciones. -#}
+    nombre | precio | mínimo | máximo | obligatorio | acciones. -#}
 
 {% macro boton_obligatorio(campo, id, activo, fsc) %}
     {% set accion = campo == 'grupo' ? 'toggle_obligatorio_grupo' : 'toggle_obligatorio_opcional' %}
@@ -22,7 +24,7 @@
     {% set codigo = grupo ? grupo.codigo : directo.codigo %}
     {% set id = grupo ? grupo.id : directo.id %}
     <tr class="active cfg-fila-grupo{% if grupo and not grupo.visible %} text-muted{% endif %}">
-        <td colspan="3">
+        <td colspan="2">
             <strong><a href="index.php?page=ventas_opcional_grupo&amp;id={{ id }}">{{ nombre }}</a></strong>
             <small class="text-muted">{{ codigo }}</small>
             <span class="label label-default">{{ ((grupo ? grupo.exclusivo : directo.exclusivo) ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
@@ -67,7 +69,7 @@
 {#- Opcional de un grupo: solo lectura (se edita en el grupo). -#}
 {% macro fila_miembro(o) %}
     <tr class="cfg-fila-miembro{% if o.deshabilitado %} text-muted{% endif %}">
-        <td colspan="2" style="padding-left: 2em;">{{ o.nombre }}</td>
+        <td style="padding-left: 2em;">{{ o.nombre }}</td>
         <td class="text-right">{{ o.precio|number_format(2, ',', '.') }}</td>
         <td colspan="4"></td>
     </tr>
@@ -128,8 +130,10 @@
                 </div>
             </details>
         </td>
-        <td class="text-right">{{ directo.etiqueta_precio_base() }}</td>
-        <td class="text-right">{{ directo.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}</td>
+        <td class="text-right" style="white-space: nowrap;">
+            {{ directo.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}
+            {% if directo.es_precio_porcentaje() %}<br><small class="text-muted">{{ directo.etiqueta_precio_lista(fsc.lista_precio_defecto) }}</small>{% endif %}
+        </td>
         <td class="text-center">
             <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
                    min="1" max="9999" step="1" name="cantidad_min"
@@ -161,7 +165,6 @@
         </td>
     {% else %}
         <td>{{ nodo.nombre }} <small class="text-muted">{{ nodo.codigo }}</small></td>
-        <td></td>
         <td class="text-right">{{ nodo.precio|number_format(2, ',', '.') }}</td>
         <td colspan="4" class="text-right">{{ _self.del_configurador(nodo.obligatorio, url_configurador) }}</td>
     {% endif %}
@@ -172,7 +175,7 @@
 {% macro fila_ocultos(ocultos) %}
     {% if ocultos is not empty %}
     <tr class="cfg-fila-ocultos">
-        <td colspan="7" style="padding-left: 2em;">
+        <td colspan="6" style="padding-left: 2em;">
             <small class="text-muted" title="{{ ocultos|map(o => o.nombre)|join(', ') }}">
                 {{ trans('catalogo-configurador-desglose-ocultos', {'%n%': ocultos|length}) }}
             </small>

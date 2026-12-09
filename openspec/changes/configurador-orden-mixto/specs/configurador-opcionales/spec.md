@@ -39,6 +39,9 @@ MUST llevar sus controles (unidades, mínimo/máximo, obligatorio, composición,
 quitar) en esa misma fila; lo que solo aporta el configurador MUST indicarlo y
 enlazar al configurador. Lo asignado que el desglose no muestra (grupo sin
 opcionales activos, opcional inactivo) MUST seguir apareciendo con sus controles.
+La lista MUST tener una sola columna de precio: lo que cuesta en este artículo
+con la lista por defecto (si va por porcentaje, sobre el PVP del artículo, con
+el porcentaje debajo).
 Los selectores de «Añadir grupo» y «Añadir opcional suelto» MUST poder filtrarse
 por código o nombre, sin jQuery.
 
