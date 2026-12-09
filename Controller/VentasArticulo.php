@@ -122,6 +122,18 @@ class VentasArticulo extends PageController
     /** @var array<string, mixed>|null desglose del configurador para este artículo (CFG-34) */
     public ?array $desglose_configurador = null;
 
+    /** @var array<int, object> grupos asignados al artículo, por id (controles de la lista única, CFG-35) */
+    public array $grupos_directos = [];
+
+    /** @var array<int, object> sueltos asignados al artículo, por id */
+    public array $opcionales_directos = [];
+
+    /** @var list<object> asignados que el desglose no muestra (grupo sin opcionales activos, opcional inactivo) */
+    public array $grupos_sin_desglose = [];
+
+    /** @var list<object> */
+    public array $opcionales_sin_desglose = [];
+
     /** @var array<int, int> id_opcional => máximo por producto de los sueltos */
     public array $cantidades_max = [];
     /** @var array<int, ?int> id_opcional => mínimo por producto de los sueltos (null = se hereda) */
@@ -1658,19 +1670,21 @@ class VentasArticulo extends PageController
         $this->configurador_articulo = $modelo->de_articulo((string) $this->articulo->referencia) ?: null;
         $this->heredados_grupos = [];
         $this->heredados_sueltos = [];
+        $this->desglose_configurador = null;
+        try {
+            // Lista única de la pestaña (CFG-34/35): lo que ve el artículo, en el orden del configurador.
+            $this->desglose_configurador = (new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorService())
+                ->evaluar((string) $this->articulo->referencia, '', []);
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] desglose del configurador: ' . $e->getMessage());
+        }
+        $this->marcar_directos();
         if ($this->configurador_articulo === null) {
             return;
         }
 
         $directosGrupo = array_map(static fn ($g): int => (int) $g->id, $this->articulo_grupos);
         $directosSuelto = array_map(static fn ($o): int => (int) $o->id, $this->articulo_opcionales);
-        try {
-            // Lo que ve el artículo: grupos y sueltos en orden, con lo oculto por reglas (CFG-34).
-            $this->desglose_configurador = (new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorService())
-                ->evaluar((string) $this->articulo->referencia, '', []);
-        } catch (\Throwable $e) {
-            error_log('[catalogo_core] desglose del configurador: ' . $e->getMessage());
-        }
         $this->heredados_grupos = array_values(array_filter(
             $this->configurador_articulo->grupos(),
             static fn (array $g): bool => !in_array((int) $g['id_grupo'], $directosGrupo, true)
@@ -1679,6 +1693,25 @@ class VentasArticulo extends PageController
             $this->configurador_articulo->opcionales(),
             static fn (array $o): bool => !in_array((int) $o['id_opcional'], $directosSuelto, true)
         ));
+    }
+
+    /**
+     * Mapas de lo asignado directamente y lo que el desglose no muestra, para
+     * que todo lo editable salga una sola vez en la lista única (CFG-35).
+     */
+    private function marcar_directos(): void
+    {
+        $this->grupos_directos = [];
+        $this->opcionales_directos = [];
+        foreach ($this->articulo_grupos as $g) {
+            $this->grupos_directos[(int) $g->id] = $g;
+        }
+        foreach ($this->articulo_opcionales as $o) {
+            $this->opcionales_directos[(int) $o->id] = $o;
+        }
+        [$enGrupos, $enSueltos] = \FSFramework\Plugins\catalogo_core\Services\ConfiguradorEvaluador::ids_del_desglose($this->desglose_configurador);
+        $this->grupos_sin_desglose = array_values(array_diff_key($this->grupos_directos, $enGrupos));
+        $this->opcionales_sin_desglose = array_values(array_diff_key($this->opcionales_directos, $enSueltos));
     }
 
     private function setConfigurador(Request $request): void

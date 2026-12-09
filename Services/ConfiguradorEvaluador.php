@@ -598,4 +598,25 @@ final class ConfiguradorEvaluador
 
         return [$lineas, round($total, 2), $valores];
     }
+
+    /**
+     * @param ?array<string, mixed> $desglose
+     * @return array{0: array<int, true>, 1: array<int, true>} ids de grupos y de sueltos que pinta el desglose
+     */
+    public static function ids_del_desglose(?array $desglose): array
+    {
+        $grupos = [];
+        $sueltos = [];
+        foreach ((array) ($desglose['elementos'] ?? []) as $e) {
+            if (($e['tipo'] ?? '') === 'grupo') {
+                $grupos[(int) $e['grupo']['id']] = true;
+            } else {
+                foreach ((array) ($e['opcionales'] ?? []) as $o) {
+                    $sueltos[(int) $o['id']] = true;
+                }
+            }
+        }
+
+        return [$grupos, $sueltos];
+    }
 }

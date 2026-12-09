@@ -96,14 +96,17 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
     public function test_tab_mutations_post_and_simulator_gets(): void
     {
         $tab = (string) file_get_contents(self::TAB);
+        // CFG-35: the row controls live in the single-list partials the tab includes.
+        $filas = (string) file_get_contents(dirname(self::TAB) . '/opcionales_filas.html.twig');
+        $this->assertStringContainsString("include '@catalogo_core/partials/articulos/opcionales_lista.html.twig'", $tab);
 
         foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion', 'set_configurador', 'set_rango_grupo', 'set_cantidad_min_opcional'] as $accion) {
-            $this->assertMatchesRegularExpression('/hx-post="[^"]*"[^>]*' . $accion . '/s', $tab, $accion);
+            $this->assertMatchesRegularExpression('/hx-post="[^"]*"[^>]*' . $accion . '/s', $tab . $filas, $accion);
         }
         $this->assertStringContainsString('partial=configurador_simulador', $tab);
         $this->assertMatchesRegularExpression('/id="configurador-simulador"\s+hx-get=/', $tab);
         $this->assertStringContainsString('id="opcionales"', $tab, 'the tab keeps its id and endpoints');
-        $this->assertStringNotContainsString('hx-on::', $tab);
+        $this->assertStringNotContainsString('hx-on::', $tab . $filas);
         $this->assertStringContainsString('{% if fsc.opcionales_pane_activo %} active{% endif %}', $tab, 'a swapped pane stays visible');
         $this->assertStringContainsString('$this->opcionales_pane_activo = true;', $this->methodSource('respondHtmx'));
     }

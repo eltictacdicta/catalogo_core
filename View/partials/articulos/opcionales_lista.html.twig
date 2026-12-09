@@ -1,0 +1,47 @@
+{#- Lista única de opciones del artículo (CFG-35): lo que ve el artículo en el
+    orden del configurador; lo asignado al artículo lleva sus controles en la
+    misma fila, lo del configurador sale una vez y se edita allí. -#}
+{% import '@catalogo_core/partials/articulos/opcionales_filas.html.twig' as filas %}
+{% set url_cfg = fsc.configurador_articulo ? fsc.configurador_articulo.url() : null %}
+<h4>
+    {% if fsc.configurador_articulo %}{{ trans('catalogo-configurador-desglose-titulo', {'%codigo%': fsc.configurador_articulo.codigo}) }}{% else %}{{ 'catalogo-configurador-lista-titulo'|trans }}{% endif %}
+</h4>
+<div id="opcionales-lista" class="table-responsive">
+    <table class="table table-condensed cfg-lista">
+        <thead>
+            <tr>
+                <th>{{ 'optional-name'|trans }}</th>
+                <th class="text-right">{{ 'price'|trans }}</th>
+                <th class="text-right">{{ 'optional-calculated-price'|trans }}</th>
+                <th class="text-center">{{ 'catalogo-configuradores-minimo'|trans }}</th>
+                <th class="text-center">{{ 'catalogo-configurador-maximo'|trans }}</th>
+                <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
+                <th class="text-right">{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for e in fsc.desglose_configurador.elementos ?? [] %}
+            {% if e.tipo == 'grupo' %}
+                {% set g = e.grupo %}
+                {{ filas.fila_grupo(g, fsc.grupos_directos[g.id] ?? null, fsc, url_cfg) }}
+                {% if g.visible %}
+                    {% for o in g.opcionales|filter(o => o.visible) %}{{ filas.fila_miembro(o) }}{% endfor %}
+                    {{ filas.fila_ocultos(g.opcionales|filter(o => not o.visible)) }}
+                {% endif %}
+            {% else %}
+                {% for o in e.opcionales %}
+                    {% set directo = fsc.opcionales_directos[o.id] ?? null %}
+                    {% if o.visible or directo %}{{ filas.fila_suelto(o, directo, fsc, url_cfg, null) }}{% endif %}
+                {% endfor %}
+                {{ filas.fila_ocultos(e.opcionales|filter(o => not o.visible and fsc.opcionales_directos[o.id] is not defined)) }}
+            {% endif %}
+        {% endfor %}
+        {% for g in fsc.grupos_sin_desglose %}{{ filas.fila_grupo(null, g, fsc, url_cfg) }}{% endfor %}
+        {% for o in fsc.opcionales_sin_desglose %}{{ filas.fila_suelto(null, o, fsc, url_cfg, 'catalogo-configurador-lista-sin-desglose'|trans) }}{% endfor %}
+        {% if fsc.desglose_configurador.elementos ?? [] is empty and fsc.grupos_sin_desglose is empty and fsc.opcionales_sin_desglose is empty %}
+            <tr><td colspan="7" class="text-muted">{{ 'catalogo-configurador-sin-opciones'|trans }}</td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    <p class="help-block small">{{ 'catalogo-configurador-lista-ayuda'|trans }}</p>
+</div>

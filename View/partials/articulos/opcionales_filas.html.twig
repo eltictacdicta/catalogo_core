@@ -1,0 +1,182 @@
+{#- Filas de la lista única de opciones del artículo (CFG-35). Cada grupo o
+    suelto asignado al artículo lleva aquí sus controles; lo que solo aporta el
+    configurador se muestra una vez, con enlace para editarlo allí.
+    Las celdas siguen las columnas de la tabla de tab_opcionales:
+    nombre | precio | PVP | mínimo | máximo | obligatorio | acciones. -#}
+
+{% macro boton_obligatorio(campo, id, activo, fsc) %}
+    {% set accion = campo == 'grupo' ? 'toggle_obligatorio_grupo' : 'toggle_obligatorio_opcional' %}
+    {% set clave = campo == 'grupo' ? 'id_grupo' : 'id_opcional' %}
+    <button type="button" class="btn btn-xs {{ activo ? 'btn-warning' : 'btn-default' }}"
+            hx-post="{{ fsc.url() }}"
+            hx-vals='{"{{ accion }}": "1", "{{ clave }}": "{{ id }}", "obligatorio": "{{ activo ? "0" : "1" }}"}'
+            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+            title="{{ 'optional-required-tpv-help'|trans }}">
+        <span class="label {{ activo ? 'label-warning' : 'label-default' }}">{{ (activo ? 'optional-required-tpv-yes' : 'optional-required-tpv-no')|trans }}</span>
+    </button>
+{% endmacro %}
+
+{#- Cabecera de un grupo. `grupo` = nodo del desglose (o null); `directo` = grupo asignado al artículo (o null). -#}
+{% macro fila_grupo(grupo, directo, fsc, url_configurador) %}
+    {% set nombre = grupo ? grupo.nombre : directo.nombre %}
+    {% set codigo = grupo ? grupo.codigo : directo.codigo %}
+    {% set id = grupo ? grupo.id : directo.id %}
+    <tr class="active cfg-fila-grupo{% if grupo and not grupo.visible %} text-muted{% endif %}">
+        <td colspan="3">
+            <strong><a href="index.php?page=ventas_opcional_grupo&amp;id={{ id }}">{{ nombre }}</a></strong>
+            <small class="text-muted">{{ codigo }}</small>
+            <span class="label label-default">{{ ((grupo ? grupo.exclusivo : directo.exclusivo) ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
+            {% if grupo and not grupo.visible %}<em>{{ 'catalogo-configurador-desglose-grupo-oculto'|trans }}</em>{% endif %}
+            {% if not grupo %}<em>{{ 'catalogo-configurador-lista-sin-opcionales'|trans }}</em>{% endif %}
+        </td>
+        {% if directo %}
+            {% set rango = fsc.rangos_grupo[directo.id] ?? [null, null] %}
+            <td colspan="2" class="text-center" style="white-space: nowrap;">
+                <span id="rango_grupo_{{ directo.id }}">
+                    <input type="number" class="form-control input-sm" style="width: 4.5em; display: inline-block;" min="0" name="cantidad_min"
+                           value="{{ rango[0] }}" placeholder="{{ directo.cantidad_min ?? '·' }}" aria-label="{{ 'catalogo-configuradores-unidades-min'|trans }}"/>
+                    –
+                    <input type="number" class="form-control input-sm" style="width: 4.5em; display: inline-block;" min="1" name="cantidad_max"
+                           value="{{ rango[1] }}" placeholder="{{ directo.cantidad_max ?? '·' }}" aria-label="{{ 'catalogo-configuradores-unidades-max'|trans }}"/>
+                </span>
+                <button type="button" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"set_rango_grupo": "1", "id_grupo": "{{ directo.id }}"}'
+                        hx-include="#rango_grupo_{{ directo.id }}, closest form"
+                        hx-target="#opcionales" hx-swap="outerHTML">
+                    <span class="glyphicon glyphicon-floppy-disk"></span>
+                </button>
+            </td>
+            <td class="text-center">{{ _self.boton_obligatorio('grupo', directo.id, directo.obligatorio_en_articulo, fsc) }}</td>
+            <td class="text-right">
+                <button type="button" class="btn btn-xs btn-danger"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"remove_grupo_articulo": "1", "id_grupo": "{{ directo.id }}"}'
+                        hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                        hx-confirm="{{ 'remove-optional-group-from-article-confirm'|trans|default('¿Quitar este grupo del artículo?') }}"
+                        title="{{ 'remove-optional-group'|trans }}">
+                    <span class="glyphicon glyphicon-trash"></span>
+                </button>
+            </td>
+        {% else %}
+            <td colspan="4" class="text-right">{{ _self.del_configurador(grupo.obligatorio, url_configurador) }}</td>
+        {% endif %}
+    </tr>
+{% endmacro %}
+
+{#- Opcional de un grupo: solo lectura (se edita en el grupo). -#}
+{% macro fila_miembro(o) %}
+    <tr class="cfg-fila-miembro{% if o.deshabilitado %} text-muted{% endif %}">
+        <td colspan="2" style="padding-left: 2em;">{{ o.nombre }}</td>
+        <td class="text-right">{{ o.precio|number_format(2, ',', '.') }}</td>
+        <td colspan="4"></td>
+    </tr>
+{% endmacro %}
+
+{% macro del_configurador(obligatorio, url_configurador) %}
+    {% if obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
+    <small class="text-muted">{{ 'catalogo-configurador-lista-del-configurador'|trans }}</small>
+    {% if url_configurador %}<a class="btn btn-xs btn-link" href="{{ url_configurador }}">{{ 'catalogo-configuradores-editar'|trans }}</a>{% endif %}
+{% endmacro %}
+
+{#- Suelto. `nodo` = del desglose (o null); `directo` = opcional asignado al artículo (o null). -#}
+{% macro fila_suelto(nodo, directo, fsc, url_configurador, nota) %}
+    {% set oculto = nodo and not nodo.visible %}
+    <tr class="cfg-fila-suelto{% if oculto %} text-muted{% endif %}">
+    {% if directo %}
+        {% set composicion = fsc.composiciones[directo.id] ?? null %}
+        <td>
+            {{ directo.nombre }} <small class="text-muted">{{ directo.codigo }}</small>
+            {% if oculto %}<em>{{ 'catalogo-configurador-lista-oculto-regla'|trans }}</em>{% endif %}
+            {% if nota %}<div class="small text-muted"><em>{{ nota }}</em></div>{% endif %}
+            {% if composicion %}
+            <div class="small text-muted">
+                {% if composicion.tipo == 'lote' %}
+                <span class="label label-info">{{ 'optional-composition-lot'|trans }}</span>
+                {% for pieza in composicion.componentes %}{{ pieza.cantidad }} × {{ pieza.referencia }}{% if not loop.last %} + {% endif %}{% endfor %}
+                <button type="button" class="btn btn-link btn-xs"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"desglosar_lote": "1", "id_opcional": "{{ directo.id }}"}'
+                        hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                        hx-confirm="{{ 'optional-composition-break-confirm'|trans }}">{{ 'optional-composition-break'|trans }}</button>
+                {% else %}
+                <span class="label label-default">{{ 'optional-composition-alternative'|trans }}</span>
+                {% for pieza in composicion.componentes %}{{ pieza.referencia }}{% if not loop.last %} / {% endif %}{% endfor %}
+                <button type="button" class="btn btn-link btn-xs"
+                        hx-post="{{ fsc.url() }}"
+                        hx-vals='{"convertir_alternativa": "1", "id_opcional": "{{ directo.id }}"}'
+                        hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                        hx-confirm="{{ 'optional-composition-group-confirm'|trans }}">{{ 'optional-composition-group'|trans }}</button>
+                {% endif %}
+            </div>
+            {% endif %}
+            <details class="small">
+                <summary class="text-muted" style="cursor: pointer;">{{ (composicion ? 'optional-composition-edit' : 'optional-composition-add')|trans }}</summary>
+                <div class="form-inline" style="margin-top: 4px;">
+                    <select class="form-control input-sm" name="composicion_tipo_{{ directo.id }}" aria-label="{{ 'optional-composition-type'|trans }}">
+                        <option value="lote"{% if not composicion or composicion.tipo == 'lote' %} selected{% endif %}>{{ 'optional-composition-lot'|trans }}</option>
+                        <option value="alternativa"{% if composicion and composicion.tipo == 'alternativa' %} selected{% endif %}>{{ 'optional-composition-alternative'|trans }}</option>
+                    </select>
+                    <input type="text" class="form-control input-sm" style="width: 18em;"
+                           name="composicion_texto_{{ directo.id }}"
+                           value="{% if composicion %}{% for pieza in composicion.componentes %}{{ pieza.referencia }}={{ pieza.cantidad }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}"
+                           placeholder="705X16=2, 705X17=2" aria-label="{{ 'optional-composition-pieces'|trans }}"/>
+                    <button type="button" class="btn btn-default btn-xs"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"editar_composicion": "1", "id_opcional": "{{ directo.id }}"}'
+                            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML">{{ 'save'|trans }}</button>
+                </div>
+            </details>
+        </td>
+        <td class="text-right">{{ directo.etiqueta_precio_base() }}</td>
+        <td class="text-right">{{ directo.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}</td>
+        <td class="text-center">
+            <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                   min="1" max="9999" step="1" name="cantidad_min"
+                   value="{{ fsc.cantidades_min[directo.id] ?? '' }}" placeholder="{{ directo.cantidad_min }}"
+                   aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"
+                   hx-post="{{ fsc.url() }}" hx-trigger="change"
+                   hx-vals='{"set_cantidad_min_opcional": "1", "id_opcional": "{{ directo.id }}"}'
+                   hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"/>
+        </td>
+        <td class="text-center">
+            <input type="number" class="form-control input-sm" style="width: 5em; display: inline-block;"
+                   min="1" max="9999" step="1" name="cantidad_max"
+                   value="{{ fsc.cantidades_max[directo.id] ?? 1 }}"
+                   aria-label="{{ 'catalogo-configurador-maximo'|trans }}"
+                   hx-post="{{ fsc.url() }}" hx-trigger="change"
+                   hx-vals='{"set_cantidad_max_opcional": "1", "id_opcional": "{{ directo.id }}"}'
+                   hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"/>
+        </td>
+        <td class="text-center">{{ _self.boton_obligatorio('opcional', directo.id, directo.obligatorio_en_articulo, fsc) }}</td>
+        <td class="text-right">
+            <button type="button" class="btn btn-xs btn-danger"
+                    hx-post="{{ fsc.url() }}"
+                    hx-vals='{"remove_opcional_articulo": "1", "id_opcional": "{{ directo.id }}"}'
+                    hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                    hx-confirm="{{ 'remove-optional-from-article-confirm'|trans|default('¿Quitar este opcional del artículo?') }}"
+                    title="{{ 'remove-optional'|trans }}">
+                <span class="glyphicon glyphicon-trash"></span>
+            </button>
+        </td>
+    {% else %}
+        <td>{{ nodo.nombre }} <small class="text-muted">{{ nodo.codigo }}</small></td>
+        <td></td>
+        <td class="text-right">{{ nodo.precio|number_format(2, ',', '.') }}</td>
+        <td colspan="4" class="text-right">{{ _self.del_configurador(nodo.obligatorio, url_configurador) }}</td>
+    {% endif %}
+    </tr>
+{% endmacro %}
+
+{#- «+N ocultos por regla» de lo que no es del artículo. -#}
+{% macro fila_ocultos(ocultos) %}
+    {% if ocultos is not empty %}
+    <tr class="cfg-fila-ocultos">
+        <td colspan="7" style="padding-left: 2em;">
+            <small class="text-muted" title="{{ ocultos|map(o => o.nombre)|join(', ') }}">
+                {{ trans('catalogo-configurador-desglose-ocultos', {'%n%': ocultos|length}) }}
+            </small>
+        </td>
+    </tr>
+    {% endif %}
+{% endmacro %}

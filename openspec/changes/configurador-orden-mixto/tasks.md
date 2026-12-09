@@ -10,3 +10,4 @@
 - [x] 8 Incidente 2026-12-09: eliminada la migración OPG-08 (ver delta). Datos restaurados en ddev
       desde las reglas `CLS…` del clasificador y los precios por artículo (876 filas, exacto);
       copia previa en `backups/2026-12-09-antes-de-restaurar-tensiones.sql`.
+- [x] 9 Lista única con controles en la fila y buscador en los selectores de añadir (CFG-35).

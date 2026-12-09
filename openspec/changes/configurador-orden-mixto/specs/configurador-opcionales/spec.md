@@ -31,6 +31,19 @@ MUST poder reutilizarse sin precios (`con_precios: false`).
 
 - Test: `plugins/catalogo_core/tests/ConfiguradorDesgloseViewTest.php`
 
+### Requirement: CFG-35 — Lista única de opciones en la ficha
+
+La pestaña de opcionales MUST mostrar una sola lista (la de CFG-34, también sin
+configurador): cada grupo u opcional aparece una vez. Lo asignado al artículo
+MUST llevar sus controles (unidades, mínimo/máximo, obligatorio, composición,
+quitar) en esa misma fila; lo que solo aporta el configurador MUST indicarlo y
+enlazar al configurador. Lo asignado que el desglose no muestra (grupo sin
+opcionales activos, opcional inactivo) MUST seguir apareciendo con sus controles.
+Los selectores de «Añadir grupo» y «Añadir opcional suelto» MUST poder filtrarse
+por código o nombre, sin jQuery.
+
+- Test: `plugins/catalogo_core/tests/OpcionalesListaViewTest.php`, `plugins/catalogo_core/tests/VentasArticuloConfiguradorTabTest.php`
+
 ## REMOVED Requirements
 
 ### Requirement: OPG-08 — migración de sueltos agrupados

@@ -641,6 +641,28 @@ document.addEventListener('alpine:init', function () {
         var ctx = evt && evt.detail ? evt.detail.ctx : null;
         window.Alpine.initTree(ctx && ctx.target ? ctx.target : document.body);
     });
+
+    // Buscador de «Añadir grupo» / «Añadir opcional suelto»: filtra las opciones
+    // del selector por código o nombre y deja elegida la primera que coincide.
+    // Delegado en document, sobrevive a los reemplazos htmx de la pestaña.
+    document.addEventListener('input', function (evt) {
+        var input = evt.target;
+        if (!input || !input.classList || !input.classList.contains('cfg-buscar')) { return; }
+        var select = document.getElementById(input.getAttribute('data-filtra'));
+        if (!select) { return; }
+        var q = input.value.trim().toLowerCase();
+        var primera = null;
+        Array.prototype.forEach.call(select.options, function (opt) {
+            if (opt.value === '') { return; }
+            var ok = q === '' || opt.text.toLowerCase().indexOf(q) !== -1;
+            opt.hidden = !ok;
+            if (ok && primera === null) { primera = opt; }
+        });
+        if (q === '') { select.value = ''; return; }
+        if (select.selectedOptions.length === 0 || select.selectedOptions[0].hidden || select.value === '') {
+            select.value = primera ? primera.value : '';
+        }
+    });
 })();
 </script>
 {% endif %}
