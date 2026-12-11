@@ -50,6 +50,8 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorService.ph
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ArticuloOpcionalAsignacionService.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorAsignacionService.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_articulo.php';
 require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
@@ -60,6 +62,8 @@ use FSFramework\model\catalogo_articulo_familia_estructura;
 use FSFramework\model\catalogo_articulo_opcional;
 use FSFramework\model\catalogo_articulo_opcional_grupo;
 use FSFramework\model\catalogo_configurador;
+use FSFramework\model\catalogo_flujo;
+use FSFramework\model\catalogo_flujo_articulo;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
@@ -121,6 +125,32 @@ class VentasArticulo extends PageController
 
     /** @var array<string, mixed>|null desglose del configurador para este artículo (CFG-34) */
     public ?array $desglose_configurador = null;
+
+    /**
+     * Reglas que aplican al artículo: las del configurador y las de su familia
+     * se ven aquí y se editan donde viven; las propias del artículo se asignan
+     * y quitan desde la pestaña.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $flujos_configurador = [];
+    /** @var list<array<string, mixed>> */
+    public array $flujos_familia = [];
+    /** @var list<array<string, mixed>> */
+    public array $flujos_articulo = [];
+    /** @var list<array<string, mixed>> reglas que se pueden asignar al artículo */
+    public array $flujos_disponibles = [];
+
+    /**
+     * Con configurador, la ficha no edita opciones: lo asignado al artículo se
+     * ve y solo se puede quitar; el resto se edita en el configurador.
+     */
+    public const ACCIONES_SIN_CONFIGURADOR = [
+        'add_opcional_articulo', 'add_grupo_articulo', 'editar_composicion', 'desglosar_lote',
+        'convertir_alternativa', 'toggle_obligatorio_grupo', 'toggle_obligatorio_opcional',
+        'set_cantidad_max_opcional', 'set_cantidad_min_opcional', 'set_rango_grupo',
+        'crear_opcional_rapido', 'copiar_configuracion',
+    ];
 
     /** @var array<int, object> grupos asignados al artículo, por id (controles de la lista única, CFG-35) */
     public array $grupos_directos = [];
@@ -284,7 +314,14 @@ class VentasArticulo extends PageController
         $this->loadTarifarioState();
         $this->loadCatalogData();
 
-        if ($this->request->request->has('add_opcional_articulo')) {
+        $bloqueada = $this->accionBloqueadaPorConfigurador($this->request);
+        if ($bloqueada !== null) {
+            $this->respondAjax(false, $bloqueada);
+        } elseif ($this->request->request->has('add_flujo_articulo')) {
+            $this->flujoArticulo($this->request, true);
+        } elseif ($this->request->request->has('quitar_flujo_articulo')) {
+            $this->flujoArticulo($this->request, false);
+        } elseif ($this->request->request->has('add_opcional_articulo')) {
             $this->addOpcionalArticulo($this->request);
         } elseif ($this->request->request->has('remove_opcional_articulo')) {
             $this->removeOpcionalArticulo($this->request);
@@ -1679,6 +1716,7 @@ class VentasArticulo extends PageController
             error_log('[catalogo_core] desglose del configurador: ' . $e->getMessage());
         }
         $this->marcar_directos();
+        $this->loadFlujos();
         if ($this->configurador_articulo === null) {
             return;
         }
@@ -1712,6 +1750,84 @@ class VentasArticulo extends PageController
         [$enGrupos, $enSueltos] = \FSFramework\Plugins\catalogo_core\Services\ConfiguradorEvaluador::ids_del_desglose($this->desglose_configurador);
         $this->grupos_sin_desglose = array_values(array_diff_key($this->grupos_directos, $enGrupos));
         $this->opcionales_sin_desglose = array_values(array_diff_key($this->opcionales_directos, $enSueltos));
+    }
+
+    /** Reglas del configurador, de la familia y propias del artículo, más las asignables. */
+    private function loadFlujos(): void
+    {
+        $ref = $this->db->var2str((string) $this->articulo->referencia);
+        $this->flujos_configurador = $this->configurador_articulo !== null ? $this->configurador_articulo->flujos() : [];
+        $this->flujos_familia = [];
+        if ((string) ($this->articulo->codfamilia ?? '') !== '') {
+            $this->flujos_familia = $this->filas('SELECT f.id, f.codigo, f.nombre, f.activo FROM catalogo_flujos f'
+                . ' INNER JOIN catalogo_flujo_familias ff ON ff.id_flujo = f.id WHERE ff.codfamilia = '
+                . $this->db->var2str((string) $this->articulo->codfamilia) . ' ORDER BY f.prioridad ASC, f.id ASC;');
+        }
+        $this->flujos_articulo = $this->filas('SELECT f.id, f.codigo, f.nombre, f.activo FROM catalogo_flujos f'
+            . ' INNER JOIN catalogo_flujo_articulos fa ON fa.id_flujo = f.id WHERE fa.referencia = ' . $ref
+            . ' ORDER BY f.prioridad ASC, f.id ASC;');
+        $this->flujos_disponibles = $this->filas('SELECT f.id, f.codigo, f.nombre FROM catalogo_flujos f'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM catalogo_flujo_articulos fa WHERE fa.id_flujo = f.id AND fa.referencia = ' . $ref . ')'
+            . ' ORDER BY f.codigo ASC;');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function filas(string $sql): array
+    {
+        $data = $this->db->select($sql);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Mensaje de error si la petición edita opciones de un artículo con
+     * configurador (solo se permite quitar lo asignado y tocar sus reglas).
+     */
+    private function accionBloqueadaPorConfigurador(Request $request): ?string
+    {
+        $post = $request->request;
+        $accion = null;
+        foreach (self::ACCIONES_SIN_CONFIGURADOR as $nombre) {
+            if ($post->has($nombre)) {
+                $accion = $nombre;
+                break;
+            }
+        }
+        if ($accion === null) {
+            return null;
+        }
+
+        $referencia = (string) $post->get('sreferencia', (string) ($this->articulo->referencia ?? ''));
+        $configurador = $referencia !== '' ? (new catalogo_configurador())->de_articulo($referencia) : false;
+        if (!$configurador) {
+            return null;
+        }
+
+        return 'Este artículo usa el configurador ' . $configurador->codigo
+            . ': sus opcionales se editan en el configurador. Aquí solo puedes quitar lo asignado y cambiar sus reglas.';
+    }
+
+    /** Asigna o quita una regla (flujo) propia del artículo. */
+    private function flujoArticulo(Request $request, bool $asignar): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+
+        $idFlujo = $request->request->getInt($asignar ? 'id_flujo' : 'quitar_flujo_articulo');
+        if ($idFlujo <= 0 || !(new catalogo_flujo())->get($idFlujo)) {
+            $this->respondAjax(false, 'Regla no encontrada.');
+            return;
+        }
+
+        $rel = new catalogo_flujo_articulo();
+        $ok = $asignar ? $rel->add($idFlujo, $referencia) : $rel->remove($idFlujo, $referencia);
+        $this->respondAjax(
+            $ok,
+            $ok ? ($asignar ? 'Regla asignada al artículo.' : 'Regla quitada del artículo.') : 'No se pudo guardar la regla.',
+            ['reload_opcionales_tab' => true]
+        );
     }
 
     private function setConfigurador(Request $request): void

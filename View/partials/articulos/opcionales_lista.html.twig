@@ -47,5 +47,5 @@
         {% endif %}
         </tbody>
     </table>
-    <p class="help-block small">{{ 'catalogo-configurador-lista-ayuda'|trans }}</p>
+    {% if not fsc.configurador_articulo %}<p class="help-block small">{{ 'catalogo-configurador-lista-ayuda'|trans }}</p>{% endif %}
 </div>

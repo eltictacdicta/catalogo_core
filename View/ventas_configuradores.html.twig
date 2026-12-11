@@ -211,54 +211,118 @@
                 </div>
             </form>
 
-            {#- Grupos -#}
+            {#- Contenido: grupos (con sus opcionales en línea) y sueltos. Cada fila
+                guarda con su propio formulario; los campos se asocian con form="…"
+                para que las columnas queden alineadas. -#}
             <div class="panel panel-default">
-                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-groups'|trans }}</h3></div>
+                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-groups'|trans }} <span class="badge">{{ fsc.grupos|length }}</span></h3></div>
                 <div class="panel-body">
-                    <p class="help-block">{{ 'catalogo-configuradores-rango-ayuda'|trans }}</p>
-                    <p class="help-block">{{ 'catalogo-configuradores-orden-ayuda'|trans }}</p>
-                    <table class="table table-condensed">
+                    <p class="help-block small">{{ 'catalogo-configuradores-rango-ayuda'|trans }} {{ 'catalogo-configuradores-orden-ayuda'|trans }}</p>
+                    <div class="table-responsive">
+                    <table class="table table-condensed cfg-tabla">
                         <thead>
                             <tr>
+                                <th style="width: 6em;">{{ 'catalogo-configuradores-orden'|trans }}</th>
                                 <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
+                                <th class="text-right">{{ 'catalogo-configuradores-precio-generico'|trans }}</th>
                                 <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
-                                <th>{{ 'catalogo-configuradores-orden'|trans }}</th>
-                                <th>{{ 'catalogo-configuradores-minimo'|trans }}</th>
-                                <th>{{ 'catalogo-configurador-maximo'|trans }}</th>
-                                <th></th>
+                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configuradores-minimo'|trans }}</th>
+                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configurador-maximo'|trans }}</th>
+                                <th class="text-right">{{ 'actions'|trans }}</th>
                             </tr>
                         </thead>
-                        <tbody>
                         {% for g in fsc.grupos %}
-                            <tr>
-                                <td><a href="index.php?page=ventas_opcional_grupo&amp;id={{ g.id_grupo }}">{{ g.nombre }}</a> <small class="text-muted">{{ g.codigo }}</small></td>
-                                <td colspan="4">
-                                    <form method="post" action="{{ url }}" class="form-inline">
+                        {% set fid = 'fg' ~ g.id_grupo %}
+                        {% set compartido = fsc.grupo_compartido[g.id_grupo] ?? 0 %}
+                        <tbody class="cfg-grupo">
+                            <tr class="active">
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="orden" value="{{ g.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/></td>
+                                <td>
+                                    <strong><a href="index.php?page=ventas_opcional_grupo&amp;id={{ g.id_grupo }}" title="{{ 'catalogo-configuradores-editar-grupo'|trans }}">{{ g.nombre }}</a></strong>
+                                    <small class="text-muted">{{ g.codigo }}</small>
+                                    <span class="badge">{{ (fsc.miembros[g.id_grupo] ?? [])|length }}</span>
+                                    {% if compartido > 0 %}<span class="label label-warning" title="{{ 'catalogo-configuradores-grupo-compartido-help'|trans }}">{{ trans('catalogo-configuradores-grupo-compartido', {'%n%': compartido}) }}</span>{% endif %}
+                                </td>
+                                <td></td>
+                                <td class="text-center"><input type="checkbox" form="{{ fid }}" name="obligatorio" value="1"{% if g.obligatorio %} checked{% endif %} aria-label="{{ 'optional-required-tpv'|trans }}"/></td>
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="cantidad_min" min="0" value="{{ g.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/></td>
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="cantidad_max" min="1" value="{{ g.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/></td>
+                                <td class="text-right" style="white-space: nowrap;">
+                                    <form id="{{ fid }}" method="post" action="{{ url }}" style="display:inline;">
                                         {{ csrf_field() }}
                                         <input type="hidden" name="set_grupo" value="1"/>
                                         <input type="hidden" name="id_grupo" value="{{ g.id_grupo }}"/>
-                                        <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"{% if g.obligatorio %} checked{% endif %}/> {{ 'optional-required-tpv'|trans }}</label>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="orden" value="{{ g.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_min" min="0" value="{{ g.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_max" min="1" value="{{ g.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/>
-                                        <button type="submit" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>
+                                        <button type="submit" class="btn btn-xs btn-primary" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>
                                     </form>
-                                </td>
-                                <td class="text-right">
                                     <form method="post" action="{{ url }}" style="display:inline;">
                                         {{ csrf_field() }}
                                         <input type="hidden" name="quitar_grupo" value="{{ g.id_grupo }}"/>
-                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'delete'|trans }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'catalogo-configuradores-quitar-grupo'|trans }}"
+                                                onclick="return confirm('{{ 'catalogo-configuradores-quitar-grupo-confirm'|trans|e('js') }}');">
+                                            <span class="glyphicon glyphicon-remove"></span>
+                                        </button>
                                     </form>
                                 </td>
                             </tr>
-                        {% endfor %}
+                            {% for m in fsc.miembros[g.id_grupo] ?? [] %}
+                            <tr class="cfg-miembro{% if not m.activo %} text-muted{% endif %}">
+                                <td></td>
+                                <td style="padding-left: 2em;">
+                                    <a href="index.php?page=tarif_opcional_edit&amp;id={{ m.id }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}">{{ m.nombre }}</a>
+                                    <small class="text-muted">{{ m.codigo }}</small>
+                                    {% if not m.activo %}<small>({{ 'inactive'|trans }})</small>{% endif %}
+                                </td>
+                                <td class="text-right">{{ fsc.precios[m.id] ?? '' }}</td>
+                                <td colspan="3"></td>
+                                <td class="text-right" style="white-space: nowrap;">
+                                    <a class="btn btn-xs btn-default" href="index.php?page=tarif_opcional_edit&amp;id={{ m.id }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}"><span class="glyphicon glyphicon-pencil"></span></a>
+                                    <form method="post" action="{{ url }}" style="display:inline;">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="id_grupo" value="{{ g.id_grupo }}"/>
+                                        <input type="hidden" name="quitar_miembro_grupo" value="{{ m.id }}"/>
+                                        <button type="submit" class="btn btn-xs btn-default" title="{{ 'catalogo-configuradores-quitar-del-grupo'|trans }}"
+                                                onclick="return confirm('{{ (compartido > 0 ? trans('catalogo-configuradores-quitar-del-grupo-compartido-confirm', {'%n%': compartido}) : 'catalogo-configuradores-quitar-del-grupo-confirm'|trans)|e('js') }}');">
+                                            <span class="glyphicon glyphicon-minus"></span>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr class="cfg-miembro"><td></td><td colspan="6" class="text-muted" style="padding-left: 2em;"><em>{{ 'catalogo-configuradores-grupo-vacio'|trans }}</em></td></tr>
+                            {% endfor %}
+                            <tr class="cfg-miembro">
+                                <td></td>
+                                <td colspan="6" style="padding-left: 2em;">
+                                    <form method="post" action="{{ url }}" class="form-inline">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="add_miembro_grupo" value="1"/>
+                                        <input type="hidden" name="id_grupo" value="{{ g.id_grupo }}"/>
+                                        <input type="search" class="form-control input-sm cfg-buscar" data-filtra="cfg_miembro_{{ g.id_grupo }}" autocomplete="off"
+                                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+                                        <select class="form-control input-sm cfg-opcionales" id="cfg_miembro_{{ g.id_grupo }}" name="id_opcional" required
+                                                style="max-width: 28em;" aria-label="{{ 'catalogo-configuradores-anadir-al-grupo'|trans }}">
+                                            <option value="">{{ 'catalogo-configuradores-anadir-al-grupo'|trans }}…</option>
+                                        </select>
+                                        <button type="submit" class="btn btn-xs btn-success"{% if compartido > 0 %}
+                                                onclick="return confirm('{{ trans('catalogo-configuradores-anadir-al-grupo-compartido-confirm', {'%n%': compartido})|e('js') }}');"{% endif %}>
+                                            <span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
                         </tbody>
+                        {% else %}
+                        <tbody><tr><td colspan="7" class="text-muted">{{ 'catalogo-configuradores-sin-grupos'|trans }}</td></tr></tbody>
+                        {% endfor %}
                     </table>
+                    </div>
                     <form method="post" action="{{ url }}" class="form-inline">
                         {{ csrf_field() }}
                         <input type="hidden" name="set_grupo" value="1"/>
-                        <select class="form-control" name="id_grupo" required aria-label="{{ 'add-optional-group'|trans }}">
+                        <label for="cfg_nuevo_grupo">{{ 'add-optional-group'|trans }}</label>
+                        <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_grupo" autocomplete="off"
+                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+                        <select class="form-control" id="cfg_nuevo_grupo" name="id_grupo" required style="max-width: 28em;">
                             {% for g in fsc.todos_grupos %}<option value="{{ g.id }}">{{ g.nombre }} ({{ g.codigo }})</option>{% endfor %}
                         </select>
                         <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
@@ -267,42 +331,66 @@
                 </div>
             </div>
 
-            {#- Opcionales sueltos -#}
             <div class="panel panel-default">
-                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-loose'|trans }}</h3></div>
+                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-loose'|trans }} <span class="badge">{{ fsc.opcionales|length }}</span></h3></div>
                 <div class="panel-body">
-                    <table class="table table-condensed">
+                    <div class="table-responsive">
+                    <table class="table table-condensed table-hover cfg-tabla">
+                        <thead>
+                            <tr>
+                                <th style="width: 6em;">{{ 'catalogo-configuradores-orden'|trans }}</th>
+                                <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
+                                <th class="text-right">{{ 'catalogo-configuradores-precio-generico'|trans }}</th>
+                                <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
+                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configuradores-minimo'|trans }}</th>
+                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configurador-maximo'|trans }}</th>
+                                <th class="text-right">{{ 'actions'|trans }}</th>
+                            </tr>
+                        </thead>
                         <tbody>
                         {% for o in fsc.opcionales %}
+                            {% set fid = 'fo' ~ o.id_opcional %}
                             <tr>
-                                <td>{{ o.nombre }} <small class="text-muted">{{ o.codigo }}</small></td>
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="orden" value="{{ o.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/></td>
                                 <td>
-                                    <form method="post" action="{{ url }}" class="form-inline">
+                                    <a href="index.php?page=tarif_opcional_edit&amp;id={{ o.id_opcional }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}">{{ o.nombre }}</a>
+                                    <small class="text-muted">{{ o.codigo }}</small>
+                                </td>
+                                <td class="text-right">{{ fsc.precios[o.id_opcional] ?? '' }}</td>
+                                <td class="text-center"><input type="checkbox" form="{{ fid }}" name="obligatorio" value="1"{% if o.obligatorio %} checked{% endif %} aria-label="{{ 'optional-required-tpv'|trans }}"/></td>
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="cantidad_min" min="0" value="{{ o.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/></td>
+                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="cantidad_max" min="1" value="{{ o.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/></td>
+                                <td class="text-right" style="white-space: nowrap;">
+                                    <a class="btn btn-xs btn-default" href="index.php?page=tarif_opcional_edit&amp;id={{ o.id_opcional }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}"><span class="glyphicon glyphicon-pencil"></span></a>
+                                    <form id="{{ fid }}" method="post" action="{{ url }}" style="display:inline;">
                                         {{ csrf_field() }}
                                         <input type="hidden" name="set_opcional" value="1"/>
                                         <input type="hidden" name="id_opcional" value="{{ o.id_opcional }}"/>
-                                        <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"{% if o.obligatorio %} checked{% endif %}/> {{ 'optional-required-tpv'|trans }}</label>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="orden" value="{{ o.orden }}" placeholder="{{ 'catalogo-configuradores-orden'|trans }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_min" min="0" value="{{ o.cantidad_min }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configuradores-minimo'|trans }}"/>
-                                        <input type="number" class="form-control input-sm" style="width: 5em;" name="cantidad_max" min="1" value="{{ o.cantidad_max }}" placeholder="{{ 'catalogo-configuradores-hereda'|trans }}" aria-label="{{ 'catalogo-configurador-maximo'|trans }}"/>
-                                        <button type="submit" class="btn btn-xs btn-default" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>
+                                        <button type="submit" class="btn btn-xs btn-primary" title="{{ 'save'|trans }}"><span class="glyphicon glyphicon-floppy-disk"></span></button>
                                     </form>
-                                </td>
-                                <td class="text-right">
                                     <form method="post" action="{{ url }}" style="display:inline;">
                                         {{ csrf_field() }}
                                         <input type="hidden" name="quitar_opcional" value="{{ o.id_opcional }}"/>
-                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'delete'|trans }}"><span class="glyphicon glyphicon-remove"></span></button>
+                                        <button type="submit" class="btn btn-xs btn-danger" title="{{ 'catalogo-configuradores-quitar-suelto'|trans }}"
+                                                onclick="return confirm('{{ 'catalogo-configuradores-quitar-suelto-confirm'|trans|e('js') }}');">
+                                            <span class="glyphicon glyphicon-remove"></span>
+                                        </button>
                                     </form>
                                 </td>
                             </tr>
+                        {% else %}
+                            <tr><td colspan="7" class="text-muted">{{ 'catalogo-configuradores-sin-sueltos'|trans }}</td></tr>
                         {% endfor %}
                         </tbody>
                     </table>
+                    </div>
                     <form method="post" action="{{ url }}" class="form-inline">
                         {{ csrf_field() }}
                         <input type="hidden" name="set_opcional" value="1"/>
-                        <select class="form-control" name="id_opcional" required aria-label="{{ 'add-optional-loose'|trans }}">
+                        <label for="cfg_nuevo_suelto">{{ 'add-optional-loose'|trans }}</label>
+                        <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_suelto" autocomplete="off"
+                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+                        <select class="form-control" id="cfg_nuevo_suelto" name="id_opcional" required style="max-width: 28em;">
                             {% for o in fsc.todos_sueltos %}<option value="{{ o.id }}">{{ o.nombre }} ({{ o.codigo }})</option>{% endfor %}
                         </select>
                         <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
@@ -310,6 +398,12 @@
                     </form>
                 </div>
             </div>
+
+            {#- Candidatos a miembro de grupo: una sola copia; cada selector la
+                clona al enfocarse (evita repetir cientos de opciones por grupo). -#}
+            <select id="cfg-opcionales-todos" hidden aria-hidden="true">
+                {% for o in fsc.todos_opcionales %}<option value="{{ o.id }}">{{ o.nombre }} ({{ o.codigo }})</option>{% endfor %}
+            </select>
 
             {#- Reglas -#}
             <div class="panel panel-default">
@@ -381,5 +475,48 @@
         </div>
     </div>
 </div>
+
+{% if fsc.configurador %}
+{% include 'partials/articulos/modal_ficha.html.twig' %}
+<script {{ csp_nonce_attr() }}>
+(function () {
+    // Rellena el selector de «añadir al grupo» con la copia única de candidatos.
+    function rellenar(select) {
+        if (!select || select.getAttribute('data-relleno') === '1') { return; }
+        var origen = document.getElementById('cfg-opcionales-todos');
+        if (!origen) { return; }
+        Array.prototype.forEach.call(origen.options, function (opt) { select.appendChild(opt.cloneNode(true)); });
+        select.setAttribute('data-relleno', '1');
+    }
+    document.addEventListener('focusin', function (evt) {
+        var t = evt.target;
+        if (t && t.classList && t.classList.contains('cfg-opcionales')) { rellenar(t); }
+        if (t && t.classList && t.classList.contains('cfg-buscar')) {
+            var s = document.getElementById(t.getAttribute('data-filtra'));
+            if (s && s.classList.contains('cfg-opcionales')) { rellenar(s); }
+        }
+    });
+    // Buscador: filtra las opciones del selector por nombre o código y deja
+    // elegida la primera que coincide.
+    document.addEventListener('input', function (evt) {
+        var input = evt.target;
+        if (!input || !input.classList || !input.classList.contains('cfg-buscar')) { return; }
+        var select = document.getElementById(input.getAttribute('data-filtra'));
+        if (!select) { return; }
+        var q = input.value.trim().toLowerCase();
+        var primera = null;
+        Array.prototype.forEach.call(select.options, function (opt) {
+            if (opt.value === '') { return; }
+            var ok = q === '' || opt.text.toLowerCase().indexOf(q) !== -1;
+            opt.hidden = !ok;
+            if (ok && primera === null) { primera = opt; }
+        });
+        if (q !== '' && (select.value === '' || select.selectedOptions.length === 0 || select.selectedOptions[0].hidden)) {
+            select.value = primera ? primera.value : '';
+        }
+    });
+})();
+</script>
+{% endif %}
 
 {{ include('footer.html.twig') }}

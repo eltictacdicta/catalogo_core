@@ -11,10 +11,15 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorAsignacion
 foreach (['Reader', 'Planner', 'Estado', 'Writer', 'Importer', 'Exporter'] as $pieza) {
     require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorPaquete' . $pieza . '.php';
 }
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_precio.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
 use FSFramework\Controller\PageController;
 use FSFramework\model\catalogo_configurador;
+use FSFramework\model\catalogo_lista_precio;
+use FSFramework\model\catalogo_opcional;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorAsignacionService;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteExporter;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteImporter;
@@ -61,6 +66,20 @@ class VentasConfiguradores extends PageController
     private const MAX_PAQUETES = 100;
     /** Entradas del log que se pintan; el CSV las lleva todas. */
     public const LOG_VISIBLE = 500;
+
+    /**
+     * Opcionales de cada grupo del configurador, para verlos y editarlos sin
+     * salir de la página: id_grupo => list<{id, codigo, nombre, activo, precio}>.
+     *
+     * @var array<int, list<array<string, mixed>>>
+     */
+    public array $miembros = [];
+    /** @var array<int, int> id_grupo => otros configuradores que usan el grupo */
+    public array $grupo_compartido = [];
+    /** @var array<int, string> id_opcional => precio genérico en la lista por defecto */
+    public array $precios = [];
+    /** @var list<array<string, mixed>> candidatos a añadir a un grupo: los que no están en el configurador */
+    public array $todos_opcionales = [];
 
     public function __construct()
     {
@@ -109,6 +128,7 @@ class VentasConfiguradores extends PageController
         if ($this->configurador !== null) {
             $this->grupos = $this->configurador->grupos();
             $this->opcionales = $this->configurador->opcionales();
+            $this->cargarMiembros();
             $this->flujos = $this->configurador->flujos();
             $this->articulos = $this->configurador->articulos();
             $this->cargarOpciones();
@@ -156,6 +176,8 @@ class VentasConfiguradores extends PageController
             $post->has('set_opcional') => $c->set_opcional($post->getInt('id_opcional'), $post->has('obligatorio'), $min, $max,
                 catalogo_configurador::entero_o_nulo($post->get('orden', ''))),
             $post->has('quitar_opcional') => $c->quitar_opcional($post->getInt('quitar_opcional')) ? '' : 'No se pudo quitar el opcional.',
+            $post->has('add_miembro_grupo') => $this->miembroGrupo($post->getInt('id_grupo'), $post->getInt('id_opcional'), true),
+            $post->has('quitar_miembro_grupo') => $this->miembroGrupo($post->getInt('id_grupo'), $post->getInt('quitar_miembro_grupo'), false),
             $post->has('add_flujo') => $c->add_flujo($post->getInt('id_flujo')),
             $post->has('quitar_flujo') => $c->quitar_flujo($post->getInt('quitar_flujo')) ? '' : 'No se pudo quitar la regla.',
             $post->has('quitar_articulo') => $asignacion->quitar((int) $c->id, (string) $post->get('quitar_articulo')),
@@ -350,9 +372,99 @@ class VentasConfiguradores extends PageController
         }
     }
 
+    /**
+     * Añade o quita un opcional de un grupo del configurador. El grupo es
+     * compartido: el cambio vale para todo lo que lo use. Un suelto de este
+     * configurador no puede entrar en uno de sus grupos (OPG-11).
+     */
+    private function miembroGrupo(int $idGrupo, int $idOpcional, bool $anadir): string
+    {
+        $c = $this->configurador;
+        $enConfigurador = array_filter($c->grupos(), static fn (array $g): bool => (int) $g['id_grupo'] === $idGrupo);
+        if ($enConfigurador === []) {
+            return 'El grupo no está en este configurador.';
+        }
+        $opcional = $idOpcional > 0 ? (new catalogo_opcional())->get($idOpcional) : false;
+        if (!$opcional) {
+            return 'Opcional no encontrado.';
+        }
+
+        if (!$anadir) {
+            return $opcional->remove_from_grupo($idGrupo) ? '' : 'No se pudo quitar el opcional del grupo.';
+        }
+        foreach ($c->opcionales() as $suelto) {
+            if ((int) $suelto['id_opcional'] === $idOpcional) {
+                return 'Ese opcional ya es suelto en este configurador: quítalo de los sueltos antes de añadirlo al grupo.';
+            }
+        }
+        if ($opcional->add_to_grupo($idGrupo)) {
+            return '';
+        }
+        $errores = $opcional->get_errors();
+
+        return $errores !== [] ? (string) $errores[0] : 'No se pudo añadir el opcional al grupo.';
+    }
+
+    /** Miembros de los grupos, precios genéricos y grupos compartidos, en pocas consultas. */
+    private function cargarMiembros(): void
+    {
+        $idsGrupo = array_map(static fn (array $g): int => (int) $g['id_grupo'], $this->grupos);
+        $this->miembros = array_fill_keys($idsGrupo, []);
+        $this->grupo_compartido = array_fill_keys($idsGrupo, 0);
+        $opcionales = [];
+        if ($idsGrupo !== []) {
+            $in = implode(',', $idsGrupo);
+            // o.* trae la columna antigua id_grupo: la de la relación va con alias.
+            foreach ($this->rows('SELECT o.*, r.id_grupo AS rel_id_grupo FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_opcionales o'
+                . ' ON o.id = r.id_opcional WHERE r.id_grupo IN (' . $in . ') ORDER BY o.nombre ASC;') as $r) {
+                $opcionales[(int) $r['id']] = $r;
+                $this->miembros[(int) $r['rel_id_grupo']][] = ['id' => (int) $r['id'], 'codigo' => (string) $r['codigo'],
+                    'nombre' => (string) $r['nombre'], 'activo' => (bool) $r['activo']];
+            }
+            foreach ($this->rows('SELECT id_grupo, COUNT(*) AS n FROM ' . catalogo_configurador::T_GRUPOS
+                . ' WHERE id_grupo IN (' . $in . ') AND id_configurador <> ' . (int) $this->configurador->id
+                . ' GROUP BY id_grupo;') as $r) {
+                $this->grupo_compartido[(int) $r['id_grupo']] = (int) $r['n'];
+            }
+        }
+        $idsSuelto = array_map(static fn (array $o): int => (int) $o['id_opcional'], $this->opcionales);
+        if ($idsSuelto !== []) {
+            foreach ($this->rows('SELECT * FROM catalogo_opcionales WHERE id IN (' . implode(',', $idsSuelto) . ');') as $r) {
+                $opcionales[(int) $r['id']] = $r;
+            }
+        }
+
+        $default = (new catalogo_lista_precio())->get_default();
+        $codlista = $default ? (string) $default->codlista : catalogo_lista_precio::DEFAULT_CODE;
+        foreach ($opcionales as $id => $r) {
+            $this->precios[$id] = self::texto_precio(new catalogo_opcional($r), $codlista);
+        }
+
+        $this->todos_opcionales = $this->rows('SELECT o.id, o.codigo, o.nombre FROM catalogo_opcionales o'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM ' . catalogo_configurador::T_OPCIONALES . ' co WHERE co.id_opcional = o.id'
+            . ' AND co.id_configurador = ' . (int) $this->configurador->id . ')'
+            . ' ORDER BY o.nombre ASC LIMIT 2000;');
+    }
+
+    /** Precio genérico legible: «+3 %», «150,00 €» o «—» si no tiene incremento. */
+    public static function texto_precio(catalogo_opcional $o, string $codlista): string
+    {
+        if ($o->es_precio_porcentaje()) {
+            $pct = (float) ($o->get_porcentaje($codlista) ?? 0);
+
+            return $pct == 0.0 ? '—' : '+' . rtrim(rtrim(number_format($pct, 2, ',', '.'), '0'), ',') . ' %';
+        }
+        $precio = (float) $o->precio_en_lista($codlista);
+
+        return $precio == 0.0 ? '—' : number_format($precio, 2, ',', '.') . ' €';
+    }
+
     private function cargarOpciones(): void
     {
-        $this->todos_grupos = $this->rows('SELECT id, codigo, nombre FROM catalogo_opcional_grupos ORDER BY nombre ASC;');
+        // Candidatos a grupo: los que aún no están en el configurador.
+        $this->todos_grupos = $this->rows('SELECT g.id, g.codigo, g.nombre FROM catalogo_opcional_grupos g'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM ' . catalogo_configurador::T_GRUPOS . ' cg WHERE cg.id_grupo = g.id'
+            . ' AND cg.id_configurador = ' . (int) $this->configurador->id . ') ORDER BY g.nombre ASC;');
         // Candidatos a suelto del configurador: los que no están ya en uno de sus grupos (OPG-11).
         $this->todos_sueltos = $this->rows('SELECT o.id, o.codigo, o.nombre FROM catalogo_opcionales o'
             . ' WHERE NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_configurador_grupos cg'

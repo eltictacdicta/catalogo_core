@@ -44,7 +44,7 @@ final class VentasConfiguradoresControllerTest extends TestCase
 
         $this->assertGreaterThan(0, $token);
         foreach (['nuevo_configurador', 'delete', 'save_configurador', 'set_grupo', 'quitar_grupo', 'set_opcional',
-            'quitar_opcional', 'add_flujo', 'quitar_flujo', 'quitar_articulo', 'asignar_articulos', 'asignar_familia',
+            'quitar_opcional', 'add_miembro_grupo', 'quitar_miembro_grupo', 'add_flujo', 'quitar_flujo', 'quitar_articulo', 'asignar_articulos', 'asignar_familia',
             'simular_paquete', 'importar_paquete'] as $accion) {
             $pos = strpos($src, "'" . $accion . "'");
             $this->assertNotFalse($pos, $accion);
@@ -118,5 +118,53 @@ final class VentasConfiguradoresControllerTest extends TestCase
         $this->assertStringContainsString('&amp;exportar=1', $view);
         $this->assertStringContainsString('fsc.resultado_paquete', $view);
         $this->assertStringContainsString('fsc.log_paquete_csv', $view);
+    }
+
+    public function test_group_members_are_edited_inline_with_edit_links(): void
+    {
+        $view = (string) file_get_contents(self::VIEW);
+
+        $this->assertStringContainsString('fsc.miembros[g.id_grupo]', $view);
+        $this->assertStringContainsString('name="add_miembro_grupo"', $view);
+        $this->assertStringContainsString('name="quitar_miembro_grupo"', $view);
+        $this->assertStringContainsString('page=tarif_opcional_edit&amp;id={{ m.id }}" data-opcional-modal', $view);
+        $this->assertStringContainsString('page=tarif_opcional_edit&amp;id={{ o.id_opcional }}" data-opcional-modal', $view);
+        $this->assertStringContainsString("include 'partials/articulos/modal_ficha.html.twig'", $view);
+        $this->assertStringContainsString('fsc.grupo_compartido', $view);
+    }
+
+    public function test_member_change_checks_the_group_and_loose_conflict(): void
+    {
+        $src = $this->methodSource('miembroGrupo');
+
+        $this->assertStringContainsString('El grupo no está en este configurador.', $src);
+        $this->assertStringContainsString('ya es suelto en este configurador', $src);
+        $this->assertStringContainsString('->add_to_grupo($idGrupo)', $src);
+        $this->assertStringContainsString('->remove_from_grupo($idGrupo)', $src);
+    }
+
+    public function test_generic_price_text(): void
+    {
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
+        $opcional = static function (string $tipo, ?float $pct, float $precio): \FSFramework\model\catalogo_opcional {
+            $o = new class() extends \FSFramework\model\catalogo_opcional {
+                public ?float $pct = null;
+                public float $importe = 0.0;
+                public function __construct() {}
+                public function get_porcentaje($codlista = null) { return $this->pct; }
+                public function precio_en_lista($codlista = null) { return $this->importe; }
+            };
+            $o->tipo_precio = $tipo;
+            $o->pct = $pct;
+            $o->importe = $precio;
+
+            return $o;
+        };
+
+        $this->assertSame('+3 %', VentasConfiguradores::texto_precio($opcional('porcentaje', 3.0, 0), 'L'));
+        $this->assertSame('+2,5 %', VentasConfiguradores::texto_precio($opcional('porcentaje', 2.5, 0), 'L'));
+        $this->assertSame('—', VentasConfiguradores::texto_precio($opcional('porcentaje', null, 0), 'L'));
+        $this->assertSame('150,00 €', VentasConfiguradores::texto_precio($opcional('fijo', null, 150.0), 'L'));
+        $this->assertSame('—', VentasConfiguradores::texto_precio($opcional('fijo', null, 0.0), 'L'));
     }
 }

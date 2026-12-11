@@ -120,4 +120,52 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $this->assertStringContainsString('sel_g[{{ g.id }}]', $sim);
         $this->assertStringContainsString('sel[{{ g.id }}_{{ o.id }}]', $sim);
     }
+
+    public function test_with_a_configurator_only_removing_and_rules_are_editable(): void
+    {
+        $bloqueadas = VentasArticulo::ACCIONES_SIN_CONFIGURADOR;
+        foreach (['add_opcional_articulo', 'add_grupo_articulo', 'set_rango_grupo', 'set_cantidad_min_opcional',
+            'set_cantidad_max_opcional', 'toggle_obligatorio_grupo', 'toggle_obligatorio_opcional',
+            'editar_composicion', 'crear_opcional_rapido', 'copiar_configuracion'] as $accion) {
+            $this->assertContains($accion, $bloqueadas, $accion);
+        }
+        foreach (['remove_opcional_articulo', 'remove_grupo_articulo', 'set_configurador',
+            'add_flujo_articulo', 'quitar_flujo_articulo'] as $accion) {
+            $this->assertNotContains($accion, $bloqueadas, $accion);
+        }
+
+        // El bloqueo va antes que cualquier acción y mira el configurador del artículo.
+        $core = $this->methodSource('privateCore');
+        $this->assertLessThan(
+            (int) strpos($core, "has('add_opcional_articulo')"),
+            (int) strpos($core, 'accionBloqueadaPorConfigurador(')
+        );
+        $this->assertStringContainsString('->de_articulo(', $this->methodSource('accionBloqueadaPorConfigurador'));
+    }
+
+    public function test_article_rules_go_through_the_edit_guard(): void
+    {
+        $src = $this->methodSource('flujoArticulo');
+
+        $this->assertStringContainsString('$this->referenciaEditable($request)', $src);
+        $this->assertStringContainsString('->add($idFlujo, $referencia)', $src);
+        $this->assertStringContainsString('->remove($idFlujo, $referencia)', $src);
+    }
+
+    public function test_tab_hides_the_editors_when_there_is_a_configurator(): void
+    {
+        $tab = (string) file_get_contents(self::TAB);
+        $aviso = (int) strpos($tab, 'catalogo-configurador-ficha-solo-lectura');
+        $sino = (int) strpos($tab, '{% else %}', $aviso);
+
+        $this->assertGreaterThan(0, $aviso);
+        foreach (['add_grupo_articulo', 'add_opcional_articulo', 'crear_opcional_rapido', 'copiar_configuracion'] as $accion) {
+            $this->assertGreaterThan($sino, (int) strpos($tab, $accion), $accion);
+        }
+        $this->assertStringContainsString('reglas_articulo.html.twig', $tab);
+
+        $filas = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/partials/articulos/opcionales_filas.html.twig');
+        $this->assertSame(2, substr_count($filas, '{% if directo and fsc.configurador_articulo %}'));
+        $this->assertStringContainsString('catalogo-configurador-propio-articulo', $filas);
+    }
 }

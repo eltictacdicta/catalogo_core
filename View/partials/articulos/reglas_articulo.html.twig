@@ -1,0 +1,80 @@
+{#- Reglas (flujos) que aplican al artículo. Las del configurador y las de la
+    familia se ven aquí y se editan donde viven; las propias del artículo se
+    asignan y quitan desde aquí, con o sin configurador. -#}
+<hr/>
+<h4>{{ 'catalogo-configurador-reglas-articulo'|trans }}</h4>
+<div id="reglas-articulo" class="table-responsive">
+    <table class="table table-condensed">
+        <thead>
+            <tr>
+                <th>{{ 'catalogo-flujos-codigo'|trans }}</th>
+                <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
+                <th>{{ 'catalogo-configurador-reglas-origen'|trans }}</th>
+                <th class="text-right">{{ 'actions'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for f in fsc.flujos_articulo %}
+            <tr{% if not f.activo %} class="text-muted"{% endif %}>
+                <td><a href="index.php?page=ventas_flujos&amp;id={{ f.id }}">{{ f.codigo }}</a></td>
+                <td>{{ f.nombre }}{% if not f.activo %} <small>({{ 'inactive'|trans }})</small>{% endif %}</td>
+                <td><span class="label label-primary">{{ 'catalogo-configurador-reglas-propia'|trans }}</span></td>
+                <td class="text-right">
+                    <button type="button" class="btn btn-xs btn-danger"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"quitar_flujo_articulo": "{{ f.id }}"}'
+                            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                            hx-confirm="{{ 'catalogo-configurador-reglas-quitar-confirm'|trans }}"
+                            title="{{ 'delete'|trans }}" aria-label="{{ 'delete'|trans }} {{ f.codigo }}">
+                        <span class="glyphicon glyphicon-trash"></span>
+                    </button>
+                </td>
+            </tr>
+        {% endfor %}
+        {% for f in fsc.flujos_configurador %}
+            <tr class="text-muted">
+                <td><a href="index.php?page=ventas_flujos&amp;id={{ f.id }}">{{ f.codigo }}</a></td>
+                <td>{{ f.nombre }}{% if not f.activo %} <small>({{ 'inactive'|trans }})</small>{% endif %}</td>
+                <td><span class="label label-default">{{ 'catalogo-configurador-reglas-del-configurador'|trans }}</span></td>
+                <td class="text-right">
+                    {% if fsc.configurador_articulo %}<a class="btn btn-xs btn-link" href="{{ fsc.configurador_articulo.url() }}">{{ 'catalogo-configuradores-editar'|trans }}</a>{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        {% for f in fsc.flujos_familia %}
+            <tr class="text-muted">
+                <td><a href="index.php?page=ventas_flujos&amp;id={{ f.id }}">{{ f.codigo }}</a></td>
+                <td>{{ f.nombre }}{% if not f.activo %} <small>({{ 'inactive'|trans }})</small>{% endif %}</td>
+                <td><span class="label label-default">{{ 'catalogo-configurador-reglas-de-la-familia'|trans }}</span></td>
+                <td></td>
+            </tr>
+        {% endfor %}
+        {% if fsc.flujos_articulo is empty and fsc.flujos_configurador is empty and fsc.flujos_familia is empty %}
+            <tr><td colspan="4" class="text-muted">{{ 'catalogo-flujos-vacio'|trans }}</td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+</div>
+<div class="form-inline">
+    <div class="form-group">
+        <label for="id_flujo_articulo">{{ 'catalogo-configurador-reglas-anadir'|trans }}</label>
+        <input type="search" class="form-control cfg-buscar" data-filtra="id_flujo_articulo" autocomplete="off"
+               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+        <select class="form-control" name="id_flujo" id="id_flujo_articulo" style="max-width: 28em;">
+            <option value="">{{ 'none'|trans }}</option>
+            {% for f in fsc.flujos_disponibles %}
+                <option value="{{ f.id }}">{{ f.codigo }} — {{ f.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="button" class="btn btn-success"
+            hx-post="{{ fsc.url() }}"
+            hx-vals='{"add_flujo_articulo": "1"}'
+            hx-include="#id_flujo_articulo, closest form"
+            hx-target="#opcionales" hx-swap="outerHTML">
+        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
+    </button>
+    <a class="btn btn-default" href="index.php?page=ventas_flujos&amp;referencia={{ fsc.articulo.referencia|url_encode }}">
+        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'catalogo-flujos-nuevo'|trans }}
+    </a>
+</div>

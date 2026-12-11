@@ -44,100 +44,113 @@
 
             {% include '@catalogo_core/partials/articulos/opcionales_lista.html.twig' %}
 
-            {% if fsc.grupos_disponibles|length > 0 %}
-            <div class="form-inline" style="margin-bottom: 20px;">
-                <div class="form-group">
-                    <label for="id_grupo">{{ 'add-optional-group'|trans }}</label>
-                    <input type="search" class="form-control cfg-buscar" data-filtra="id_grupo" autocomplete="off"
-                           placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
-                    <select class="form-control" name="id_grupo" id="id_grupo" required style="max-width: 28em;">
-                        <option value="">{{ 'none'|trans }}</option>
-                        {% for grupo in fsc.grupos_disponibles %}
-                            <option value="{{ grupo.id }}">{{ grupo.codigo }} — {{ grupo.nombre }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="checkbox" style="margin-left: 10px;">
-                    <label>
-                        <input type="checkbox" name="obligatorio" id="id_grupo_obligatorio" value="1"/>
-                        {{ 'optional-required-tpv'|trans }}
-                    </label>
-                </div>
-                <button type="button" class="btn btn-success"
-                        hx-post="{{ fsc.url() }}"
-                        hx-vals='{"add_grupo_articulo": "1"}'
-                        hx-include="#id_grupo, #id_grupo_obligatorio, closest form"
-                        hx-target="#opcionales" hx-swap="outerHTML">
-                    <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
-                </button>
-            </div>
-            {% endif %}
-
-            {% if fsc.opcionales_disponibles|length > 0 %}
-            <div class="form-inline">
-                <div class="form-group">
-                    <label for="id_opcional">{{ 'add-optional-loose'|trans }}</label>
-                    <input type="search" class="form-control cfg-buscar" data-filtra="id_opcional" autocomplete="off"
-                           placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
-                    <select class="form-control" name="id_opcional" id="id_opcional" required style="max-width: 28em;">
-                        <option value="">{{ 'none'|trans }}</option>
-                        {% for opcional in fsc.opcionales_disponibles %}
-                            <option value="{{ opcional.id }}">{{ opcional.codigo }} — {{ opcional.nombre }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="checkbox" style="margin-left: 10px;">
-                    <label>
-                        <input type="checkbox" name="obligatorio" id="id_opcional_obligatorio" value="1"/>
-                        {{ 'optional-required-tpv'|trans }}
-                    </label>
-                </div>
-                <button type="button" class="btn btn-success"
-                        hx-post="{{ fsc.url() }}"
-                        hx-vals='{"add_opcional_articulo": "1"}'
-                        hx-include="#id_opcional, #id_opcional_obligatorio, closest form"
-                        hx-target="#opcionales" hx-swap="outerHTML">
-                    <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
-                </button>
+            {#- Con configurador, la ficha no edita opciones: se editan en el
+                configurador; aquí solo se quita lo asignado y se tocan las reglas. -#}
+            {% if fsc.configurador_articulo %}
+            <div class="alert alert-info small" style="margin-top: 10px;">
+                <span class="glyphicon glyphicon-info-sign"></span>
+                {{ trans('catalogo-configurador-ficha-solo-lectura', {'%codigo%': fsc.configurador_articulo.codigo}) }}
+                <a class="alert-link" href="{{ fsc.configurador_articulo.url() }}">{{ 'catalogo-configuradores-editar'|trans }}</a>
             </div>
             {% else %}
-                <p class="help-block">{{ 'no-optionals-available'|trans }}</p>
+
+                {% if fsc.grupos_disponibles|length > 0 %}
+                <div class="form-inline" style="margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="id_grupo">{{ 'add-optional-group'|trans }}</label>
+                        <input type="search" class="form-control cfg-buscar" data-filtra="id_grupo" autocomplete="off"
+                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+                        <select class="form-control" name="id_grupo" id="id_grupo" required style="max-width: 28em;">
+                            <option value="">{{ 'none'|trans }}</option>
+                            {% for grupo in fsc.grupos_disponibles %}
+                                <option value="{{ grupo.id }}">{{ grupo.codigo }} — {{ grupo.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="checkbox" style="margin-left: 10px;">
+                        <label>
+                            <input type="checkbox" name="obligatorio" id="id_grupo_obligatorio" value="1"/>
+                            {{ 'optional-required-tpv'|trans }}
+                        </label>
+                    </div>
+                    <button type="button" class="btn btn-success"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"add_grupo_articulo": "1"}'
+                            hx-include="#id_grupo, #id_grupo_obligatorio, closest form"
+                            hx-target="#opcionales" hx-swap="outerHTML">
+                        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
+                    </button>
+                </div>
+                {% endif %}
+
+                {% if fsc.opcionales_disponibles|length > 0 %}
+                <div class="form-inline">
+                    <div class="form-group">
+                        <label for="id_opcional">{{ 'add-optional-loose'|trans }}</label>
+                        <input type="search" class="form-control cfg-buscar" data-filtra="id_opcional" autocomplete="off"
+                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
+                        <select class="form-control" name="id_opcional" id="id_opcional" required style="max-width: 28em;">
+                            <option value="">{{ 'none'|trans }}</option>
+                            {% for opcional in fsc.opcionales_disponibles %}
+                                <option value="{{ opcional.id }}">{{ opcional.codigo }} — {{ opcional.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="checkbox" style="margin-left: 10px;">
+                        <label>
+                            <input type="checkbox" name="obligatorio" id="id_opcional_obligatorio" value="1"/>
+                            {{ 'optional-required-tpv'|trans }}
+                        </label>
+                    </div>
+                    <button type="button" class="btn btn-success"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"add_opcional_articulo": "1"}'
+                            hx-include="#id_opcional, #id_opcional_obligatorio, closest form"
+                            hx-target="#opcionales" hx-swap="outerHTML">
+                        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
+                    </button>
+                </div>
+                {% else %}
+                    <p class="help-block">{{ 'no-optionals-available'|trans }}</p>
+                {% endif %}
+
+                <div class="form-inline" style="margin-top: 10px;">
+                    <div class="form-group">
+                        <label for="nombre_opcional_rapido">{{ 'catalogo-configurador-crear-rapido'|trans }}</label>
+                        <input type="text" class="form-control" id="nombre_opcional_rapido" name="nombre_opcional_rapido" maxlength="100" autocomplete="off"
+                               placeholder="{{ 'optional-name'|trans }}"/>
+                        <input type="text" class="form-control" id="precio_opcional_rapido" name="precio_opcional_rapido" inputmode="decimal" autocomplete="off"
+                               style="width: 7em;" placeholder="{{ 'price'|trans }}" aria-label="{{ 'price'|trans }}"/>
+                    </div>
+                    <button type="button" class="btn btn-default"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"crear_opcional_rapido": "1"}'
+                            hx-include="#nombre_opcional_rapido, #precio_opcional_rapido, closest form"
+                            hx-target="#opcionales" hx-swap="outerHTML">
+                        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
+                    </button>
+                </div>
+
+                <hr/>
+                <h4>{{ 'catalogo-configurador-copiar'|trans }}</h4>
+                <div class="form-inline">
+                    <div class="form-group">
+                        <label for="referencia_origen" class="sr-only">{{ 'reference'|trans }}</label>
+                        <input type="text" class="form-control" id="referencia_origen" name="referencia_origen" maxlength="18" autocomplete="off"
+                               placeholder="{{ 'reference'|trans }}"/>
+                    </div>
+                    <button type="button" class="btn btn-default"
+                            hx-post="{{ fsc.url() }}"
+                            hx-vals='{"copiar_configuracion": "1"}'
+                            hx-include="#referencia_origen, closest form"
+                            hx-target="#opcionales" hx-swap="outerHTML">
+                        <span class="glyphicon glyphicon-duplicate"></span>&nbsp; {{ 'catalogo-configurador-copiar-boton'|trans }}
+                    </button>
+                    <p class="help-block">{{ 'catalogo-configurador-copiar-help'|trans }}</p>
+                </div>
             {% endif %}
 
-            <div class="form-inline" style="margin-top: 10px;">
-                <div class="form-group">
-                    <label for="nombre_opcional_rapido">{{ 'catalogo-configurador-crear-rapido'|trans }}</label>
-                    <input type="text" class="form-control" id="nombre_opcional_rapido" name="nombre_opcional_rapido" maxlength="100" autocomplete="off"
-                           placeholder="{{ 'optional-name'|trans }}"/>
-                    <input type="text" class="form-control" id="precio_opcional_rapido" name="precio_opcional_rapido" inputmode="decimal" autocomplete="off"
-                           style="width: 7em;" placeholder="{{ 'price'|trans }}" aria-label="{{ 'price'|trans }}"/>
-                </div>
-                <button type="button" class="btn btn-default"
-                        hx-post="{{ fsc.url() }}"
-                        hx-vals='{"crear_opcional_rapido": "1"}'
-                        hx-include="#nombre_opcional_rapido, #precio_opcional_rapido, closest form"
-                        hx-target="#opcionales" hx-swap="outerHTML">
-                    <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
-                </button>
-            </div>
-
-            <hr/>
-            <h4>{{ 'catalogo-configurador-copiar'|trans }}</h4>
-            <div class="form-inline">
-                <div class="form-group">
-                    <label for="referencia_origen" class="sr-only">{{ 'reference'|trans }}</label>
-                    <input type="text" class="form-control" id="referencia_origen" name="referencia_origen" maxlength="18" autocomplete="off"
-                           placeholder="{{ 'reference'|trans }}"/>
-                </div>
-                <button type="button" class="btn btn-default"
-                        hx-post="{{ fsc.url() }}"
-                        hx-vals='{"copiar_configuracion": "1"}'
-                        hx-include="#referencia_origen, closest form"
-                        hx-target="#opcionales" hx-swap="outerHTML">
-                    <span class="glyphicon glyphicon-duplicate"></span>&nbsp; {{ 'catalogo-configurador-copiar-boton'|trans }}
-                </button>
-                <p class="help-block">{{ 'catalogo-configurador-copiar-help'|trans }}</p>
-            </div>
+            {% include '@catalogo_core/partials/articulos/reglas_articulo.html.twig' %}
 
             <hr/>
             <h4>{{ 'catalogo-configurador-simulador'|trans }}</h4>
