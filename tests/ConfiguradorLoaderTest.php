@@ -238,6 +238,22 @@ final class ConfiguradorLoaderTest extends TestCase
         $this->assertStringContainsString("codlista = 'GEN'", $consulta);
     }
 
+    /** Como en SAP, el recargo va por modelo: un % propio del artículo se aplica sobre su base. */
+    public function test_the_article_percentage_applies_over_the_base(): void
+    {
+        $tablas = $this->tablas(1, 3);
+        $tablas['catalogo_articulo_opcional_precios'] = [
+            ['id_opcional' => 101, 'precio' => 0, 'porcentaje' => 6],
+            ['id_opcional' => 102, 'precio' => 0, 'porcentaje' => null],
+        ];
+        $db = new ConfiguradorLoaderFakeDb($tablas);
+        $opcionales = $this->loader($db)->cargar('REF', 'GEN', 250.0)['grupos'][0]['opcionales'];
+
+        $this->assertSame(15.0, $opcionales[0]['precio_unitario'], '6 % of 250 for this article');
+        $this->assertSame(0.0, $opcionales[1]['precio_unitario'], 'own 0 = no increment');
+        $this->assertSame(12.0, $opcionales[2]['precio_unitario'], 'no article price: the list price');
+    }
+
     public function test_service_is_read_only_and_returns_the_contract(): void
     {
         $db = new ConfiguradorLoaderFakeDb($this->tablas(1, 1));

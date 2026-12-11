@@ -591,6 +591,20 @@ final class CatalogLegacyTableMigration
                 self::invalidateCheckedTableCache('catalogo_opcional_precios');
             }
         }
+
+        // Porcentaje propio de un artículo (recargo por modelo, como en SAP).
+        if (self::tableExists($db, 'catalogo_articulo_opcional_precios')) {
+            $changed = self::addColumnIfMissing(
+                $db,
+                'catalogo_articulo_opcional_precios',
+                'porcentaje',
+                self::isPostgres($db) ? 'double precision NULL' : 'DOUBLE NULL'
+            );
+
+            if ($changed) {
+                self::invalidateCheckedTableCache('catalogo_articulo_opcional_precios');
+            }
+        }
     }
 
     private static function addColumnIfMissing(\fs_db2 $db, string $table, string $column, string $definition): bool

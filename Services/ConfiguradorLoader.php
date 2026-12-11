@@ -28,7 +28,8 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  *
  * El precio unitario replica `catalogo_opcional::precio_para_articulo()` con
  * los precios ya leídos (ese método consulta por opcional); el precio del
- * opcional para el artículo (catalogo_articulo_opcional_precios) gana a todo.
+ * opcional para el artículo (catalogo_articulo_opcional_precios, importe o %)
+ * gana a todo.
  */
 final class ConfiguradorLoader
 {
@@ -152,12 +153,12 @@ final class ConfiguradorLoader
             }
             // El precio del opcional para este artículo en la lista gana al de la lista.
             foreach ($this->rows(
-                'SELECT id_opcional, precio FROM catalogo_articulo_opcional_precios'
+                'SELECT id_opcional, precio, porcentaje FROM catalogo_articulo_opcional_precios'
                 . ' WHERE referencia = ' . $this->db()->var2str($referencia)
                 . ' AND codlista = ' . $this->db()->var2str($codlista)
                 . ' AND id_opcional IN (' . implode(',', $ids) . ');'
             ) as $p) {
-                $precios[(int) $p['id_opcional']] = ['precio' => $p['precio'], 'porcentaje' => null, 'por_articulo' => true];
+                $precios[(int) $p['id_opcional']] = ['precio' => $p['precio'], 'porcentaje' => $p['porcentaje'] ?? null, 'por_articulo' => true];
             }
         }
 
@@ -313,6 +314,12 @@ final class ConfiguradorLoader
     public static function precio_unitario(array $o, ?array $lista, float $base): float
     {
         if (!empty($lista['por_articulo'])) {
+            // El precio propio del artículo gana: importe o % sobre la base (como en SAP, por modelo).
+            $porcentaje = $lista['porcentaje'] ?? null;
+            if ($porcentaje !== null && $porcentaje !== '') {
+                return (float) bround($base * ((float) $porcentaje / 100), defined('FS_NF0_ART') ? (int) FS_NF0_ART : 2);
+            }
+
             return (float) $lista['precio'];
         }
         if (($o['tipo_precio'] ?? '') === 'porcentaje') {

@@ -81,6 +81,51 @@
    </div>
 </div>
 
+<div class="container-fluid">
+   {#- Header card above the tabs, as in the article sheet: the name stays in
+       view whichever tab is open. Its fields belong to the Datos form through
+       the form="opcional_datos_form" attribute (the other tabs have forms of
+       their own, so the card cannot sit inside that form).
+       Header card shared with the other catalogue sheets
+       (partials/ficha_assets): name on top + language selector,
+       switched client-side. The default language is stored in the
+       base name/description; the others keep their own rows. -#}
+   <div class="ficha-cabecera">
+      <div class="ficha-cabecera-img"><i class="fa fa-puzzle-piece" aria-hidden="true"></i></div>
+      <div class="ficha-cabecera-main">
+         <label for="opcional_codidioma_selector">{{ 'optional-name'|trans }}</label>
+         <div class="ficha-cabecera-nombre">
+            {% if fsc.idiomas|length > 0 %}
+            {% for idioma in fsc.idiomas %}
+            {% set idioma_row = fsc.idiomas_opcional[idioma.codidioma] ?? null %}
+            <input class="form-control opcional-idioma-panel" type="text" name="idioma_nombre[{{ idioma.codidioma }}]" form="opcional_datos_form" value="{{ idioma_row ? idioma_row.nombre : '' }}" maxlength="100"{% if idioma.codidioma == fsc.codidioma_defecto %} required{% endif %}
+                   data-codidioma="{{ idioma.codidioma }}"{% if idioma.codidioma != fsc.codidioma_defecto %} hidden{% endif %}
+                   aria-label="{{ 'optional-name'|trans }} ({{ idioma.nombre }})" autocomplete="off"/>
+            {% endfor %}
+            <select class="form-control" id="opcional_codidioma_selector" data-idioma-selector
+                    aria-label="{{ 'language'|trans }}" title="{{ 'language'|trans }}">
+               {% for idioma in fsc.idiomas %}
+               <option value="{{ idioma.codidioma }}"{% if idioma.codidioma == fsc.codidioma_defecto %} selected{% endif %}>{{ idioma.nombre }}{% if idioma.codidioma == fsc.codidioma_defecto %} ★{% endif %}</option>
+               {% endfor %}
+            </select>
+            {% else %}
+            <input class="form-control" type="text" name="nombre" form="opcional_datos_form" value="{{ fsc.opcional.nombre }}" maxlength="100" required
+                   aria-label="{{ 'optional-name'|trans }}"/>
+            {% endif %}
+         </div>
+         <div class="ficha-cabecera-flags">
+            <label class="checkbox-inline"><input type="checkbox" name="activo" form="opcional_datos_form" value="TRUE" {% if fsc.opcional.activo %}checked{% endif %}/> {{ 'optional-active'|trans }}</label>
+         </div>
+      </div>
+      <div class="ficha-cabecera-meta">
+         <div>
+            <span class="label label-default">{{ fsc.articulos|length }}</span> {{ 'optional-articles'|trans }}
+         </div>
+         <div>REF: <strong>{{ fsc.opcional.referencia }}</strong></div>
+      </div>
+   </div>
+</div>
+
 {# Shared confirm component: one Alpine instance wraps the tab content so the
    artículos buttons resolve their methods through the scope chain. #}
 <div role="tabpanel" x-data="opcionalConfirmAction" data-post-url="{{ fsc.opcional.url() }}&codtarifa={{ fsc.codtarifa|url_encode }}">
@@ -110,48 +155,9 @@
 
    <div class="tab-content">
       <div role="tabpanel" class="tab-pane active" id="datos">
-         <form action="{{ fsc.opcional.url() }}&codtarifa={{ fsc.codtarifa|url_encode }}" method="post" class="form">
+         <form action="{{ fsc.opcional.url() }}&codtarifa={{ fsc.codtarifa|url_encode }}" method="post" class="form" id="opcional_datos_form">
             <input type="hidden" name="codtarifa" value="{{ fsc.codtarifa }}"/>
             <div class="container-fluid" style="margin-top: 15px;">
-               {#- Header card shared with the other catalogue sheets
-                   (partials/ficha_assets): name on top + language selector,
-                   switched client-side. The default language is stored in the
-                   base name/description; the others keep their own rows. -#}
-               <div class="ficha-cabecera">
-                  <div class="ficha-cabecera-img"><i class="fa fa-puzzle-piece" aria-hidden="true"></i></div>
-                  <div class="ficha-cabecera-main">
-                     <label for="opcional_codidioma_selector">{{ 'optional-name'|trans }}</label>
-                     <div class="ficha-cabecera-nombre">
-                        {% if fsc.idiomas|length > 0 %}
-                        {% for idioma in fsc.idiomas %}
-                        {% set idioma_row = fsc.idiomas_opcional[idioma.codidioma] ?? null %}
-                        <input class="form-control opcional-idioma-panel" type="text" name="idioma_nombre[{{ idioma.codidioma }}]" value="{{ idioma_row ? idioma_row.nombre : '' }}" maxlength="100"{% if idioma.codidioma == fsc.codidioma_defecto %} required{% endif %}
-                               data-codidioma="{{ idioma.codidioma }}"{% if idioma.codidioma != fsc.codidioma_defecto %} hidden{% endif %}
-                               aria-label="{{ 'optional-name'|trans }} ({{ idioma.nombre }})" autocomplete="off"/>
-                        {% endfor %}
-                        <select class="form-control" id="opcional_codidioma_selector" data-idioma-selector
-                                aria-label="{{ 'language'|trans }}" title="{{ 'language'|trans }}">
-                           {% for idioma in fsc.idiomas %}
-                           <option value="{{ idioma.codidioma }}"{% if idioma.codidioma == fsc.codidioma_defecto %} selected{% endif %}>{{ idioma.nombre }}{% if idioma.codidioma == fsc.codidioma_defecto %} ★{% endif %}</option>
-                           {% endfor %}
-                        </select>
-                        {% else %}
-                        <input class="form-control" type="text" name="nombre" value="{{ fsc.opcional.nombre }}" maxlength="100" required
-                               aria-label="{{ 'optional-name'|trans }}"/>
-                        {% endif %}
-                     </div>
-                     <div class="ficha-cabecera-flags">
-                        <label class="checkbox-inline"><input type="checkbox" name="activo" value="TRUE" {% if fsc.opcional.activo %}checked{% endif %}/> {{ 'optional-active'|trans }}</label>
-                     </div>
-                  </div>
-                  <div class="ficha-cabecera-meta">
-                     <div>
-                        <span class="label label-default">{{ fsc.articulos|length }}</span> {{ 'optional-articles'|trans }}
-                     </div>
-                     <div>REF: <strong>{{ fsc.opcional.referencia }}</strong></div>
-                  </div>
-               </div>
-
                <div class="panel panel-default">
                   <div class="panel-heading"><h3 class="panel-title">{{ 'optional-description'|trans }}</h3></div>
                   <div class="panel-body">
@@ -219,9 +225,9 @@
             </div></div></div></div>
             <div class="row"><div class="col-sm-12"><div class="panel panel-default"><div class="panel-heading"><h3 class="panel-title">Artículos asociados ({{ fsc.articulos|length }})</h3></div><div class="panel-body">
                {% if fsc.articulos|length > 0 %}
-               <table class="table table-hover"><thead><tr><th>Referencia</th><th>Descripción</th><th>Familia</th><th class="text-right">Precio</th><th></th></tr></thead><tbody>
+               <table class="table table-hover"><thead><tr><th>Referencia</th><th>Descripción</th><th>Familia</th><th class="text-right" title="Precio del opcional para cada artículo en la tarifa seleccionada: el propio del artículo o el genérico">Precio del opcional</th><th></th></tr></thead><tbody>
                {% for art in fsc.articulos %}
-               <tr><td><a href="{{ art.url() }}">{{ art.referencia }}</a></td><td>{{ art.descripcion(fsc.codidioma, 60) }}</td><td>{{ art.codfamilia }}</td><td class="text-right">{{ fsc.show_precio(art.precio, false, true, constant('FS_NF0_ART')) }}</td><td class="text-right">{% if fsc.allow_delete %}<button type="button" class="btn btn-xs btn-danger" x-on:click="askRemoveArticulo('{{ art.referencia|e('js') }}')" title="Quitar"><span class="glyphicon glyphicon-remove"></span></button>{% endif %}</td></tr>
+               <tr><td><a href="{{ art.url() }}">{{ art.referencia }}</a></td><td>{{ art.descripcion(fsc.codidioma, 60) }}</td><td>{{ art.codfamilia }}</td>{% set po = fsc.precio_opcional_articulo(art.referencia) %}<td class="text-right{{ po.sin_incremento ? ' text-muted' }}">{{ po.texto }} {% if po.propio %}<span class="label label-info" title="Precio propio de este artículo">propio</span>{% else %}<span class="label label-default" title="Precio genérico del opcional en la tarifa">genérico</span>{% endif %}</td><td class="text-right">{% if fsc.allow_delete %}<button type="button" class="btn btn-xs btn-danger" x-on:click="askRemoveArticulo('{{ art.referencia|e('js') }}')" title="Quitar"><span class="glyphicon glyphicon-remove"></span></button>{% endif %}</td></tr>
                {% endfor %}
                </tbody></table>
                {% else %}<p class="text-muted">No hay artículos asociados a este opcional.</p>{% endif %}

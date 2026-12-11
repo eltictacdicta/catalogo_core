@@ -25,6 +25,7 @@ require_once 'plugins/catalogo_core/Services/CaracteristicaResolver.php';
 
 use FSFramework\model\tarif_opcional;
 use FSFramework\model\catalogo_articulo_opcional;
+use FSFramework\model\catalogo_articulo_opcional_precio;
 use FSFramework\model\tarif_opcional_precio;
 use FSFramework\model\tarif_tarifa_opcional;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaResolver;
@@ -595,6 +596,49 @@ class tarif_opcional_edit extends fbase_controller
             return $this->precios_tarifas[$codtarifa]['precio'];
         }
         return null;
+    }
+
+    /** @var array<string, array{precio: float, porcentaje: ?float}>|null referencia => precio propio en la tarifa */
+    private ?array $precios_propios = null;
+
+    /**
+     * Precio del opcional para un artículo en la tarifa seleccionada, para la
+     * pestaña Artículos: el propio del artículo (importe o %, recargo por
+     * modelo como en SAP) o, sin él, el genérico de la tarifa.
+     *
+     * @return array{texto: string, propio: bool, sin_incremento: bool}
+     */
+    public function precio_opcional_articulo(string $referencia): array
+    {
+        $codtarifa = (string) $this->codtarifa;
+        $this->precios_propios ??= $this->opcional
+            ? (new catalogo_articulo_opcional_precio())->de_opcional((int) $this->opcional->id, $codtarifa)
+            : [];
+        $propio = $this->precios_propios[$referencia] ?? null;
+        if ($propio !== null) {
+            $porcentaje = $propio['porcentaje'];
+            $precio = $propio['precio'];
+        } elseif ($this->opcional && $this->opcional->es_precio_porcentaje()) {
+            $porcentaje = $this->opcional->get_porcentaje($codtarifa);
+            $precio = 0.0;
+        } else {
+            $porcentaje = null;
+            $precio = (float) ($this->get_precio_tarifa($codtarifa) ?? ($this->opcional ? $this->opcional->precio : 0));
+        }
+
+        if ($porcentaje !== null && (float) $porcentaje != 0.0) {
+            $texto = '+' . rtrim(rtrim(number_format((float) $porcentaje, 4, ',', '.'), '0'), ',') . ' %';
+        } elseif ((float) $precio == 0.0) {
+            $texto = 'Sin incremento';
+        } else {
+            $texto = ($precio > 0 ? '+' : '') . number_format((float) $precio, 2, ',', '.') . ' €';
+        }
+
+        return [
+            'texto' => $texto,
+            'propio' => $propio !== null,
+            'sin_incremento' => $texto === 'Sin incremento',
+        ];
     }
 
     /**

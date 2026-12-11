@@ -2,6 +2,8 @@
 <!--
     Precio de un opcional para un artículo concreto en una lista de precio
     (tarifa). Si no hay fila, vale el precio del opcional en la lista.
+    - porcentaje: NULL = importe fijo (precio); con valor, % sobre el precio
+      del artículo y precio = 0 (como en SAP, el recargo va por modelo).
 -->
 <tabla>
     <columna>
@@ -23,6 +25,11 @@
         <nombre>precio</nombre>
         <tipo>double precision</tipo>
         <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>porcentaje</nombre>
+        <tipo>double precision</tipo>
+        <nulo>YES</nulo>
     </columna>
     <restriccion>
         <nombre>catalogo_articulo_opcional_precios_pkey</nombre>
