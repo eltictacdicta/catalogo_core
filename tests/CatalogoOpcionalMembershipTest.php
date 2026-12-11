@@ -194,7 +194,7 @@ final class MembershipFakeDb extends \fs_db2
         $this->executed[] = $sql;
 
         if (preg_match(
-            '/^INSERT INTO catalogo_opcional_grupo_rel \(id_opcional, id_grupo\) VALUES \((\d+),(\d+)\);?$/',
+            '/^INSERT INTO catalogo_opcional_grupo_rel \(id_opcional, id_grupo, orden\) VALUES \((\d+),(\d+),\d+\);?$/',
             $sql,
             $m
         )) {

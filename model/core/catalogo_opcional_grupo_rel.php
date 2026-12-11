@@ -26,6 +26,14 @@ class catalogo_opcional_grupo_rel extends \fs_model
     public $id_grupo;
     /** @var string|null Código del valor en un sistema externo (p. ej. ATWRT de SAP). */
     public $codigo_externo;
+    /** @var int|null Posición dentro del grupo; null = detrás de los ordenados, por nombre. */
+    public $orden;
+
+    /** Separación entre posiciones al numerar: deja hueco para intercalar a mano. */
+    public const PASO_ORDEN = 10;
+
+    /** ORDER BY de los miembros de un grupo (`r` = esta tabla, `o` = catalogo_opcionales). */
+    public const ORDEN_SQL = 'CASE WHEN r.orden IS NULL THEN 1 ELSE 0 END ASC, r.orden ASC, o.nombre ASC';
 
     public function __construct($data = false)
     {
@@ -36,6 +44,7 @@ class catalogo_opcional_grupo_rel extends \fs_model
             $this->id_opcional = intval($data['id_opcional']);
             $this->id_grupo = intval($data['id_grupo']);
             $this->codigo_externo = catalogo_opcional_grupo::normalizar_codigo_externo($data['codigo_externo'] ?? null);
+            $this->orden = isset($data['orden']) && $data['orden'] !== '' ? intval($data['orden']) : null;
         } else {
             $this->id = null;
             $this->id_opcional = null;
@@ -49,20 +58,66 @@ class catalogo_opcional_grupo_rel extends \fs_model
     }
 
     /**
-     * Inserts the (id_opcional, id_grupo) pair. Idempotent: an already stored
-     * pair is a no-op, so callers never have to pre-check membership.
+     * Inserts the (id_opcional, id_grupo) pair at the end of the group.
+     * Idempotent: an already stored pair is a no-op (its position is kept),
+     * so callers never have to pre-check membership.
      */
     public function add(int $idOpcional, int $idGrupo): bool
     {
         if ($this->exists_relation($idOpcional, $idGrupo)) {
             return true;
         }
+        // Los que aún no tienen posición se ven al final: se numeran antes para que el nuevo quede detrás.
+        $this->numerar_sin_orden($idGrupo);
 
         return (bool) $this->db->exec(
-            'INSERT INTO ' . $this->table_name . ' (id_opcional, id_grupo) VALUES ('
+            'INSERT INTO ' . $this->table_name . ' (id_opcional, id_grupo, orden) VALUES ('
             . $this->intval($idOpcional) . ','
-            . $this->intval($idGrupo) . ');'
+            . $this->intval($idGrupo) . ','
+            . ($this->max_orden($idGrupo) + self::PASO_ORDEN) . ');'
         );
+    }
+
+    /** Da posición, tras la mayor del grupo, a los miembros sin ella, en el orden en que se ven (por nombre). */
+    public function numerar_sin_orden(int $idGrupo): void
+    {
+        $sinOrden = $this->db->select('SELECT r.id FROM ' . $this->table_name . ' r'
+            . ' LEFT JOIN catalogo_opcionales o ON o.id = r.id_opcional'
+            . ' WHERE r.id_grupo = ' . $this->intval($idGrupo) . ' AND r.orden IS NULL ORDER BY o.nombre ASC, r.id ASC;');
+        if (!$sinOrden) {
+            return;
+        }
+        $orden = $this->max_orden($idGrupo);
+        foreach ($sinOrden as $r) {
+            $orden += self::PASO_ORDEN;
+            $this->db->exec('UPDATE ' . $this->table_name . ' SET orden = ' . $orden . ' WHERE id = ' . $this->intval($r['id']) . ';');
+        }
+    }
+
+    /** Mayor posición usada en el grupo (0 si no hay ninguna). */
+    public function max_orden(int $idGrupo): int
+    {
+        $data = $this->db->select('SELECT MAX(orden) AS m FROM ' . $this->table_name
+            . ' WHERE id_grupo = ' . $this->intval($idGrupo) . ';');
+
+        return $data ? (int) ($data[0]['m'] ?? 0) : 0;
+    }
+
+    /**
+     * Guarda la posición de los miembros indicados del grupo. Los que no son
+     * miembros se ignoran.
+     *
+     * @param array<int, int> $ordenPorOpcional id_opcional => posición
+     */
+    public function ordenar(int $idGrupo, array $ordenPorOpcional): bool
+    {
+        $ok = true;
+        foreach ($ordenPorOpcional as $idOpcional => $orden) {
+            $ok = (bool) $this->db->exec('UPDATE ' . $this->table_name . ' SET orden = ' . $this->intval($orden)
+                . ' WHERE id_grupo = ' . $this->intval($idGrupo) . ' AND id_opcional = ' . $this->intval($idOpcional) . ';') && $ok;
+        }
+
+        return $ok;
     }
 
     public function remove(int $idOpcional, int $idGrupo): bool

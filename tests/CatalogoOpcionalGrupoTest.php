@@ -92,7 +92,7 @@ final class GrupoReaderFakeDb extends \fs_db2
         if (preg_match(
             '/^SELECT o\.\* FROM catalogo_opcionales o INNER JOIN catalogo_opcional_grupo_rel r'
             . ' ON r\.id_opcional = o\.id WHERE r\.id_grupo = (\d+) AND o\.activo = TRUE'
-            . ' ORDER BY o\.nombre ASC;?$/',
+            . ' ORDER BY CASE WHEN r\.orden IS NULL THEN 1 ELSE 0 END ASC, r\.orden ASC, o\.nombre ASC;?$/',
             $sql,
             $m
         )) {
@@ -102,7 +102,7 @@ final class GrupoReaderFakeDb extends \fs_db2
         if (preg_match(
             '/^SELECT o\.\* FROM catalogo_opcionales o INNER JOIN catalogo_opcional_grupo_rel r'
             . ' ON r\.id_opcional = o\.id WHERE r\.id_grupo = (\d+)'
-            . ' ORDER BY o\.nombre ASC;?$/',
+            . ' ORDER BY CASE WHEN r\.orden IS NULL THEN 1 ELSE 0 END ASC, r\.orden ASC, o\.nombre ASC;?$/',
             $sql,
             $m
         )) {

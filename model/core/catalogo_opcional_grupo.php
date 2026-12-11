@@ -435,7 +435,7 @@ class catalogo_opcional_grupo extends \fs_model
         $data = $this->db->select('SELECT o.* FROM ' . catalogo_opcional::TABLE . ' o'
             . ' INNER JOIN ' . catalogo_opcional_grupo_rel::TABLE . ' r ON r.id_opcional = o.id'
             . ' WHERE r.id_grupo = ' . $this->intval($this->id)
-            . ' ORDER BY o.nombre ASC;');
+            . ' ORDER BY ' . catalogo_opcional_grupo_rel::ORDEN_SQL . ';');
         if ($data) {
             foreach ($data as $d) {
                 $list[] = new catalogo_opcional($d);
@@ -492,7 +492,7 @@ class catalogo_opcional_grupo extends \fs_model
             . ' INNER JOIN ' . catalogo_opcional_grupo_rel::TABLE . ' r ON r.id_opcional = o.id'
             . ' WHERE r.id_grupo = ' . $this->intval($this->id)
             . ' AND o.activo = TRUE'
-            . ' ORDER BY o.nombre ASC;');
+            . ' ORDER BY ' . catalogo_opcional_grupo_rel::ORDEN_SQL . ';');
         if ($data) {
             foreach ($data as $d) {
                 $list[] = new catalogo_opcional($d);

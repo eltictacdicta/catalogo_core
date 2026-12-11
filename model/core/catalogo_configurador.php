@@ -286,6 +286,38 @@ class catalogo_configurador extends \fs_model
         return $this->db->exec($sql) ? '' : 'No se pudo guardar el grupo.';
     }
 
+    /** Posición para lo que se añade al final: grupos y sueltos comparten numeración (CFG-33). */
+    public function siguiente_orden(): int
+    {
+        $maximo = 0;
+        foreach ([self::T_GRUPOS, self::T_OPCIONALES] as $tabla) {
+            $data = $this->db->select('SELECT MAX(orden) AS m FROM ' . $tabla . ' WHERE id_configurador = ' . $this->intval($this->id) . ';');
+            $maximo = max($maximo, $data ? (int) ($data[0]['m'] ?? 0) : 0);
+        }
+
+        return $maximo + catalogo_opcional_grupo_rel::PASO_ORDEN;
+    }
+
+    /**
+     * Guarda las posiciones de grupos y sueltos de este configurador. Los ids
+     * que no son suyos se ignoran.
+     *
+     * @param array<int, int> $grupos id_grupo => posición
+     * @param array<int, int> $sueltos id_opcional => posición
+     */
+    public function ordenar(array $grupos, array $sueltos): string
+    {
+        $ok = true;
+        foreach ([[self::T_GRUPOS, 'id_grupo', $grupos], [self::T_OPCIONALES, 'id_opcional', $sueltos]] as [$tabla, $campo, $orden]) {
+            foreach ($orden as $id => $n) {
+                $ok = (bool) $this->db->exec('UPDATE ' . $tabla . ' SET orden = ' . $this->intval($n)
+                    . ' WHERE id_configurador = ' . $this->intval($this->id) . ' AND ' . $campo . ' = ' . $this->intval($id) . ';') && $ok;
+            }
+        }
+
+        return $ok ? '' : 'No se pudo guardar el orden.';
+    }
+
     public function quitar_grupo(int $idGrupo): bool
     {
         return (bool) $this->db->exec('DELETE FROM ' . self::T_GRUPOS . ' WHERE id_configurador = '

@@ -12,6 +12,7 @@ foreach (['Reader', 'Planner', 'Estado', 'Writer', 'Importer', 'Exporter'] as $p
     require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorPaquete' . $pieza . '.php';
 }
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo_rel.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_precio.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
@@ -20,6 +21,7 @@ use FSFramework\Controller\PageController;
 use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
+use FSFramework\model\catalogo_opcional_grupo_rel;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorAsignacionService;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteExporter;
 use FSFramework\Plugins\catalogo_core\Services\ConfiguradorPaqueteImporter;
@@ -40,6 +42,8 @@ class VentasConfiguradores extends PageController
     public array $grupos = [];
     /** @var list<array<string, mixed>> */
     public array $opcionales = [];
+    /** @var list<array{tipo: string, dato: array<string, mixed>}> grupos y sueltos en el orden del artículo */
+    public array $contenido = [];
     /** @var list<array<string, mixed>> */
     public array $flujos = [];
     /** @var list<string> */
@@ -129,6 +133,7 @@ class VentasConfiguradores extends PageController
             $this->grupos = $this->configurador->grupos();
             $this->opcionales = $this->configurador->opcionales();
             $this->cargarMiembros();
+            $this->contenido = self::contenido($this->grupos, $this->opcionales);
             $this->flujos = $this->configurador->flujos();
             $this->articulos = $this->configurador->articulos();
             $this->cargarOpciones();
@@ -171,7 +176,9 @@ class VentasConfiguradores extends PageController
 
         $error = match (true) {
             $post->has('save_configurador') => $this->guardarCabecera($post),
-            $post->has('set_grupo') => $c->set_grupo($post->getInt('id_grupo'), $post->has('obligatorio'), $post->getInt('orden'), $min, $max),
+            $post->has('set_grupo') => $c->set_grupo($post->getInt('id_grupo'), $post->has('obligatorio'),
+                $this->ordenGrupo($post), $min, $max),
+            $post->has('ordenar_contenido') => $this->ordenar($post),
             $post->has('quitar_grupo') => $c->quitar_grupo($post->getInt('quitar_grupo')) ? '' : 'No se pudo quitar el grupo.',
             $post->has('set_opcional') => $c->set_opcional($post->getInt('id_opcional'), $post->has('obligatorio'), $min, $max,
                 catalogo_configurador::entero_o_nulo($post->get('orden', ''))),
@@ -195,6 +202,89 @@ class VentasConfiguradores extends PageController
         } elseif ($error !== null) {
             $this->new_error_msg($error);
         }
+    }
+
+    /**
+     * Grupos y sueltos juntos, en el orden en que los ve el artículo (como
+     * ConfiguradorEvaluador): sin orden al final; a igual orden, grupos antes.
+     *
+     * @param list<array<string, mixed>> $grupos
+     * @param list<array<string, mixed>> $sueltos
+     * @return list<array{tipo: string, dato: array<string, mixed>}>
+     */
+    public static function contenido(array $grupos, array $sueltos): array
+    {
+        $items = [];
+        foreach ($grupos as $i => $g) {
+            $items[] = ['tipo' => 'grupo', 'dato' => $g, 'clave' => [$g['orden'] === null ? 1 : 0, (int) $g['orden'], 0, $i]];
+        }
+        foreach ($sueltos as $i => $o) {
+            $items[] = ['tipo' => 'suelto', 'dato' => $o, 'clave' => [$o['orden'] === null ? 1 : 0, (int) $o['orden'], 1, $i]];
+        }
+        usort($items, static fn (array $a, array $b): int => $a['clave'] <=> $b['clave']);
+
+        return array_map(static fn (array $i): array => ['tipo' => $i['tipo'], 'dato' => $i['dato']], $items);
+    }
+
+    /**
+     * Posición al guardar un grupo: la enviada; si no, la que ya tiene; y si
+     * es nuevo, al final (el orden se edita con «Guardar orden»).
+     */
+    private function ordenGrupo(InputBag $post): int
+    {
+        if ((string) $post->get('orden', '') !== '') {
+            return $post->getInt('orden');
+        }
+        foreach ($this->configurador->grupos() as $g) {
+            if ((int) $g['id_grupo'] === $post->getInt('id_grupo')) {
+                return (int) $g['orden'];
+            }
+        }
+
+        return $this->configurador->siguiente_orden();
+    }
+
+    /**
+     * «Guardar orden»: posiciones de grupos y sueltos (`orden_grupo[id]`,
+     * `orden_suelto[id]`) y de los miembros de cada grupo
+     * (`orden_miembro[id_grupo][id_opcional]`). Solo grupos de este
+     * configurador; el orden de miembros es del grupo y vale en todos los
+     * configuradores que lo usan.
+     */
+    private function ordenar(InputBag $post): string
+    {
+        $c = $this->configurador;
+        $error = $c->ordenar(self::posiciones($post->all('orden_grupo')), self::posiciones($post->all('orden_suelto')));
+        $propios = array_map(static fn (array $g): int => (int) $g['id_grupo'], $c->grupos());
+        $rel = new catalogo_opcional_grupo_rel();
+        foreach ($post->all('orden_miembro') as $idGrupo => $miembros) {
+            if (!in_array((int) $idGrupo, $propios, true) || !is_array($miembros)) {
+                continue;
+            }
+            if (!$rel->ordenar((int) $idGrupo, self::posiciones($miembros))) {
+                $error = 'No se pudo guardar el orden de los opcionales del grupo.';
+            }
+        }
+
+        return $error;
+    }
+
+    /**
+     * id => posición, solo enteros (los vacíos o no numéricos se ignoran).
+     *
+     * @param array<mixed> $valores
+     * @return array<int, int>
+     */
+    public static function posiciones(array $valores): array
+    {
+        $out = [];
+        foreach ($valores as $id => $n) {
+            if ((int) $id > 0 && is_scalar($n) && preg_match('/^-?\d+$/', trim((string) $n))) {
+                $out[(int) $id] = (int) $n;
+            }
+        }
+
+        return $out;
     }
 
     private function crear(InputBag $post): void
@@ -415,11 +505,12 @@ class VentasConfiguradores extends PageController
         if ($idsGrupo !== []) {
             $in = implode(',', $idsGrupo);
             // o.* trae la columna antigua id_grupo: la de la relación va con alias.
-            foreach ($this->rows('SELECT o.*, r.id_grupo AS rel_id_grupo FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_opcionales o'
-                . ' ON o.id = r.id_opcional WHERE r.id_grupo IN (' . $in . ') ORDER BY o.nombre ASC;') as $r) {
+            foreach ($this->rows('SELECT o.*, r.id_grupo AS rel_id_grupo, r.orden AS rel_orden FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_opcionales o'
+                . ' ON o.id = r.id_opcional WHERE r.id_grupo IN (' . $in . ') ORDER BY ' . catalogo_opcional_grupo_rel::ORDEN_SQL . ';') as $r) {
                 $opcionales[(int) $r['id']] = $r;
                 $this->miembros[(int) $r['rel_id_grupo']][] = ['id' => (int) $r['id'], 'codigo' => (string) $r['codigo'],
-                    'nombre' => (string) $r['nombre'], 'activo' => (bool) $r['activo']];
+                    'nombre' => (string) $r['nombre'], 'activo' => (bool) $r['activo'],
+                    'orden' => $r['rel_orden'] === null ? null : (int) $r['rel_orden']];
             }
             foreach ($this->rows('SELECT id_grupo, COUNT(*) AS n FROM ' . catalogo_configurador::T_GRUPOS
                 . ' WHERE id_grupo IN (' . $in . ') AND id_configurador <> ' . (int) $this->configurador->id

@@ -40,7 +40,7 @@ final class OpcionalGrupoRelFakeDb extends \fs_db2
 
     public int $selectCount = 0;
 
-    private int $nextId = 1;
+    public int $nextId = 1;
 
     /**
      * @param list<array<string, mixed>> $rows
@@ -70,6 +70,27 @@ final class OpcionalGrupoRelFakeDb extends \fs_db2
     {
         $this->selectCount++;
         $sql = trim((string) $sql);
+
+        // Miembros sin posición del grupo, en el orden en que se ven.
+        if (preg_match('/^SELECT r\.id FROM catalogo_opcional_grupo_rel r LEFT JOIN catalogo_opcionales o ON o\.id = r\.id_opcional'
+            . ' WHERE r\.id_grupo = (\d+) AND r\.orden IS NULL ORDER BY o\.nombre ASC, r\.id ASC;?$/', $sql, $m)) {
+            return array_values(array_map(static fn (array $row): array => ['id' => $row['id']], array_filter(
+                $this->rows,
+                static fn (array $row): bool => (int) $row['id_grupo'] === (int) $m[1] && ($row['orden'] ?? null) === null
+            )));
+        }
+
+        // Posición al final del grupo (add() la pide antes de insertar).
+        if (preg_match('/^SELECT MAX\(orden\) AS m FROM catalogo_opcional_grupo_rel WHERE id_grupo = (\d+);?$/', $sql, $m)) {
+            $max = 0;
+            foreach ($this->rows as $row) {
+                if ((int) $row['id_grupo'] === (int) $m[1]) {
+                    $max = max($max, (int) ($row['orden'] ?? 0));
+                }
+            }
+
+            return [['m' => $max]];
+        }
 
         $pair = '/^SELECT \* FROM catalogo_opcional_grupo_rel'
             . ' WHERE id_opcional = (\d+) AND id_grupo = (\d+);?$/';
@@ -122,8 +143,18 @@ final class OpcionalGrupoRelFakeDb extends \fs_db2
         $sql = trim((string) $sql);
         $this->executed[] = $sql;
 
+        if (preg_match('/^UPDATE catalogo_opcional_grupo_rel SET orden = (\d+) WHERE id = (\d+);?$/', $sql, $m)) {
+            foreach ($this->rows as $i => $row) {
+                if ((int) $row['id'] === (int) $m[2]) {
+                    $this->rows[$i]['orden'] = (int) $m[1];
+                }
+            }
+
+            return true;
+        }
+
         if (preg_match(
-            '/^INSERT INTO catalogo_opcional_grupo_rel \(id_opcional, id_grupo\) VALUES \((\d+),(\d+)\);?$/',
+            '/^INSERT INTO catalogo_opcional_grupo_rel \(id_opcional, id_grupo, orden\) VALUES \((\d+),(\d+),(\d+)\);?$/',
             $sql,
             $m
         )) {
@@ -131,6 +162,7 @@ final class OpcionalGrupoRelFakeDb extends \fs_db2
                 'id' => $this->nextId++,
                 'id_opcional' => (int) $m[1],
                 'id_grupo' => (int) $m[2],
+                'orden' => (int) $m[3],
             ];
 
             return true;
@@ -245,10 +277,38 @@ final class CatalogoOpcionalGrupoRelModelTest extends TestCase
         $this->assertCount(1, $db->rows);
         $this->assertSame(7, $db->rows[0]['id_opcional']);
         $this->assertSame(3, $db->rows[0]['id_grupo']);
+        $this->assertSame(10, $db->rows[0]['orden'], 'a new member goes to the end of its group');
         $this->assertCount(1, array_filter(
             $db->executed,
             static fn (string $sql): bool => stripos($sql, 'INSERT INTO catalogo_opcional_grupo_rel') === 0
         ));
+    }
+
+    public function test_add_appends_after_the_last_member_of_that_group(): void
+    {
+        $db = new OpcionalGrupoRelFakeDb();
+        $model = $this->makeModel($db);
+
+        $this->assertTrue($model->add(7, 3));
+        $this->assertTrue($model->add(9, 4));
+        $this->assertTrue($model->add(8, 3));
+
+        $this->assertSame([10, 10, 20], array_column($db->rows, 'orden'));
+    }
+
+    public function test_add_numbers_unordered_members_first_so_the_new_one_is_last(): void
+    {
+        $db = new OpcionalGrupoRelFakeDb();
+        $db->rows = [
+            ['id' => 1, 'id_opcional' => 7, 'id_grupo' => 3, 'orden' => 10],
+            ['id' => 2, 'id_opcional' => 8, 'id_grupo' => 3, 'orden' => null],
+        ];
+        $db->nextId = 3;
+        $model = $this->makeModel($db);
+
+        $this->assertTrue($model->add(9, 3));
+
+        $this->assertSame([10, 20, 30], array_column($db->rows, 'orden'));
     }
 
     public function test_add_is_idempotent_for_the_same_pair(): void

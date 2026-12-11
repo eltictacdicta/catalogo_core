@@ -167,4 +167,63 @@ final class VentasConfiguradoresControllerTest extends TestCase
         $this->assertSame('150,00 €', VentasConfiguradores::texto_precio($opcional('fijo', null, 150.0), 'L'));
         $this->assertSame('—', VentasConfiguradores::texto_precio($opcional('fijo', null, 0.0), 'L'));
     }
+
+    public function test_contents_mix_groups_and_loose_in_the_article_order(): void
+    {
+        $grupos = [['id_grupo' => 1, 'orden' => 30], ['id_grupo' => 2, 'orden' => 10], ['id_grupo' => 3, 'orden' => null]];
+        $sueltos = [['id_opcional' => 7, 'orden' => 20], ['id_opcional' => 8, 'orden' => 10], ['id_opcional' => 9, 'orden' => null]];
+
+        $orden = array_map(
+            static fn (array $e): string => $e['tipo'][0] . ($e['dato']['id_grupo'] ?? $e['dato']['id_opcional']),
+            VentasConfiguradores::contenido($grupos, $sueltos)
+        );
+
+        // Por número; a igual número, el grupo delante; sin número, al final (grupos primero).
+        $this->assertSame(['g2', 's8', 's7', 'g1', 'g3', 's9'], $orden);
+    }
+
+    public function test_positions_keep_only_integer_values_for_real_ids(): void
+    {
+        $this->assertSame([5 => 10, 6 => -3, 7 => 20],
+            VentasConfiguradores::posiciones(['5' => '10', '6' => ' -3 ', 7 => 20, '0' => '5', '8' => '', '9' => 'abc', '10' => ['x']]));
+    }
+
+    public function test_order_is_saved_at_once_and_only_for_own_groups(): void
+    {
+        $src = $this->methodSource('ordenar');
+        $this->assertStringContainsString("\$c->ordenar(self::posiciones(\$post->all('orden_grupo')), self::posiciones(\$post->all('orden_suelto')))", $src);
+        $this->assertStringContainsString('in_array((int) $idGrupo, $propios, true)', $src);
+        $this->assertStringContainsString('$rel->ordenar((int) $idGrupo, self::posiciones($miembros))', $src);
+        // Guardar un grupo sin número conserva su posición (nuevo: al final).
+        $this->assertStringContainsString('siguiente_orden()', $this->methodSource('ordenGrupo'));
+    }
+
+    public function test_view_orders_by_drag_and_number_with_one_csrf_form(): void
+    {
+        $view = (string) file_get_contents(self::VIEW);
+
+        $this->assertMatchesRegularExpression('#<form id="cfg-orden" method="post"[^>]*>\s*\{\{ csrf_field\(\) \}\}\s*<input type="hidden" name="ordenar_contenido"#', $view);
+        foreach (['orden_grupo[{{ g.id_grupo }}]', 'orden_suelto[{{ o.id_opcional }}]', 'orden_miembro[{{ g.id_grupo }}][{{ m.id }}]'] as $nombre) {
+            $this->assertStringContainsString('form="cfg-orden" name="' . $nombre . '"', $view);
+        }
+        $this->assertStringContainsString('x-data="cfgOrden"', $view);
+        $this->assertStringContainsString("Alpine.data('cfgOrden'", $view);
+        $this->assertStringContainsString('view/js/Sortable.min.js', $view);
+        // Sortable y los Alpine.data() antes de arrancar Alpine.
+        $this->assertLessThan(strpos($view, '{{ alpine.boot() }}'), strpos($view, 'view/js/Sortable.min.js'));
+        $this->assertLessThan(strpos($view, '{{ alpine.boot() }}'), strpos($view, "Alpine.data('cfgOrden'"));
+        $this->assertStringNotContainsString('jQuery', $view);
+    }
+
+    public function test_group_members_are_read_in_their_group_order(): void
+    {
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo_rel.php';
+        $this->assertSame('CASE WHEN r.orden IS NULL THEN 1 ELSE 0 END ASC, r.orden ASC, o.nombre ASC',
+            \FSFramework\model\catalogo_opcional_grupo_rel::ORDEN_SQL);
+        $loader = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorLoader.php');
+        $this->assertStringContainsString('CASE WHEN r.orden IS NULL THEN 1 ELSE 0 END ASC, r.orden ASC, o.nombre ASC', $loader);
+        $grupo = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_opcional_grupo.php');
+        $this->assertSame(2, substr_count($grupo, 'catalogo_opcional_grupo_rel::ORDEN_SQL'));
+        $this->assertStringContainsString('catalogo_opcional_grupo_rel::ORDEN_SQL', $this->methodSource('cargarMiembros'));
+    }
 }

@@ -212,17 +212,32 @@
                 </div>
             </form>
 
-            {#- Contenido: grupos (con sus opcionales en línea) y sueltos. Cada fila
-                guarda con su propio formulario; los campos se asocian con form="…"
-                para que las columnas queden alineadas. -#}
-            <div class="panel panel-default">
-                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-groups'|trans }} <span class="badge">{{ fsc.grupos|length }}</span></h3></div>
+            {#- Contenido: grupos y sueltos juntos, en el orden en que los ve el
+                artículo (comparten numeración, CFG-33), con los opcionales de cada
+                grupo en línea. El orden se cambia arrastrando (≡) o con el número;
+                «Guardar orden» lo guarda todo de una vez. El orden dentro de un
+                grupo es del grupo: vale en todos los configuradores que lo usan.
+                Cada fila guarda lo demás con su propio formulario (form="…"). -#}
+            <form id="cfg-orden" method="post" action="{{ url }}">
+                {{ csrf_field() }}
+                <input type="hidden" name="ordenar_contenido" value="1"/>
+            </form>
+            <div class="panel panel-default" x-data="cfgOrden">
+                <div class="panel-heading"><h3 class="panel-title">{{ 'catalogo-configuradores-contenido'|trans }}
+                    <span class="badge" title="{{ 'article-optionals-groups'|trans }}">{{ fsc.grupos|length }}</span>
+                    <span class="badge" title="{{ 'article-optionals-loose'|trans }}">{{ fsc.opcionales|length }}</span></h3></div>
                 <div class="panel-body">
-                    <p class="help-block small">{{ 'catalogo-configuradores-rango-ayuda'|trans }} {{ 'catalogo-configuradores-orden-ayuda'|trans }}</p>
+                    <p class="help-block small">{{ 'catalogo-configuradores-orden-arrastrar-ayuda'|trans }} {{ 'catalogo-configuradores-rango-ayuda'|trans }}</p>
+                    <div class="alert alert-warning cfg-orden-barra" x-show="cambiado" x-cloak role="status">
+                        <span class="glyphicon glyphicon-sort"></span>&nbsp;{{ 'catalogo-configuradores-orden-cambiado'|trans }}
+                        <button type="submit" form="cfg-orden" class="btn btn-sm btn-primary"><span class="glyphicon glyphicon-floppy-disk"></span>&nbsp;{{ 'catalogo-configuradores-guardar-orden'|trans }}</button>
+                        <button type="button" class="btn btn-sm btn-default" x-on:click="deshacer">{{ 'catalogo-configuradores-deshacer-orden'|trans }}</button>
+                    </div>
                     <div class="table-responsive">
-                    <table class="table table-condensed cfg-tabla">
+                    <table class="table table-condensed cfg-tabla" x-ref="tabla">
                         <thead>
                             <tr>
+                                <th style="width: 2em;"><span class="sr-only">{{ 'catalogo-configuradores-arrastrar'|trans }}</span></th>
                                 <th style="width: 6em;">{{ 'catalogo-configuradores-orden'|trans }}</th>
                                 <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
                                 <th class="text-right">{{ 'catalogo-configuradores-precio-generico'|trans }}</th>
@@ -232,12 +247,15 @@
                                 <th class="text-right">{{ 'actions'|trans }}</th>
                             </tr>
                         </thead>
-                        {% for g in fsc.grupos %}
+                        {% for e in fsc.contenido %}
+                        {% if e.tipo == 'grupo' %}
+                        {% set g = e.dato %}
                         {% set fid = 'fg' ~ g.id_grupo %}
                         {% set compartido = fsc.grupo_compartido[g.id_grupo] ?? 0 %}
-                        <tbody class="cfg-grupo">
+                        <tbody class="cfg-elemento cfg-grupo" data-tipo="grupo">
                             <tr class="active">
-                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="orden" value="{{ g.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/></td>
+                                <td class="cfg-arrastrar" title="{{ 'catalogo-configuradores-arrastrar'|trans }}"><span class="glyphicon glyphicon-menu-hamburger" aria-hidden="true"></span></td>
+                                <td><input type="number" class="form-control input-sm" form="cfg-orden" name="orden_grupo[{{ g.id_grupo }}]" value="{{ g.orden }}" data-orden aria-label="{{ 'catalogo-configuradores-orden'|trans }} {{ g.nombre }}"/></td>
                                 <td>
                                     <strong><a href="index.php?page=ventas_opcional_grupo&amp;id={{ g.id_grupo }}" title="{{ 'catalogo-configuradores-editar-grupo'|trans }}">{{ g.nombre }}</a></strong>
                                     <small class="text-muted">{{ g.codigo }}</small>
@@ -266,8 +284,9 @@
                                 </td>
                             </tr>
                             {% for m in fsc.miembros[g.id_grupo] ?? [] %}
-                            <tr class="cfg-miembro{% if not m.activo %} text-muted{% endif %}">
-                                <td></td>
+                            <tr class="cfg-miembro cfg-miembro-orden{% if not m.activo %} text-muted{% endif %}">
+                                <td class="cfg-arrastrar-miembro" title="{{ 'catalogo-configuradores-arrastrar'|trans }}"><span class="glyphicon glyphicon-option-vertical" aria-hidden="true"></span></td>
+                                <td style="padding-left: 1.5em;"><input type="number" class="form-control input-sm" form="cfg-orden" name="orden_miembro[{{ g.id_grupo }}][{{ m.id }}]" value="{{ m.orden }}" data-orden aria-label="{{ 'catalogo-configuradores-orden'|trans }} {{ m.nombre }}"/></td>
                                 <td style="padding-left: 2em;">
                                     <a href="index.php?page=tarif_opcional_edit&amp;id={{ m.id }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}">{{ m.nombre }}</a>
                                     <small class="text-muted">{{ m.codigo }}</small>
@@ -289,10 +308,10 @@
                                 </td>
                             </tr>
                             {% else %}
-                            <tr class="cfg-miembro"><td></td><td colspan="6" class="text-muted" style="padding-left: 2em;"><em>{{ 'catalogo-configuradores-grupo-vacio'|trans }}</em></td></tr>
+                            <tr class="cfg-miembro cfg-miembro-pie"><td colspan="2"></td><td colspan="6" class="text-muted" style="padding-left: 2em;"><em>{{ 'catalogo-configuradores-grupo-vacio'|trans }}</em></td></tr>
                             {% endfor %}
-                            <tr class="cfg-miembro">
-                                <td></td>
+                            <tr class="cfg-miembro cfg-miembro-pie">
+                                <td colspan="2"></td>
                                 <td colspan="6" style="padding-left: 2em;">
                                     <form method="post" action="{{ url }}" class="form-inline">
                                         {{ csrf_field() }}
@@ -313,49 +332,16 @@
                             </tr>
                         </tbody>
                         {% else %}
-                        <tbody><tr><td colspan="7" class="text-muted">{{ 'catalogo-configuradores-sin-grupos'|trans }}</td></tr></tbody>
-                        {% endfor %}
-                    </table>
-                    </div>
-                    <form method="post" action="{{ url }}" class="form-inline">
-                        {{ csrf_field() }}
-                        <input type="hidden" name="set_grupo" value="1"/>
-                        <label for="cfg_nuevo_grupo">{{ 'add-optional-group'|trans }}</label>
-                        <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_grupo" autocomplete="off"
-                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
-                        <select class="form-control" id="cfg_nuevo_grupo" name="id_grupo" required style="max-width: 28em;">
-                            {% for g in fsc.todos_grupos %}<option value="{{ g.id }}">{{ g.nombre }} ({{ g.codigo }})</option>{% endfor %}
-                        </select>
-                        <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
-                        <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
-                    </form>
-                </div>
-            </div>
-
-            <div class="panel panel-default">
-                <div class="panel-heading"><h3 class="panel-title">{{ 'article-optionals-loose'|trans }} <span class="badge">{{ fsc.opcionales|length }}</span></h3></div>
-                <div class="panel-body">
-                    <div class="table-responsive">
-                    <table class="table table-condensed table-hover cfg-tabla">
-                        <thead>
+                        {% set o = e.dato %}
+                        {% set fid = 'fo' ~ o.id_opcional %}
+                        <tbody class="cfg-elemento cfg-suelto" data-tipo="suelto">
                             <tr>
-                                <th style="width: 6em;">{{ 'catalogo-configuradores-orden'|trans }}</th>
-                                <th>{{ 'catalogo-flujos-nombre'|trans }}</th>
-                                <th class="text-right">{{ 'catalogo-configuradores-precio-generico'|trans }}</th>
-                                <th class="text-center">{{ 'optional-required-tpv'|trans }}</th>
-                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configuradores-minimo'|trans }}</th>
-                                <th class="text-center" style="width: 6em;">{{ 'catalogo-configurador-maximo'|trans }}</th>
-                                <th class="text-right">{{ 'actions'|trans }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        {% for o in fsc.opcionales %}
-                            {% set fid = 'fo' ~ o.id_opcional %}
-                            <tr>
-                                <td><input type="number" class="form-control input-sm" form="{{ fid }}" name="orden" value="{{ o.orden }}" aria-label="{{ 'catalogo-configuradores-orden'|trans }}"/></td>
+                                <td class="cfg-arrastrar" title="{{ 'catalogo-configuradores-arrastrar'|trans }}"><span class="glyphicon glyphicon-menu-hamburger" aria-hidden="true"></span></td>
+                                <td><input type="number" class="form-control input-sm" form="cfg-orden" name="orden_suelto[{{ o.id_opcional }}]" value="{{ o.orden }}" data-orden aria-label="{{ 'catalogo-configuradores-orden'|trans }} {{ o.nombre }}"/></td>
                                 <td>
                                     <a href="index.php?page=tarif_opcional_edit&amp;id={{ o.id_opcional }}" data-opcional-modal title="{{ 'catalogo-configuradores-editar-opcional'|trans }}">{{ o.nombre }}</a>
                                     <small class="text-muted">{{ o.codigo }}</small>
+                                    <span class="label label-default">{{ 'catalogo-configuradores-suelto'|trans }}</span>
                                 </td>
                                 <td class="text-right">{{ fsc.precios[o.id_opcional] ?? '' }}</td>
                                 <td class="text-center"><input type="checkbox" form="{{ fid }}" name="obligatorio" value="1"{% if o.obligatorio %} checked{% endif %} aria-label="{{ 'optional-required-tpv'|trans }}"/></td>
@@ -379,24 +365,43 @@
                                     </form>
                                 </td>
                             </tr>
-                        {% else %}
-                            <tr><td colspan="7" class="text-muted">{{ 'catalogo-configuradores-sin-sueltos'|trans }}</td></tr>
-                        {% endfor %}
                         </tbody>
+                        {% endif %}
+                        {% else %}
+                        <tbody><tr><td colspan="8" class="text-muted">{{ 'catalogo-configuradores-sin-contenido'|trans }}</td></tr></tbody>
+                        {% endfor %}
                     </table>
                     </div>
-                    <form method="post" action="{{ url }}" class="form-inline">
-                        {{ csrf_field() }}
-                        <input type="hidden" name="set_opcional" value="1"/>
-                        <label for="cfg_nuevo_suelto">{{ 'add-optional-loose'|trans }}</label>
-                        <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_suelto" autocomplete="off"
-                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
-                        <select class="form-control" id="cfg_nuevo_suelto" name="id_opcional" required style="max-width: 28em;">
-                            {% for o in fsc.todos_sueltos %}<option value="{{ o.id }}">{{ o.nombre }} ({{ o.codigo }})</option>{% endfor %}
-                        </select>
-                        <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
-                        <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
-                    </form>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <form method="post" action="{{ url }}" class="form-inline">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="set_grupo" value="1"/>
+                                <label for="cfg_nuevo_grupo">{{ 'add-optional-group'|trans }}</label><br/>
+                                <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_grupo" autocomplete="off"
+                                       placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 10em;"/>
+                                <select class="form-control" id="cfg_nuevo_grupo" name="id_grupo" required style="max-width: 20em;">
+                                    {% for g in fsc.todos_grupos %}<option value="{{ g.id }}">{{ g.nombre }} ({{ g.codigo }})</option>{% endfor %}
+                                </select>
+                                <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
+                                <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
+                            </form>
+                        </div>
+                        <div class="col-md-6">
+                            <form method="post" action="{{ url }}" class="form-inline">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="set_opcional" value="1"/>
+                                <label for="cfg_nuevo_suelto">{{ 'add-optional-loose'|trans }}</label><br/>
+                                <input type="search" class="form-control cfg-buscar" data-filtra="cfg_nuevo_suelto" autocomplete="off"
+                                       placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 10em;"/>
+                                <select class="form-control" id="cfg_nuevo_suelto" name="id_opcional" required style="max-width: 20em;">
+                                    {% for o in fsc.todos_sueltos %}<option value="{{ o.id }}">{{ o.nombre }} ({{ o.codigo }})</option>{% endfor %}
+                                </select>
+                                <label class="checkbox-inline"><input type="checkbox" name="obligatorio" value="1"/> {{ 'optional-required-tpv'|trans }}</label>
+                                <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-plus"></span>&nbsp;{{ 'add'|trans }}</button>
+                            </form>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -479,8 +484,102 @@
 
 {% if fsc.configurador %}
 {% include 'partials/articulos/modal_ficha.html.twig' %}
-{#- modal_ficha es un componente Alpine. -#}
-{{ alpine.boot() }}
+<style>
+    [x-cloak] { display: none !important; }
+    .cfg-arrastrar, .cfg-arrastrar-miembro { cursor: grab; color: #999; text-align: center; vertical-align: middle !important; }
+    .cfg-arrastrar-miembro { padding-left: 1.2em !important; }
+    .cfg-tabla tbody.cfg-elemento { border-top: 2px solid #ddd; }
+    .cfg-tabla .cfg-arrastrando { opacity: 0.4; background: #d9edf7; }
+    .cfg-orden-barra .btn { margin-left: 8px; }
+</style>
+{#- Sortable antes que Alpine (los dos con defer): el componente lo usa al iniciarse. -#}
+<script src="view/js/Sortable.min.js" {{ csp_nonce_attr() }} defer></script>
+<script {{ csp_nonce_attr() }}>
+// Orden del contenido (grupos y sueltos) y de los opcionales de cada grupo:
+// arrastrar renumera de 10 en 10; cambiar un número recoloca la fila. Nada se
+// guarda hasta «Guardar orden» (formulario #cfg-orden).
+document.addEventListener('alpine:init', function () {
+    window.Alpine.data('cfgOrden', function () {
+        var PASO = 10;
+        function valor(input) {
+            var n = parseInt(input.value, 10);
+            return isNaN(n) ? Infinity : n;
+        }
+        function entradaDe(nodo) {
+            return nodo.querySelector('tr:first-child input[data-orden]') || nodo.querySelector('input[data-orden]');
+        }
+        return {
+            cambiado: false,
+            init: function () {
+                // Tras el pase de Alpine: así x-ref="tabla" ya está registrado.
+                this.$nextTick(this.preparar.bind(this));
+            },
+            preparar: function () {
+                var self = this;
+                var tabla = this.$refs.tabla;
+                if (!tabla) { return; }
+                tabla.addEventListener('change', function (evt) {
+                    if (evt.target && evt.target.hasAttribute('data-orden')) { self.recolocar(evt.target); }
+                });
+                if (typeof window.Sortable === 'undefined') { return; }
+                window.Sortable.create(tabla, {
+                    draggable: 'tbody.cfg-elemento', handle: '.cfg-arrastrar', animation: 150, ghostClass: 'cfg-arrastrando',
+                    onEnd: function (evt) {
+                        if (evt.oldIndex !== evt.newIndex) { self.renumerar(self.elementos().map(entradaDe)); }
+                    }
+                });
+                Array.prototype.forEach.call(tabla.querySelectorAll('tbody.cfg-grupo'), function (tbody) {
+                    window.Sortable.create(tbody, {
+                        draggable: 'tr.cfg-miembro-orden', handle: '.cfg-arrastrar-miembro', animation: 150, ghostClass: 'cfg-arrastrando',
+                        onEnd: function (evt) {
+                            if (evt.oldIndex !== evt.newIndex) { self.renumerar(self.miembros(tbody).map(entradaDe)); }
+                        }
+                    });
+                });
+            },
+            elementos: function () {
+                return Array.prototype.slice.call(this.$refs.tabla.querySelectorAll(':scope > tbody.cfg-elemento'));
+            },
+            miembros: function (tbody) {
+                return Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr.cfg-miembro-orden'));
+            },
+            renumerar: function (entradas) {
+                entradas.forEach(function (input, i) { if (input) { input.value = (i + 1) * PASO; } });
+                this.cambiado = true;
+            },
+            // Número cambiado a mano: la fila se va a su sitio (a igual número, se queda delante la que ya estaba).
+            recolocar: function (input) {
+                var fila = input.closest('tr');
+                var esMiembro = fila.classList.contains('cfg-miembro-orden');
+                var tbody = fila.closest('tbody');
+                var nodos = esMiembro ? this.miembros(tbody) : this.elementos();
+                // Igual que el servidor: número; a igual número, grupo antes que suelto; luego, como estaba.
+                var ordenados = nodos.map(function (n, i) {
+                        return { n: n, v: valor(entradaDe(n)), t: n.getAttribute('data-tipo') === 'suelto' ? 1 : 0, i: i };
+                    })
+                    .sort(function (a, b) {
+                        if (a.v !== b.v) { return a.v < b.v ? -1 : 1; }
+                        return a.t !== b.t ? a.t - b.t : a.i - b.i;
+                    })
+                    .map(function (x) { return x.n; });
+                if (esMiembro) {
+                    var pie = tbody.querySelector(':scope > tr.cfg-miembro-pie');
+                    ordenados.forEach(function (n) { tbody.insertBefore(n, pie); });
+                } else {
+                    var tabla = this.$refs.tabla;
+                    ordenados.forEach(function (n) { tabla.appendChild(n); });
+                }
+                this.cambiado = true;
+                input.focus();
+            },
+            // GET de la misma página: reload() reenviaría el último POST (p. ej. un «quitar»).
+            deshacer: function () {
+                window.location.assign(window.location.href);
+            }
+        };
+    });
+});
+</script>
 <script {{ csp_nonce_attr() }}>
 (function () {
     // Rellena el selector de «añadir al grupo» con la copia única de candidatos.
@@ -520,6 +619,9 @@
     });
 })();
 </script>
+{#- modal_ficha y el orden del contenido son componentes Alpine; Alpine va
+    después de Sortable y de los Alpine.data() de esta página. -#}
+{{ alpine.boot() }}
 {% endif %}
 
 {{ include('footer.html.twig') }}

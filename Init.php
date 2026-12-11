@@ -12,6 +12,7 @@ use FSFramework\Event\TwigLoaderEvent;
 use FSFramework\Plugins\catalogo_core\Services\BootCheckGuard;
 use FSFramework\Plugins\catalogo_core\Services\CatalogLegacyTableMigration;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaBackfillMigration;
+use FSFramework\Plugins\catalogo_core\Services\GrupoMiembroOrdenMigration;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaColumnDropMigration;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaRegistry;
 use FSFramework\Plugins\catalogo_core\Services\CatalogoOptions;
@@ -112,6 +113,16 @@ final class Init
         self::ensureArticuloOpcionalGrupoTable();
         self::ensureOpcionalGrupoRelTable();
         self::ensureOpcionalGrupoIdiomaTable();
+        try {
+            // Posición de los miembros de grupo: numera los que no la tienen.
+            require_once FS_FOLDER . '/plugins/catalogo_core/Services/GrupoMiembroOrdenMigration.php';
+            $db = self::plugin_db();
+            if ($db instanceof \fs_db2) {
+                GrupoMiembroOrdenMigration::migrateIfNeeded($db);
+            }
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] grupo miembro orden migration failed: ' . $e->getMessage());
+        }
         try {
             self::ensureFamiliasTarifaTables();
         } catch (\Throwable $e) {

@@ -120,7 +120,8 @@ final class ConfiguradorLoader
             'SELECT o.*, r.id_grupo AS rel_id_grupo, r.codigo_externo AS rel_codigo_externo FROM catalogo_opcionales o'
             . ' INNER JOIN catalogo_opcional_grupo_rel r ON r.id_opcional = o.id'
             . ' WHERE r.id_grupo IN (' . implode(',', array_keys($grupos)) . ') AND o.activo = TRUE'
-            . ' ORDER BY o.nombre ASC;'
+            // Orden de cada grupo (el del grupo, común a todos sus configuradores).
+            . ' ORDER BY CASE WHEN r.orden IS NULL THEN 1 ELSE 0 END ASC, r.orden ASC, o.nombre ASC;'
         );
         // OPG-11: un suelto se omite solo si llega por uno de los grupos de este artículo (sale una vez).
         $noEnGrupos = $grupos === [] ? '' : ' AND NOT EXISTS (SELECT 1 FROM catalogo_opcional_grupo_rel r'

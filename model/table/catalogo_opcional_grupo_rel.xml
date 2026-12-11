@@ -25,6 +25,13 @@
         <tipo>character varying(30)</tipo>
         <nulo>YES</nulo>
     </columna>
+    <!-- Posición del opcional dentro del grupo (vale en todos los configuradores
+         que usan el grupo). NULL = detrás de los ordenados, por nombre. -->
+    <columna>
+        <nombre>orden</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_opcional_grupo_rel_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>

@@ -67,6 +67,7 @@ final class CatalogLegacyTableMigration
         self::promoteListsWithoutTariff($db);
         self::syncTariffListMirrors($db);
         self::syncOptionalPricingColumns($db);
+        self::syncGrupoMiembroOrdenColumn($db);
         self::syncOptionalGroupColumns($db);
         self::syncArticuloOpcionalGrupoTable($db);
         self::migrateOpcionalGroupRelations($db);
@@ -604,6 +605,15 @@ final class CatalogLegacyTableMigration
             if ($changed) {
                 self::invalidateCheckedTableCache('catalogo_articulo_opcional_precios');
             }
+        }
+    }
+
+    /** Posición de cada opcional dentro de su grupo (orden arrastrable en el configurador). */
+    private static function syncGrupoMiembroOrdenColumn(\fs_db2 $db): void
+    {
+        if (self::tableExists($db, 'catalogo_opcional_grupo_rel')
+            && self::addColumnIfMissing($db, 'catalogo_opcional_grupo_rel', 'orden', self::isPostgres($db) ? 'integer NULL' : 'INT NULL')) {
+            self::invalidateCheckedTableCache('catalogo_opcional_grupo_rel');
         }
     }
 
