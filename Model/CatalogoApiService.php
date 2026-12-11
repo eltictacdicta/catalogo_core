@@ -151,7 +151,9 @@ class CatalogoApiService
             return [];
         }
 
-        $precioBase = (float) ($articulo->pvp ?? 0);
+        // Precio de la lista por defecto (lista, tarifa con su código o pvp),
+        // el mismo que usa el configurador; no el pvp a secas, que suele ser 0.
+        $precioBase = self::precioListaPorDefecto($referencia) ?? (float) ($articulo->pvp ?? 0);
         $coddivisaCliente = null;
 
         if (!empty($codcliente)) {
@@ -181,6 +183,18 @@ class CatalogoApiService
             'precio' => $precioBase,
             'coddivisa' => $coddivisaCliente,
         ];
+    }
+
+    private static function precioListaPorDefecto(string $referencia): ?float
+    {
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
+        require_once FS_FOLDER . '/plugins/catalogo_core/Services/CatalogoPriceResolver.php';
+        $default = (new \FSFramework\model\catalogo_lista_precio())->get_default();
+        if ($default === false) {
+            return null;
+        }
+
+        return (new \FSFramework\Plugins\catalogo_core\Services\CatalogoPriceResolver())->effective($referencia, (string) $default->codlista);
     }
 
     /**

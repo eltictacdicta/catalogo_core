@@ -25,7 +25,13 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * task 3.1, R-MT-003, design PriceResolver contract):
  *
  *   effective(referencia, codlista) = catalogo_articulo_precios row
+ *     ?? tarif_articulo_precios row of the tariff with the same code
  *     ?? (codlista == default list ? articulos.pvp : null)
+ *
+ * Each price list mirrors the tariff with its code (syncTariffListMirrors),
+ * and the prices edited in the article sheet («Precios») live in the tariff
+ * table. Without that step every article without a per-list row resolved to
+ * its pvp, which is 0 when prices are only kept per tariff.
  *
  * The resolver is read-only: it NEVER rewrites articulos.pvp.
  */
@@ -40,12 +46,20 @@ final class CatalogoPriceResolver
     /** @var \FSFramework\model\articulo|null */
     private $articuloModel = null;
 
+    /** @var \FSFramework\model\tarif_articulo_precio|null */
+    private $tarifaPrecioModel = null;
+
     /** Effective price for the article in the given list, or null. */
     public function effective(string $referencia, string $codlista): ?float
     {
         $row = $this->precioModel()->get($referencia, $codlista);
         if ($row !== false) {
             return (float) $row->precio;
+        }
+
+        $enTarifa = $this->tarifaPrecioModel()->get($referencia, $codlista);
+        if ($enTarifa !== false && $enTarifa->precio !== null) {
+            return (float) $enTarifa->precio;
         }
 
         $default = $this->listaModel()->get_default();
@@ -83,6 +97,16 @@ final class CatalogoPriceResolver
         return $this->listaModel;
     }
 
+    private function tarifaPrecioModel(): \FSFramework\model\tarif_articulo_precio
+    {
+        if ($this->tarifaPrecioModel === null) {
+            require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_articulo_precio.php';
+            $this->tarifaPrecioModel = new \FSFramework\model\tarif_articulo_precio();
+        }
+
+        return $this->tarifaPrecioModel;
+    }
+
     private function articuloModel(): \FSFramework\model\articulo
     {
         if ($this->articuloModel === null) {
@@ -105,6 +129,12 @@ final class CatalogoPriceResolver
     public function setListaModel(\FSFramework\model\catalogo_lista_precio $model): void
     {
         $this->listaModel = $model;
+    }
+
+    /** @internal testing-only */
+    public function setTarifaPrecioModel(\FSFramework\model\tarif_articulo_precio $model): void
+    {
+        $this->tarifaPrecioModel = $model;
     }
 
     /** @internal testing-only */

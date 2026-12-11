@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Effective-price resolution (multitarifa task 3.1, R-MT-003):
- * effective(articulo, lista) = per-list row ?? (lista == default ? articulos.pvp : null).
+ * effective(articulo, lista) = per-list row ?? same-code tariff row ?? (lista == default ? articulos.pvp : null).
  * The resolver NEVER rewrites articulos.pvp.
  */
 #[CoversClass(CatalogoPriceResolver::class)]
@@ -40,12 +40,14 @@ final class CatalogoPriceResolverTest extends TestCase
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_articulo_precio.php';
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_lista_precio.php';
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/articulo.php';
+        require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_articulo_precio.php';
     }
 
     /** Explicit per-list row wins over the default fallback. */
     public function test_explicit_row_wins_over_default_fallback(): void
     {
         $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel([]));
         $resolver->setPrecioModel($this->fakePrecioModel(['L1,A' => 99.5]));
         $resolver->setListaModel($this->fakeListaModel('DEF'));
         $resolver->setArticuloModel($this->fakeArticuloModel(['A' => 10.0]));
@@ -57,6 +59,7 @@ final class CatalogoPriceResolverTest extends TestCase
     public function test_default_list_falls_back_to_article_pvp(): void
     {
         $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel([]));
         $resolver->setPrecioModel($this->fakePrecioModel([]));
         $resolver->setListaModel($this->fakeListaModel('DEF'));
         $resolver->setArticuloModel($this->fakeArticuloModel(['A' => 12.3]));
@@ -68,6 +71,7 @@ final class CatalogoPriceResolverTest extends TestCase
     public function test_non_default_list_without_row_resolves_null(): void
     {
         $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel([]));
         $resolver->setPrecioModel($this->fakePrecioModel([]));
         $resolver->setListaModel($this->fakeListaModel('DEF'));
         $resolver->setArticuloModel($this->fakeArticuloModel(['A' => 12.3]));
@@ -79,6 +83,7 @@ final class CatalogoPriceResolverTest extends TestCase
     public function test_unknown_article_resolves_null(): void
     {
         $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel([]));
         $resolver->setPrecioModel($this->fakePrecioModel([]));
         $resolver->setListaModel($this->fakeListaModel('DEF'));
         $resolver->setArticuloModel($this->fakeArticuloModel([]));
@@ -86,7 +91,60 @@ final class CatalogoPriceResolverTest extends TestCase
         $this->assertNull($resolver->effective('GHOST', 'DEF'));
     }
 
+    /** Without a per-list row, the price of the tariff with the same code wins over pvp. */
+    public function test_tariff_price_with_the_same_code_wins_over_pvp(): void
+    {
+        $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel(['DEF,A' => 20930.0, 'L2,A' => 150.0]));
+        $resolver->setPrecioModel($this->fakePrecioModel([]));
+        $resolver->setListaModel($this->fakeListaModel('DEF'));
+        $resolver->setArticuloModel($this->fakeArticuloModel(['A' => 0.0]));
+
+        $this->assertSame(20930.0, $resolver->effective('A', 'DEF'));
+        $this->assertSame(150.0, $resolver->effective('A', 'L2'), 'also on a non-default list');
+        $this->assertNull($resolver->effective('B', 'DEF'), 'unknown article: fail closed');
+    }
+
+    /** A per-list row still wins over the tariff price. */
+    public function test_explicit_list_row_wins_over_the_tariff_price(): void
+    {
+        $resolver = new CatalogoPriceResolver();
+        $resolver->setTarifaPrecioModel($this->fakeTarifaPrecioModel(['DEF,A' => 20930.0]));
+        $resolver->setPrecioModel($this->fakePrecioModel(['DEF,A' => 19000.0]));
+        $resolver->setListaModel($this->fakeListaModel('DEF'));
+        $resolver->setArticuloModel($this->fakeArticuloModel(['A' => 0.0]));
+
+        $this->assertSame(19000.0, $resolver->effective('A', 'DEF'));
+    }
+
     // ---- test doubles ----
+
+    /**
+     * @param array<string, float> $rows keyed "codtarifa,referencia"
+     */
+    private function fakeTarifaPrecioModel(array $rows): object
+    {
+        return new class($rows) extends \FSFramework\model\tarif_articulo_precio {
+            public function __construct(private readonly array $fRows)
+            {
+                parent::__construct();
+            }
+
+            public function get($ref, $codtarifa)
+            {
+                $key = $codtarifa . ',' . $ref;
+                if (!array_key_exists($key, $this->fRows)) {
+                    return false;
+                }
+                $row = new \FSFramework\model\tarif_articulo_precio();
+                $row->referencia = (string) $ref;
+                $row->codtarifa = (string) $codtarifa;
+                $row->precio = $this->fRows[$key];
+
+                return $row;
+            }
+        };
+    }
 
     /**
      * @param array<string, float> $rows keyed "codlista,referencia"
