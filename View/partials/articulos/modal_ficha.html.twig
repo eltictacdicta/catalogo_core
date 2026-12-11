@@ -1,11 +1,11 @@
-{#- Article / optional sheet in a modal, shared by every list that links to
+{#- Article / optional / configurator sheet in a modal, shared by every list that links to
     one (ventas_articulos, tarif_catalogo_view). It frames the real page
     (ventas_articulo, tarif_opcional_edit) instead of re-rendering it as a
     fragment: those pages own full-form POSTs, whole-body htmx swaps and their
     own Alpine components, none of which survive being injected elsewhere.
 
-    Contract: any <a data-articulo-modal href="..."> or <a data-opcional-modal
-    href="..."> opens here; a ctrl/shift/middle click still opens the full page.
+    Contract: any <a data-articulo-modal href="...">, <a data-opcional-modal
+    href="..."> or <a data-configurador-modal href="..."> opens here; a ctrl/shift/middle click still opens the full page.
     The framed page hides the theme chrome by itself (partials/ficha_embebida)
     and flags window.parent.__fichaArticuloCambiada after a save. On close, if
     something changed, a cancelable `ficha:cambiada` event is fired on document
@@ -31,10 +31,12 @@
                 <div class="modal-header">
                     <button type="button" class="close" x-ref="cerrar" x-on:click="cerrar" aria-label="{{ 'close'|trans }}"><span aria-hidden="true">&times;</span></button>
                     <h4 class="modal-title" id="modal_ficha_articulo_title"
-                        data-titulo-articulo="{{ 'article'|trans }}" data-titulo-opcional="Opcional"><i aria-hidden="true" x-bind:class="icono"></i>&nbsp; <span x-text="titulo"></span></h4>
+                        data-titulo-articulo="{{ 'article'|trans }}" data-titulo-opcional="Opcional" data-titulo-configurador="{{ 'catalogo-configuradores-configurador'|trans }}"><i aria-hidden="true" x-bind:class="icono"></i>&nbsp; <span x-text="titulo"></span></h4>
                 </div>
                 <div class="modal-body">
-                    <iframe title="{{ 'article'|trans }}" src="about:blank" x-ref="marco" x-on:load="alCargar"></iframe>
+                    {#- Sin directivas de Alpine en el iframe: su build CSP prohíbe evaluar
+                        expresiones sobre un iframe. El componente lo busca y escucha su load. -#}
+                    <iframe title="{{ 'article'|trans }}" src="about:blank"></iframe>
                 </div>
             </div>
         </div>
@@ -47,11 +49,12 @@
 
     document.addEventListener('alpine:init', function () {
         window.Alpine.data('fichaModal', function () {
+            var marco = null;  // the iframe and the opener link: kept out of
+            var enlace = null; // Alpine's reactive state (plain DOM references)
             return {
                 abierto: false,
                 titulo: '',
                 icono: 'fa fa-cube',
-                enlace: null,        // opener link of the sheet currently framed
                 paginaAbierta: '',
                 init: function () {
                     var self = this;
@@ -59,7 +62,7 @@
                     this.titulo = cabecera ? cabecera.getAttribute('data-titulo-articulo') : '';
                     // Delegated: rows (and their links) arrive via htmx.
                     this._alClic = function (evt) {
-                        var link = evt.target.closest ? evt.target.closest('a[data-articulo-modal], a[data-opcional-modal]') : null;
+                        var link = evt.target.closest ? evt.target.closest('a[data-articulo-modal], a[data-opcional-modal], a[data-configurador-modal]') : null;
                         if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) { return; }
                         evt.preventDefault();
                         self.abrir(link);
@@ -69,21 +72,27 @@
                     };
                     document.addEventListener('click', this._alClic);
                     window.addEventListener('keydown', this._alTeclear);
+                    marco = this.$el.querySelector('iframe');
+                    this._alCargarMarco = this.alCargar.bind(this);
+                    if (marco) { marco.addEventListener('load', this._alCargarMarco); }
                 },
                 // The host may swap this component out (htmx): drop the global listeners.
                 destroy: function () {
                     document.removeEventListener('click', this._alClic);
                     window.removeEventListener('keydown', this._alTeclear);
+                    if (marco) { marco.removeEventListener('load', this._alCargarMarco); }
                 },
                 abrir: function (link) {
-                    var opcional = link.hasAttribute('data-opcional-modal');
+                    var tipo = link.hasAttribute('data-opcional-modal') ? 'opcional'
+                        : (link.hasAttribute('data-configurador-modal') ? 'configurador' : 'articulo');
                     var cabecera = document.getElementById('modal_ficha_articulo_title');
-                    this.titulo = cabecera ? cabecera.getAttribute(opcional ? 'data-titulo-opcional' : 'data-titulo-articulo') : '';
-                    this.icono = 'fa ' + (opcional ? 'fa-puzzle-piece' : 'fa-cube');
-                    this.enlace = link;
+                    this.titulo = cabecera ? cabecera.getAttribute('data-titulo-' + tipo) : '';
+                    this.icono = 'fa ' + ({ opcional: 'fa-puzzle-piece', configurador: 'fa-cubes', articulo: 'fa-cube' })[tipo];
+                    enlace = link;
                     this.paginaAbierta = new URL(link.href, window.location.href).searchParams.get('page') || '';
                     window.__fichaArticuloCambiada = false;
-                    this.$refs.marco.src = link.href;
+                    if (!marco) { return; }
+                    marco.src = link.href;
                     this.abierto = true;
                     document.body.classList.add('modal-open');
                     var cerrarBtn = this.$refs.cerrar;
@@ -95,7 +104,7 @@
                 alCargar: function () {
                     if (!this.abierto) { return; }
                     var destino = null;
-                    try { destino = new URL(this.$refs.marco.contentWindow.location.href); } catch (e) { return; }
+                    try { destino = new URL(marco.contentWindow.location.href); } catch (e) { return; }
                     if (destino.href !== 'about:blank' && destino.searchParams.get('page') !== this.paginaAbierta) {
                         window.__fichaArticuloCambiada = true;
                         this.cerrar();
@@ -105,9 +114,9 @@
                     if (!this.abierto) { return; }
                     this.abierto = false;
                     document.body.classList.remove('modal-open');
-                    this.$refs.marco.src = 'about:blank';
-                    var link = this.enlace;
-                    this.enlace = null;
+                    if (marco) { marco.src = 'about:blank'; }
+                    var link = enlace;
+                    enlace = null;
                     if (window.__fichaArticuloCambiada !== true) {
                         // Nothing changed: keyboard users go back to the link that opened it.
                         if (link && document.contains(link)) { link.focus(); }

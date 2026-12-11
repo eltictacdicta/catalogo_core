@@ -27,6 +27,11 @@
 {{ _self.salida(fsc, o, 'desactivar', 'btn-default', 'glyphicon-eye-close', 'catalogo-quitar-desactivar'|trans,
     q.por_otro_camino ? trans('catalogo-quitar-desactivar-regla', {'%referencia%': ref}) : trans('catalogo-quitar-desactivar-asignacion', {'%referencia%': ref})) }}
 
+{% if 'desactivar_configurador' in q.modos %}
+{{ _self.salida(fsc, o, 'desactivar_configurador', 'btn-default', 'glyphicon-eye-close', trans('catalogo-quitar-desactivar-configurador', {'%codigo%': o.configurador.codigo}),
+    trans('catalogo-quitar-desactivar-configurador-detalle', {'%n%': o.n_articulos_configurador})) }}
+{% endif %}
+
 {% if 'configurador' in q.modos %}
 {{ _self.salida(fsc, o, 'configurador', 'btn-warning', 'glyphicon-th-large', trans('catalogo-quitar-configurador', {'%codigo%': o.configurador.codigo}),
     'catalogo-quitar-configurador-detalle'|trans) }}

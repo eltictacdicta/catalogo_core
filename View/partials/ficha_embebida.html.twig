@@ -1,5 +1,5 @@
-{#- Framed mode (partials/articulos/modal_ficha), shared by ventas_articulo and
-    tarif_opcional_edit: when the page runs inside the shared modal it hides
+{#- Framed mode (partials/articulos/modal_ficha), shared by ventas_articulo,
+    ventas_configuradores and tarif_opcional_edit: when the page runs inside the shared modal it hides
     the theme chrome, tells the opener that something was saved, and sends
     links to other pages to the top window. The
     class sits on <html> and the listeners on document, so both survive the
@@ -19,7 +19,11 @@
     var mismaPagina = new RegExp('[?&]page=' + pagina + '(&|#|$)');
 
     function cambiada() {
-        try { window.parent.__fichaArticuloCambiada = true; } catch (e) { /* cross-origin opener: nothing to notify */ }
+        // Every opener up the chain: a sheet framed inside another framed sheet
+        // (configurator inside the article) must also refresh the outer one.
+        try {
+            for (var w = window; w !== w.top; w = w.parent) { w.parent.__fichaArticuloCambiada = true; }
+        } catch (e) { /* cross-origin opener: nothing to notify */ }
     }
     document.addEventListener('submit', cambiada, true);
     // Only writes count: the sheet fires lazy GETs (hx-trigger="load") on open,

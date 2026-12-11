@@ -62,6 +62,28 @@
     </div>
     {% endif %}
 
+    {#- Desactivados en todo el configurador (regla OCC_): se activan en este
+        producto (regla MOS_ del artículo) o de nuevo en todo el configurador. -#}
+    {% if fsc.desactivados_configurador is not empty %}
+    <div class="small text-muted" style="margin-top: 8px;">
+        {{ 'catalogo-configurador-desactivados-configurador'|trans }}
+        {% for d in fsc.desactivados_configurador %}
+        <span class="cfg-chip" style="background: #f5f5f5; border-color: #ccc;">
+            {% if d.activado %}{{ d.nombre }} <em>({{ 'catalogo-configurador-activado-aqui'|trans }})</em>{% else %}<s>{{ d.nombre }}</s>
+            <button type="button" class="cfg-chip-accion"
+                    hx-post="{{ fsc.url() }}" hx-vals='{"activar_opcional_aqui": "{{ d.id }}"}'
+                    hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                    title="{{ 'catalogo-configurador-activar-aqui'|trans }}" aria-label="{{ 'catalogo-configurador-activar-aqui'|trans }} {{ d.nombre }}"><span class="glyphicon glyphicon-eye-open"></span></button>{% endif %}
+            <button type="button" class="cfg-chip-accion"
+                    hx-post="{{ fsc.url() }}" hx-vals='{"reactivar_opcional_configurador": "{{ d.id }}"}'
+                    hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                    hx-confirm="{{ 'catalogo-configurador-reactivar-configurador-confirm'|trans }}"
+                    title="{{ 'catalogo-configurador-reactivar-configurador'|trans }}" aria-label="{{ 'catalogo-configurador-reactivar-configurador'|trans }} {{ d.nombre }}"><span class="glyphicon glyphicon-repeat"></span></button>
+        </span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <button type="button" class="btn btn-xs btn-default" hx-get="{{ fsc.url() }}&amp;partial=alta_opcional&amp;ajax=1" hx-target="#cfg-modal-cuerpo" hx-swap="innerHTML" style="margin-top: 8px;"
             title="{{ 'catalogo-configurador-anadir-opcional'|trans }}" aria-label="{{ 'catalogo-configurador-anadir-opcional'|trans }}">
         <span class="glyphicon glyphicon-plus"></span>

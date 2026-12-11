@@ -156,6 +156,8 @@ class VentasArticulo extends PageController
     public array $chips = [];
     /** @var list<array{id:int, nombre:string}> desactivados solo en este artículo (regla OCU_), reactivables */
     public array $desactivados = [];
+    /** @var list<array{id:int, nombre:string, activado:bool}> desactivados en todo el configurador (regla OCC_); activado = aquí sí (MOS_) */
+    public array $desactivados_configurador = [];
     /** @var array<string, mixed> datos del modal «Quitar opcional» */
     public array $quitar = [];
     /** @var array<string, mixed> datos del modal «Añadir opcional» */
@@ -349,6 +351,10 @@ class VentasArticulo extends PageController
             $this->quitarOpcionalModal($this->request);
         } elseif ($this->request->request->has('mostrar_opcional')) {
             $this->mostrarOpcional($this->request);
+        } elseif ($this->request->request->has('activar_opcional_aqui')) {
+            $this->activarOpcionalAqui($this->request);
+        } elseif ($this->request->request->has('reactivar_opcional_configurador')) {
+            $this->reactivarOpcionalConfigurador($this->request);
         } elseif ($this->request->request->has('alta_opcional_modal')) {
             $this->altaOpcionalModal($this->request);
         } elseif ($this->request->request->has('add_flujo_articulo')) {
@@ -1894,6 +1900,17 @@ class VentasArticulo extends PageController
                 $this->desactivados[] = ['id' => (int) $r['id'], 'nombre' => (string) $r['nombre']];
             }
         }
+
+        $this->desactivados_configurador = [];
+        $estado = [];
+        foreach ($this->quitar_service()->estado_configurador((string) $this->articulo->referencia) as $e) {
+            $estado[$e['id']] = $e['activado'];
+        }
+        if ($estado !== []) {
+            foreach ($this->filas('SELECT id, nombre FROM catalogo_opcionales WHERE id IN (' . implode(',', array_keys($estado)) . ') ORDER BY nombre ASC;') as $r) {
+                $this->desactivados_configurador[] = ['id' => (int) $r['id'], 'nombre' => (string) $r['nombre'], 'activado' => $estado[(int) $r['id']]];
+            }
+        }
     }
 
     private ?QuitarOpcionalArticulo $quitar_service_instance = null;
@@ -1969,6 +1986,9 @@ class VentasArticulo extends PageController
         if ($modo === 'desactivar') {
             $error = $svc->desactivar($referencia, $o);
             $mensaje = 'Opcional desactivado en este artículo.';
+        } elseif ($modo === 'desactivar_configurador') {
+            $error = $svc->desactivar_configurador($o);
+            $mensaje = 'Opcional desactivado en todo el configurador. Actívalo en el producto que quieras.';
         } elseif ($modo === 'configurador') {
             $cfg = (new catalogo_configurador())->get((int) $o['configurador']['id']);
             $error = $cfg && $cfg->quitar_opcional($id) ? '' : 'No se pudo quitar el opcional del configurador.';
@@ -2047,6 +2067,34 @@ class VentasArticulo extends PageController
     }
 
     /** Deshace «desactivar solo en este producto». */
+    /** Activa aquí un opcional desactivado en todo el configurador (regla MOS_ del artículo). */
+    private function activarOpcionalAqui(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+        $error = $this->quitar_service()->activar_aqui($referencia, $request->request->getInt('activar_opcional_aqui'));
+        $this->respondAjax($error === '', $error ?: 'Opcional activado en este artículo.', ['reload_opcionales_tab' => true]);
+    }
+
+    /** Lo vuelve a activar en todos los artículos del configurador del artículo. */
+    private function reactivarOpcionalConfigurador(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+        $id = $request->request->getInt('reactivar_opcional_configurador');
+        $o = $this->quitar_service()->origenes($referencia, $id);
+        if ($o === null || $o['configurador'] === null) {
+            $this->respondAjax(false, 'El artículo no tiene configurador.');
+            return;
+        }
+        $error = $this->quitar_service()->reactivar_configurador((int) $o['configurador']['id'], $id);
+        $this->respondAjax($error === '', $error ?: 'Opcional activado de nuevo en todo el configurador.', ['reload_opcionales_tab' => true]);
+    }
+
     private function mostrarOpcional(Request $request): void
     {
         $referencia = $this->referenciaEditable($request);

@@ -1,5 +1,7 @@
 {% import 'Macro/Alpine.html.twig' as alpine %}
 {{ include('header.html.twig') }}
+{#- En el modal de la ficha del artículo (data-configurador-modal) oculta el menú del tema. -#}
+{% include 'partials/ficha_embebida.html.twig' %}
 
 {#- Configuradores de opcionales (configurador-opcionales CFG-18). Formularios
     POST con CSRF; en los rangos, vacío = se hereda (CFG-23). -#}

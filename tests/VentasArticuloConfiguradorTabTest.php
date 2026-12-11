@@ -225,4 +225,23 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $this->assertNotContains('alta_opcional_modal', VentasArticulo::ACCIONES_SIN_CONFIGURADOR);
         $this->assertNotContains('quitar_opcional_modo', VentasArticulo::ACCIONES_SIN_CONFIGURADOR);
     }
+
+    public function test_sheet_modal_iframe_has_no_alpine_directives(): void
+    {
+        // Alpine CSP build: «Evaluating expressions on an iframe is prohibited».
+        $modal = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/partials/articulos/modal_ficha.html.twig');
+        $this->assertSame(1, preg_match_all('#<iframe\b[^>]*>#', $modal, $m));
+        $this->assertDoesNotMatchRegularExpression('#\s(x-[\w:.-]+|@[\w.-]+|:[\w-]+)=#', $m[0][0]);
+        $this->assertStringContainsString("marco.addEventListener('load'", $modal);
+    }
+
+    public function test_configurator_links_open_in_the_sheet_modal_and_the_page_can_be_framed(): void
+    {
+        $vista = FS_FOLDER . '/plugins/catalogo_core/View/';
+        $tab = (string) file_get_contents($vista . 'partials/articulos/tab_opcionales.html.twig');
+        $this->assertSame(2, preg_match_all('#href="\{\{ fsc\.configurador_articulo\.url\(\) \}\}" data-configurador-modal#', $tab));
+        $this->assertStringContainsString('a[data-configurador-modal]', (string) file_get_contents($vista . 'partials/articulos/modal_ficha.html.twig'));
+        // Dentro del modal la página del configurador oculta el menú del tema.
+        $this->assertStringContainsString("include 'partials/ficha_embebida.html.twig'", (string) file_get_contents($vista . 'ventas_configuradores.html.twig'));
+    }
 }

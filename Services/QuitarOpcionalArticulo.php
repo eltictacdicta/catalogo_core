@@ -43,6 +43,10 @@ namespace FSFramework\Plugins\catalogo_core\Services;
 final class QuitarOpcionalArticulo
 {
     public const PREFIJO_FLUJO = 'OCU_';
+    /** Regla del configurador que oculta el opcional en todos sus artículos. */
+    public const PREFIJO_CONFIGURADOR = 'OCC_';
+    /** Regla del artículo que lo vuelve a mostrar donde el configurador lo oculta. */
+    public const PREFIJO_MOSTRAR = 'MOS_';
 
     /** Un flujo de ocultación se aplica tras los demás del artículo (FLC-06: el posterior gana). */
     private const PRIORIDAD = 1000;
@@ -116,6 +120,9 @@ final class QuitarOpcionalArticulo
                 . $idCfg . ' AND id_opcional = ' . $id . ';') !== [],
             'grupos' => array_values($grupos),
             'oculto' => in_array($id, $this->ocultos($referencia), true),
+            'oculto_configurador' => $idCfg > 0 && in_array($id, $this->ocultos_configurador($idCfg), true),
+            'n_articulos_configurador' => $idCfg <= 0 ? 0 : $this->contar(
+                'SELECT COUNT(*) AS n FROM catalogo_articulo_configurador WHERE id_configurador = ' . $idCfg . ';'),
         ];
     }
 
@@ -123,11 +130,18 @@ final class QuitarOpcionalArticulo
      * Salidas posibles para esos orígenes, en el orden del menú.
      *
      * @param array<string, mixed> $o resultado de origenes()
-     * @return list<string> desactivar | configurador | grupo:{id} | familia | borrar
+     * @return list<string> desactivar | desactivar_configurador | configurador | grupo:{id} | familia | borrar
      */
     public static function modos(array $o): array
     {
         $modos = ['desactivar'];
+        // Ocultarlo en todos los artículos del configurador (reactivable por producto):
+        // solo si le llega por el configurador (suelto o en uno de sus grupos).
+        $porConfigurador = ($o['en_configurador'] ?? false)
+            || array_filter($o['grupos'] ?? [], static fn (array $g): bool => ($g['origen'] ?? '') === 'configurador') !== [];
+        if (($o['configurador'] ?? null) !== null && $porConfigurador && !($o['oculto_configurador'] ?? false)) {
+            $modos[] = 'desactivar_configurador';
+        }
         if ($o['en_configurador']) {
             $modos[] = 'configurador';
         }
@@ -174,6 +188,16 @@ final class QuitarOpcionalArticulo
     public function desactivar(string $referencia, array $o): string
     {
         $id = (int) $o['id'];
+        // Activado aquí a pesar del configurador: basta con quitar esa excepción.
+        if ($o['oculto_configurador'] ?? false) {
+            $quitada = $this->quitar_articulo_de(self::PREFIJO_MOSTRAR, $referencia, $id);
+            if ($quitada < 0) {
+                return 'No se pudo desactivar el opcional en este artículo';
+            }
+            if ($quitada > 0) {
+                return '';
+            }
+        }
         $porRegla = self::llega_por_otro_camino($o);
         // Antes de tocar nada: sin código no hay regla que lo oculte.
         if ($porRegla && trim((string) $o['codigo']) === '') {
@@ -190,40 +214,265 @@ final class QuitarOpcionalArticulo
     /** Añade el artículo al flujo `OCU_{id}` (lo crea si no existe). */
     public function ocultar(string $referencia, int $idOpcional, string $codigoOpcional, string $nombre): string
     {
-        $idFlujo = $this->flujo($idOpcional);
+        [$idFlujo, $error] = $this->asegurar_flujo(self::PREFIJO_FLUJO, $idOpcional, 'ocultar', $codigoOpcional,
+            'Ocultar ' . $nombre, 'Desactivado solo en algunos artículos (quitar opcional).');
         if ($idFlujo === null) {
-            if (!$this->db->exec('INSERT INTO catalogo_flujos (codigo, nombre, descripcion, activo, prioridad) VALUES ('
-                . $this->db->var2str(self::codigo_flujo($idOpcional)) . ','
-                . $this->db->var2str(mb_substr('Ocultar ' . $nombre, 0, 100)) . ','
-                . $this->db->var2str('Desactivado solo en algunos artículos (quitar opcional).') . ',TRUE,' . self::PRIORIDAD . ');')) {
-                return 'No se pudo crear la regla de ocultación';
-            }
-            $idFlujo = $this->flujo($idOpcional);
-            if ($idFlujo === null) {
-                return 'No se pudo crear la regla de ocultación';
-            }
+            return $error;
         }
-        // La regla la comparten todos los artículos donde está desactivado: su
-        // acción solo se toca si cambió el código del opcional, y la nueva se
-        // inserta antes de quitar la vieja para no dejarla nunca sin efecto.
-        $codigo = $this->db->var2str($codigoOpcional);
-        $vigente = $this->rows('SELECT id FROM catalogo_flujo_acciones WHERE id_flujo = ' . $idFlujo
-            . " AND accion = 'ocultar' AND sujeto_tipo = 'opcional' AND sujeto_codigo = " . $codigo . ';');
-        if ($vigente === []) {
-            if (!$this->db->exec('INSERT INTO catalogo_flujo_acciones (id_flujo, accion, sujeto_tipo, sujeto_codigo) VALUES ('
-                . $idFlujo . ",'ocultar','opcional'," . $codigo . ');')) {
-                return 'No se pudo guardar la regla de ocultación';
-            }
-            $this->db->exec('DELETE FROM catalogo_flujo_acciones WHERE id_flujo = ' . $idFlujo
-                . ' AND NOT (sujeto_codigo = ' . $codigo . " AND accion = 'ocultar' AND sujeto_tipo = 'opcional');");
-        }
-        $ref = $this->db->var2str($referencia);
-        if ($this->rows('SELECT id FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idFlujo . ' AND referencia = ' . $ref . ';') === []
-            && !$this->db->exec('INSERT INTO catalogo_flujo_articulos (id_flujo, referencia) VALUES (' . $idFlujo . ',' . $ref . ');')) {
+        // Ocultarlo aquí deja sin efecto un «activar en este producto» anterior.
+        if ($this->quitar_articulo_de(self::PREFIJO_MOSTRAR, $referencia, $idOpcional) < 0) {
             return 'No se pudo ocultar el opcional en el artículo';
         }
 
+        return $this->enlazar_articulo($idFlujo, $referencia) ? '' : 'No se pudo ocultar el opcional en el artículo';
+    }
+
+    /**
+     * Desactiva el opcional en todo el configurador del artículo: regla
+     * `OCC_{id}` (ocultar) enlazada al configurador. Sale en sus «Reglas» y se
+     * puede activar luego en el producto que se quiera (activar_aqui()).
+     *
+     * @param array<string, mixed> $o resultado de origenes()
+     */
+    public function desactivar_configurador(array $o): string
+    {
+        $idCfg = (int) ($o['configurador']['id'] ?? 0);
+        if ($idCfg <= 0) {
+            return 'El artículo no tiene configurador';
+        }
+        if (trim((string) $o['codigo']) === '') {
+            return 'El opcional no tiene código: no se puede ocultar con una regla. Dale un código en su ficha.';
+        }
+        [$idFlujo, $error] = $this->asegurar_flujo(self::PREFIJO_CONFIGURADOR, (int) $o['id'], 'ocultar', (string) $o['codigo'],
+            'Desactivar ' . $o['nombre'], 'Desactivado en todo el configurador; se activa por producto con «Activar en este producto».');
+        if ($idFlujo === null) {
+            return $error;
+        }
+        if ($this->rows('SELECT id FROM catalogo_configurador_flujos WHERE id_configurador = ' . $idCfg . ' AND id_flujo = ' . $idFlujo . ';') === []
+            && !$this->db->exec('INSERT INTO catalogo_configurador_flujos (id_configurador, id_flujo) VALUES (' . $idCfg . ',' . $idFlujo . ');')) {
+            return 'No se pudo desactivar el opcional en el configurador';
+        }
+
         return '';
+    }
+
+    /**
+     * Activa en este artículo un opcional desactivado en su configurador:
+     * regla del artículo `MOS_{id}` (mostrar), que gana a la del configurador.
+     * También deshace un «desactivar solo en este producto».
+     */
+    public function activar_aqui(string $referencia, int $idOpcional): string
+    {
+        $fila = $this->rows('SELECT codigo, nombre FROM catalogo_opcionales WHERE id = ' . (int) $idOpcional . ';');
+        if ($fila === []) {
+            return 'Opcional no encontrado';
+        }
+        $error = $this->mostrar($referencia, $idOpcional);
+        if ($error !== '') {
+            return $error;
+        }
+        [$idFlujo, $error] = $this->asegurar_flujo(self::PREFIJO_MOSTRAR, $idOpcional, 'mostrar', (string) $fila[0]['codigo'],
+            'Activar ' . $fila[0]['nombre'], 'Activado en algunos artículos aunque su configurador lo tenga desactivado.');
+        if ($idFlujo === null) {
+            return $error;
+        }
+
+        return $this->enlazar_articulo($idFlujo, $referencia) ? '' : 'No se pudo activar el opcional en el artículo';
+    }
+
+    /**
+     * Lo vuelve a activar en todos los artículos del configurador: quita la
+     * regla OCC_ de ese configurador y las excepciones MOS_ de sus artículos,
+     * que ya no hacen falta (y no deben sobrevivir a una nueva desactivación).
+     */
+    public function reactivar_configurador(int $idConfigurador, int $idOpcional): string
+    {
+        $idMostrar = $this->flujo_de(self::PREFIJO_MOSTRAR, $idOpcional);
+        if ($idMostrar !== null) {
+            if (!$this->db->exec('DELETE FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idMostrar
+                . ' AND referencia IN (SELECT referencia FROM catalogo_articulo_configurador WHERE id_configurador = ' . (int) $idConfigurador . ');')) {
+                return 'No se pudieron quitar las activaciones por producto';
+            }
+            if ($this->contar('SELECT COUNT(*) AS n FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idMostrar . ';') === 0) {
+                $this->borrar_flujo($idMostrar);
+            }
+        }
+        $idFlujo = $this->flujo_de(self::PREFIJO_CONFIGURADOR, $idOpcional);
+        if ($idFlujo === null) {
+            return '';
+        }
+        if (!$this->db->exec('DELETE FROM catalogo_configurador_flujos WHERE id_configurador = ' . (int) $idConfigurador
+            . ' AND id_flujo = ' . $idFlujo . ';')) {
+            return 'No se pudo reactivar el opcional en el configurador';
+        }
+        if ($this->contar('SELECT COUNT(*) AS n FROM catalogo_configurador_flujos WHERE id_flujo = ' . $idFlujo . ';') === 0) {
+            $this->borrar_flujo($idFlujo);
+        }
+
+        return '';
+    }
+
+    /**
+     * Opcionales desactivados en el configurador (OCC_).
+     *
+     * @return list<int>
+     */
+    public function ocultos_configurador(int $idConfigurador): array
+    {
+        $ids = [];
+        foreach ($this->rows('SELECT f.codigo FROM catalogo_flujos f INNER JOIN catalogo_configurador_flujos cf ON cf.id_flujo = f.id'
+            . ' WHERE cf.id_configurador = ' . (int) $idConfigurador
+            . ' AND f.codigo LIKE ' . $this->db->var2str(self::PREFIJO_CONFIGURADOR . '%') . ';') as $f) {
+            $id = self::id_de_codigo(self::PREFIJO_CONFIGURADOR, (string) $f['codigo']);
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * Desactivados en el configurador del artículo y en qué situación está
+     * cada uno aquí: `activado` = el artículo tiene su excepción MOS_.
+     *
+     * @return list<array{id:int, activado:bool}>
+     */
+    public function estado_configurador(string $referencia): array
+    {
+        return $this->estados_configurador_de([$referencia])[$referencia] ?? [];
+    }
+
+    /**
+     * estado_configurador() de varios artículos en tres consultas (celdas de una familia).
+     *
+     * @param list<string> $referencias
+     * @return array<string, list<array{id:int, activado:bool}>>
+     */
+    public function estados_configurador_de(array $referencias): array
+    {
+        $refs = array_values(array_unique(array_filter(array_map('strval', $referencias), static fn ($r) => $r !== '')));
+        if ($refs === []) {
+            return [];
+        }
+        $in = implode(',', array_map([$this->db, 'var2str'], $refs));
+        $cfgDe = [];
+        foreach ($this->rows('SELECT referencia, id_configurador FROM catalogo_articulo_configurador WHERE referencia IN (' . $in . ');') as $r) {
+            $cfgDe[(string) $r['referencia']] = (int) $r['id_configurador'];
+        }
+        if ($cfgDe === []) {
+            return [];
+        }
+        $ocultos = [];
+        foreach ($this->rows('SELECT cf.id_configurador, f.codigo FROM catalogo_flujos f INNER JOIN catalogo_configurador_flujos cf ON cf.id_flujo = f.id'
+            . ' WHERE cf.id_configurador IN (' . implode(',', array_unique($cfgDe)) . ')'
+            . ' AND f.codigo LIKE ' . $this->db->var2str(self::PREFIJO_CONFIGURADOR . '%') . ' ORDER BY f.codigo ASC;') as $f) {
+            $id = self::id_de_codigo(self::PREFIJO_CONFIGURADOR, (string) $f['codigo']);
+            if ($id !== null) {
+                $ocultos[(int) $f['id_configurador']][] = $id;
+            }
+        }
+        if ($ocultos === []) {
+            return [];
+        }
+        $activados = [];
+        foreach ($this->rows('SELECT fa.referencia, f.codigo FROM catalogo_flujos f INNER JOIN catalogo_flujo_articulos fa ON fa.id_flujo = f.id'
+            . ' WHERE fa.referencia IN (' . $in . ')'
+            . ' AND f.codigo LIKE ' . $this->db->var2str(self::PREFIJO_MOSTRAR . '%') . ';') as $f) {
+            $id = self::id_de_codigo(self::PREFIJO_MOSTRAR, (string) $f['codigo']);
+            if ($id !== null) {
+                $activados[(string) $f['referencia']][$id] = true;
+            }
+        }
+
+        $mapa = [];
+        foreach ($cfgDe as $ref => $idCfg) {
+            $ids = $ocultos[$idCfg] ?? [];
+            sort($ids);
+            foreach ($ids as $id) {
+                $mapa[$ref][] = ['id' => $id, 'activado' => isset($activados[$ref][$id])];
+            }
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Regla `{prefijo}{id}` con una sola acción sobre el opcional; la crea si
+     * no existe y rehace la acción solo si cambió (la nueva antes de quitar
+     * la vieja: nunca queda sin efecto).
+     *
+     * @return array{0: ?int, 1: string} id de la regla y error
+     */
+    private function asegurar_flujo(string $prefijo, int $idOpcional, string $accion, string $codigoOpcional,
+        string $nombre, string $descripcion): array
+    {
+        $idFlujo = $this->flujo_de($prefijo, $idOpcional);
+        if ($idFlujo === null) {
+            $this->db->exec('INSERT INTO catalogo_flujos (codigo, nombre, descripcion, activo, prioridad) VALUES ('
+                . $this->db->var2str($prefijo . $idOpcional) . ','
+                . $this->db->var2str(mb_substr($nombre, 0, 100)) . ','
+                . $this->db->var2str($descripcion) . ',TRUE,' . self::PRIORIDAD . ');');
+            $idFlujo = $this->flujo_de($prefijo, $idOpcional);
+            if ($idFlujo === null) {
+                return [null, 'No se pudo crear la regla del opcional'];
+            }
+        }
+        $codigo = $this->db->var2str($codigoOpcional);
+        $tipo = $this->db->var2str($accion);
+        $vigente = $this->rows('SELECT id FROM catalogo_flujo_acciones WHERE id_flujo = ' . $idFlujo
+            . ' AND accion = ' . $tipo . " AND sujeto_tipo = 'opcional' AND sujeto_codigo = " . $codigo . ';');
+        if ($vigente === []) {
+            if (!$this->db->exec('INSERT INTO catalogo_flujo_acciones (id_flujo, accion, sujeto_tipo, sujeto_codigo) VALUES ('
+                . $idFlujo . ',' . $tipo . ",'opcional'," . $codigo . ');')) {
+                return [null, 'No se pudo guardar la regla del opcional'];
+            }
+            $this->db->exec('DELETE FROM catalogo_flujo_acciones WHERE id_flujo = ' . $idFlujo
+                . ' AND NOT (sujeto_codigo = ' . $codigo . ' AND accion = ' . $tipo . " AND sujeto_tipo = 'opcional');");
+        }
+
+        return [$idFlujo, ''];
+    }
+
+    private function enlazar_articulo(int $idFlujo, string $referencia): bool
+    {
+        $ref = $this->db->var2str($referencia);
+
+        return $this->rows('SELECT id FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idFlujo . ' AND referencia = ' . $ref . ';') !== []
+            || (bool) $this->db->exec('INSERT INTO catalogo_flujo_articulos (id_flujo, referencia) VALUES (' . $idFlujo . ',' . $ref . ');');
+    }
+
+    /**
+     * Quita el artículo de la regla `{prefijo}{id}`; la regla se borra al
+     * quedarse sin artículos.
+     *
+     * @return int 1 quitado, 0 no estaba, -1 no se pudo quitar
+     */
+    private function quitar_articulo_de(string $prefijo, string $referencia, int $idOpcional): int
+    {
+        $idFlujo = $this->flujo_de($prefijo, $idOpcional);
+        $ref = $this->db->var2str($referencia);
+        if ($idFlujo === null
+            || $this->rows('SELECT id FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idFlujo . ' AND referencia = ' . $ref . ';') === []) {
+            return 0;
+        }
+        if (!$this->db->exec('DELETE FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idFlujo . ' AND referencia = ' . $ref . ';')) {
+            return -1;
+        }
+        if ($this->contar('SELECT COUNT(*) AS n FROM catalogo_flujo_articulos WHERE id_flujo = ' . $idFlujo . ';') === 0) {
+            $this->borrar_flujo($idFlujo);
+        }
+
+        return 1;
+    }
+
+    private static function id_de_codigo(string $prefijo, string $codigo): ?int
+    {
+        // En LIKE «_» es comodín: se comprueba el prefijo exacto.
+        $resto = substr($codigo, strlen($prefijo));
+
+        return str_starts_with($codigo, $prefijo) && ctype_digit($resto) ? (int) $resto : null;
     }
 
     /** Vuelve a mostrar el opcional en el artículo; el flujo se borra cuando ya no oculta nada. */
@@ -296,9 +545,11 @@ final class QuitarOpcionalArticulo
                 return 'No se pudieron quitar las asignaciones del opcional';
             }
         }
-        $idFlujo = $this->flujo($id);
-        if ($idFlujo !== null && !$this->borrar_flujo($idFlujo)) {
-            return 'No se pudo borrar la regla de ocultación del opcional';
+        foreach ([self::PREFIJO_FLUJO, self::PREFIJO_CONFIGURADOR, self::PREFIJO_MOSTRAR] as $prefijo) {
+            $idFlujo = $this->flujo_de($prefijo, $id);
+            if ($idFlujo !== null && !$this->borrar_flujo($idFlujo)) {
+                return 'No se pudo borrar la regla de ocultación del opcional';
+            }
         }
 
         return '';
@@ -306,7 +557,12 @@ final class QuitarOpcionalArticulo
 
     private function flujo(int $idOpcional): ?int
     {
-        $fila = $this->rows('SELECT id FROM catalogo_flujos WHERE codigo = ' . $this->db->var2str(self::codigo_flujo($idOpcional)) . ';');
+        return $this->flujo_de(self::PREFIJO_FLUJO, $idOpcional);
+    }
+
+    private function flujo_de(string $prefijo, int $idOpcional): ?int
+    {
+        $fila = $this->rows('SELECT id FROM catalogo_flujos WHERE codigo = ' . $this->db->var2str($prefijo . (int) $idOpcional) . ';');
 
         return $fila === [] ? null : (int) $fila[0]['id'];
     }
