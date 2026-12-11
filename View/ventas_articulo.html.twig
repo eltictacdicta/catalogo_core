@@ -490,6 +490,9 @@
                     </button>
                 </div>
             </form>
+            {#- Modales «Quitar» / «Añadir opcional» de la pestaña Configurador: fuera del formulario. -#}
+            {% include '@catalogo_core/partials/articulos/modales_opcional.html.twig' %}
+            {% include 'partials/articulos/modal_ficha.html.twig' %}
             {% if fsc.allow_delete is defined and fsc.allow_delete %}
             <form id="form_upload_imagen" hx-post="{{ fsc.url() }}" hx-target="#articulo-imagenes" hx-swap="outerHTML" hx-encoding="multipart/form-data">
                 {{ csrf_field() }}
@@ -614,6 +617,74 @@ document.addEventListener('alpine:init', function () {
             },
             eliminar: function () {
                 // The hx-post already performs the swap; this only reflects intent.
+            }
+        };
+    });
+
+    // Modal «Quitar» / «Añadir opcional» de la pestaña Configurador
+    // (partials/articulos/modales_opcional): htmx 4 trae el cuerpo; este
+    // componente lo abre al llegar, lleva los conmutadores del alta y lo
+    // cierra cuando la acción responde bien.
+    Alpine.data('opcionalModal', function () {
+        return {
+            abierto: false,
+            titulo: '',
+            confirmandoBorrado: false,
+            modoNuevo: true,
+            modoExistente: false,
+            grupoNuevo: false,
+            sinGrupoNuevo: true,
+            init: function () {
+                var self = this;
+                this._alCargar = function (evt) {
+                    var ctx = evt && evt.detail ? evt.detail.ctx : null;
+                    if (ctx && ctx.target && ctx.target.id === 'cfg-modal-cuerpo') { self.abrir(ctx.target); }
+                };
+                this._alResponder = function (evt) {
+                    if (evt.detail && evt.detail.ok) { self.cerrar(); }
+                };
+                this._alTeclear = function (evt) {
+                    if (evt.key === 'Escape' && self.abierto) { self.cerrar(); }
+                };
+                document.addEventListener('htmx:after:swap', this._alCargar);
+                window.addEventListener('tarifarioMessage', this._alResponder);
+                window.addEventListener('keydown', this._alTeclear);
+            },
+            // El selector de tarifa reemplaza el cuerpo: fuera las escuchas globales.
+            destroy: function () {
+                document.removeEventListener('htmx:after:swap', this._alCargar);
+                window.removeEventListener('tarifarioMessage', this._alResponder);
+                window.removeEventListener('keydown', this._alTeclear);
+            },
+            abrir: function (cuerpo) {
+                var conTitulo = cuerpo.querySelector('[data-titulo]');
+                this.titulo = conTitulo ? conTitulo.getAttribute('data-titulo') : '';
+                this.confirmandoBorrado = false;
+                this.modoNuevo = true;
+                this.modoExistente = false;
+                this.grupoNuevo = false;
+                this.sinGrupoNuevo = true;
+                this.abierto = true;
+                document.body.classList.add('modal-open');
+                this.$nextTick(function () {
+                    var foco = cuerpo.querySelector('input[type=text], input[type=search]');
+                    if (foco) { foco.focus(); }
+                });
+            },
+            cerrar: function () {
+                this.abierto = false;
+                document.body.classList.remove('modal-open');
+            },
+            pedirBorrado: function () {
+                this.confirmandoBorrado = true;
+            },
+            elegirModo: function (evt) {
+                this.modoExistente = evt.target.value === 'existente';
+                this.modoNuevo = !this.modoExistente;
+            },
+            elegirDestino: function (evt) {
+                this.grupoNuevo = evt.target.value === 'nuevo';
+                this.sinGrupoNuevo = !this.grupoNuevo;
             }
         };
     });

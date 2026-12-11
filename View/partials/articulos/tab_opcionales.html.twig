@@ -42,7 +42,13 @@
                 {% endif %}
             </div>
 
-            {% include '@catalogo_core/partials/articulos/opcionales_lista.html.twig' %}
+            {#- Con configurador, como la celda del catálogo: fichas con editar y quitar
+                (modal) y «+» para añadir; sin él, la tabla editable de siempre. -#}
+            {% if fsc.configurador_articulo %}
+                {% include '@catalogo_core/partials/articulos/opcionales_chips.html.twig' %}
+            {% else %}
+                {% include '@catalogo_core/partials/articulos/opcionales_lista.html.twig' %}
+            {% endif %}
 
             {#- Con configurador, la ficha no edita opciones: se editan en el
                 configurador; aquí solo se quita lo asignado y se tocan las reglas. -#}
@@ -83,53 +89,11 @@
                 </div>
                 {% endif %}
 
-                {% if fsc.opcionales_disponibles|length > 0 %}
-                <div class="form-inline">
-                    <div class="form-group">
-                        <label for="id_opcional">{{ 'add-optional-loose'|trans }}</label>
-                        <input type="search" class="form-control cfg-buscar" data-filtra="id_opcional" autocomplete="off"
-                               placeholder="{{ 'catalogo-configurador-buscar'|trans }}" aria-label="{{ 'catalogo-configurador-buscar'|trans }}" style="width: 12em;"/>
-                        <select class="form-control" name="id_opcional" id="id_opcional" required style="max-width: 28em;">
-                            <option value="">{{ 'none'|trans }}</option>
-                            {% for opcional in fsc.opcionales_disponibles %}
-                                <option value="{{ opcional.id }}">{{ opcional.codigo }} — {{ opcional.nombre }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="checkbox" style="margin-left: 10px;">
-                        <label>
-                            <input type="checkbox" name="obligatorio" id="id_opcional_obligatorio" value="1"/>
-                            {{ 'optional-required-tpv'|trans }}
-                        </label>
-                    </div>
-                    <button type="button" class="btn btn-success"
-                            hx-post="{{ fsc.url() }}"
-                            hx-vals='{"add_opcional_articulo": "1"}'
-                            hx-include="#id_opcional, #id_opcional_obligatorio, closest form"
-                            hx-target="#opcionales" hx-swap="outerHTML">
-                        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
-                    </button>
-                </div>
-                {% else %}
-                    <p class="help-block">{{ 'no-optionals-available'|trans }}</p>
-                {% endif %}
-
-                <div class="form-inline" style="margin-top: 10px;">
-                    <div class="form-group">
-                        <label for="nombre_opcional_rapido">{{ 'catalogo-configurador-crear-rapido'|trans }}</label>
-                        <input type="text" class="form-control" id="nombre_opcional_rapido" name="nombre_opcional_rapido" maxlength="100" autocomplete="off"
-                               placeholder="{{ 'optional-name'|trans }}"/>
-                        <input type="text" class="form-control" id="precio_opcional_rapido" name="precio_opcional_rapido" inputmode="decimal" autocomplete="off"
-                               style="width: 7em;" placeholder="{{ 'price'|trans }}" aria-label="{{ 'price'|trans }}"/>
-                    </div>
-                    <button type="button" class="btn btn-default"
-                            hx-post="{{ fsc.url() }}"
-                            hx-vals='{"crear_opcional_rapido": "1"}'
-                            hx-include="#nombre_opcional_rapido, #precio_opcional_rapido, closest form"
-                            hx-target="#opcionales" hx-swap="outerHTML">
-                        <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'add'|trans }}
-                    </button>
-                </div>
+                {#- Alta de opcionales con el mismo modal que la celda del catálogo:
+                    existente o nuevo (idiomas, precio) y suelto o en un grupo. -#}
+                <button type="button" class="btn btn-success" hx-get="{{ fsc.url() }}&amp;partial=alta_opcional&amp;ajax=1" hx-target="#cfg-modal-cuerpo" hx-swap="innerHTML">
+                    <span class="glyphicon glyphicon-plus"></span>&nbsp; {{ 'catalogo-configurador-anadir-opcional'|trans }}
+                </button>
 
                 <hr/>
                 <h4>{{ 'catalogo-configurador-copiar'|trans }}</h4>

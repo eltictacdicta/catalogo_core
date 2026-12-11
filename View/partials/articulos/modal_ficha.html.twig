@@ -11,22 +11,31 @@
     something changed, a cancelable `ficha:cambiada` event is fired on document
     with detail.link = the opener link; a list that refreshes only what changed
     calls preventDefault(), otherwise the page reloads. Listeners are
-    delegated: rows arrive via htmx. -#}
+    delegated: rows arrive via htmx.
+
+    No jQuery: an Alpine (CSP build) component, `fichaModal`, registered below
+    on alpine:init. Every host view must boot Alpine (Macro/Alpine boot()). -#}
 <style>
+    .ficha-modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1050; overflow-y: auto; outline: 0; }
+    .ficha-modal-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1040; background-color: #000; opacity: 0.5; }
     #modal_ficha_articulo .modal-dialog { width: 96% !important; max-width: 1500px !important; margin: 15px auto; }
     #modal_ficha_articulo .modal-body { padding: 0; }
     #modal_ficha_articulo iframe { display: block; width: 100%; height: calc(100vh - 110px); border: 0; }
+    [x-cloak] { display: none !important; }
 </style>
-<div class="modal fade" id="modal_ficha_articulo" tabindex="-1" role="dialog" aria-labelledby="modal_ficha_articulo_title">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <button type="button" class="close" data-dismiss="modal" aria-label="{{ 'close'|trans }}"><span aria-hidden="true">&times;</span></button>
-                <h4 class="modal-title" id="modal_ficha_articulo_title"
-                    data-titulo-articulo="{{ 'article'|trans }}" data-titulo-opcional="Opcional"><i class="fa fa-cube" aria-hidden="true"></i>&nbsp; <span>{{ 'article'|trans }}</span></h4>
-            </div>
-            <div class="modal-body">
-                <iframe title="{{ 'article'|trans }}" src="about:blank"></iframe>
+<div x-data="fichaModal" x-cloak>
+    <div class="ficha-modal-backdrop" x-show="abierto"></div>
+    <div class="ficha-modal" id="modal_ficha_articulo" x-show="abierto" x-on:click.self="cerrar" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal_ficha_articulo_title">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" x-ref="cerrar" x-on:click="cerrar" aria-label="{{ 'close'|trans }}"><span aria-hidden="true">&times;</span></button>
+                    <h4 class="modal-title" id="modal_ficha_articulo_title"
+                        data-titulo-articulo="{{ 'article'|trans }}" data-titulo-opcional="Opcional"><i aria-hidden="true" x-bind:class="icono"></i>&nbsp; <span x-text="titulo"></span></h4>
+                </div>
+                <div class="modal-body">
+                    <iframe title="{{ 'article'|trans }}" src="about:blank" x-ref="marco" x-on:load="alCargar"></iframe>
+                </div>
             </div>
         </div>
     </div>
@@ -36,55 +45,80 @@
     if (window.__fichaArticuloModalBound === true) { return; }
     window.__fichaArticuloModalBound = true;
 
-    var abierto = null; // opener link of the sheet currently framed
-    var paginaAbierta = '';
-
-    function marco() {
-        return document.querySelector('#modal_ficha_articulo iframe');
-    }
-
-    function avisarCambio() {
-        var link = abierto;
-        if (window.__fichaArticuloCambiada !== true) { return; }
-        window.__fichaArticuloCambiada = false;
-        var evt = new CustomEvent('ficha:cambiada', { cancelable: true, detail: { link: link } });
-        if (document.dispatchEvent(evt)) { window.location.reload(); }
-    }
-
-    document.addEventListener('click', function (evt) {
-        var link = evt.target.closest ? evt.target.closest('a[data-articulo-modal], a[data-opcional-modal]') : null;
-        var frame = marco();
-        if (!link || !frame || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) { return; }
-        evt.preventDefault();
-        var opcional = link.hasAttribute('data-opcional-modal');
-        var titulo = document.getElementById('modal_ficha_articulo_title');
-        titulo.querySelector('span').textContent = titulo.getAttribute(opcional ? 'data-titulo-opcional' : 'data-titulo-articulo');
-        titulo.querySelector('i').className = 'fa ' + (opcional ? 'fa-puzzle-piece' : 'fa-cube');
-        abierto = link;
-        paginaAbierta = new URL(link.href, window.location.href).searchParams.get('page') || '';
-        window.__fichaArticuloCambiada = false;
-        frame.src = link.href;
-        $('#modal_ficha_articulo').modal('show');
-    });
-
-    // The frame left the sheet (e.g. the record was deleted and the controller
-    // redirected to a list): close the modal and let the opener refresh,
-    // instead of browsing the application inside the modal.
-    document.addEventListener('load', function (evt) {
-        if (evt.target !== marco()) { return; }
-        var destino = null;
-        try { destino = new URL(evt.target.contentWindow.location.href); } catch (e) { return; }
-        if (destino.href !== 'about:blank' && destino.searchParams.get('page') !== paginaAbierta) {
-            window.__fichaArticuloCambiada = true;
-            $('#modal_ficha_articulo').modal('hide');
-        }
-    }, true);
-
-    $(document).on('hidden.bs.modal', '#modal_ficha_articulo', function () {
-        var frame = marco();
-        if (frame) { frame.src = 'about:blank'; }
-        avisarCambio();
-        abierto = null;
+    document.addEventListener('alpine:init', function () {
+        window.Alpine.data('fichaModal', function () {
+            return {
+                abierto: false,
+                titulo: '',
+                icono: 'fa fa-cube',
+                enlace: null,        // opener link of the sheet currently framed
+                paginaAbierta: '',
+                init: function () {
+                    var self = this;
+                    var cabecera = document.getElementById('modal_ficha_articulo_title');
+                    this.titulo = cabecera ? cabecera.getAttribute('data-titulo-articulo') : '';
+                    // Delegated: rows (and their links) arrive via htmx.
+                    this._alClic = function (evt) {
+                        var link = evt.target.closest ? evt.target.closest('a[data-articulo-modal], a[data-opcional-modal]') : null;
+                        if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) { return; }
+                        evt.preventDefault();
+                        self.abrir(link);
+                    };
+                    this._alTeclear = function (evt) {
+                        if (evt.key === 'Escape' && self.abierto) { self.cerrar(); }
+                    };
+                    document.addEventListener('click', this._alClic);
+                    window.addEventListener('keydown', this._alTeclear);
+                },
+                // The host may swap this component out (htmx): drop the global listeners.
+                destroy: function () {
+                    document.removeEventListener('click', this._alClic);
+                    window.removeEventListener('keydown', this._alTeclear);
+                },
+                abrir: function (link) {
+                    var opcional = link.hasAttribute('data-opcional-modal');
+                    var cabecera = document.getElementById('modal_ficha_articulo_title');
+                    this.titulo = cabecera ? cabecera.getAttribute(opcional ? 'data-titulo-opcional' : 'data-titulo-articulo') : '';
+                    this.icono = 'fa ' + (opcional ? 'fa-puzzle-piece' : 'fa-cube');
+                    this.enlace = link;
+                    this.paginaAbierta = new URL(link.href, window.location.href).searchParams.get('page') || '';
+                    window.__fichaArticuloCambiada = false;
+                    this.$refs.marco.src = link.href;
+                    this.abierto = true;
+                    document.body.classList.add('modal-open');
+                    var cerrarBtn = this.$refs.cerrar;
+                    this.$nextTick(function () { cerrarBtn.focus(); });
+                },
+                // The frame left the sheet (e.g. the record was deleted and the
+                // controller redirected to a list): close and let the opener
+                // refresh, instead of browsing the application inside the modal.
+                alCargar: function () {
+                    if (!this.abierto) { return; }
+                    var destino = null;
+                    try { destino = new URL(this.$refs.marco.contentWindow.location.href); } catch (e) { return; }
+                    if (destino.href !== 'about:blank' && destino.searchParams.get('page') !== this.paginaAbierta) {
+                        window.__fichaArticuloCambiada = true;
+                        this.cerrar();
+                    }
+                },
+                cerrar: function () {
+                    if (!this.abierto) { return; }
+                    this.abierto = false;
+                    document.body.classList.remove('modal-open');
+                    this.$refs.marco.src = 'about:blank';
+                    var link = this.enlace;
+                    this.enlace = null;
+                    if (window.__fichaArticuloCambiada !== true) {
+                        // Nothing changed: keyboard users go back to the link that opened it.
+                        if (link && document.contains(link)) { link.focus(); }
+                        return;
+                    }
+                    window.__fichaArticuloCambiada = false;
+                    var evt = new CustomEvent('ficha:cambiada', { cancelable: true, detail: { link: link } });
+                    if (document.dispatchEvent(evt)) { window.location.reload(); }
+                }
+            };
+        });
     });
 })();
 </script>

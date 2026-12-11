@@ -1,0 +1,69 @@
+{#- Opciones del artículo con configurador, como la celda del catálogo: el
+    desglose en el orden del configurador con una ficha («chip») por opcional
+    (editar y quitar con el modal), los desactivados solo aquí (reactivables)
+    y «+» para añadir. Usa `fsc`. -#}
+<style>
+    .cfg-chips .cfg-desglose-opcionales { list-style: none; padding-left: 0; margin: 4px 0 0; }
+    .cfg-chips .cfg-desglose-opcionales > li { display: inline-block; margin: 0 4px 4px 0; }
+    .cfg-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #f0ad4e;
+                border-radius: 12px; background: #fcf8e3; white-space: nowrap; }
+    .cfg-chip-propio { border-color: #5bc0de; background: #eef8fb; }
+    .cfg-chip-precio { color: #3c763d; }
+    .cfg-chip-accion { border: 0; background: none; padding: 0 2px; color: #777; cursor: pointer; }
+    .cfg-chip-accion:hover, .cfg-chip-accion:focus { color: #333; }
+    .cfg-chip-quitar:hover, .cfg-chip-quitar:focus { color: #a94442; }
+    .cfg-chips .cfg-desglose-grupo { margin-top: 8px; }
+</style>
+<div class="cfg-chips" id="opcionales-lista">
+    {% set cfg = fsc.configurador_articulo %}
+    <p class="text-muted">
+        <span class="glyphicon glyphicon-th-large"></span>
+        <a href="{{ cfg.url() }}">{{ cfg.codigo }}</a>:
+        {{ trans('catalogo-configurador-chips-resumen', {'%grupos%': cfg.grupos()|length, '%opcionales%': cfg.opcionales()|length}) }}
+    </p>
+    {% if fsc.desglose_configurador %}
+        {% include '@catalogo_core/partials/articulos/configurador_desglose.html.twig' with {
+            desglose: fsc.desglose_configurador,
+            con_precios: false,
+            editables: {plantilla: '@catalogo_core/partials/articulos/opcional_chip.html.twig', items: fsc.chips, contexto: {fsc: fsc}},
+            editables_grupos: {plantilla: '@catalogo_core/partials/articulos/opcional_chip.html.twig', items: fsc.chips, contexto: {fsc: fsc}},
+            acciones_grupo: {plantilla: '@catalogo_core/partials/articulos/opcional_grupo_acciones.html.twig', contexto: {fsc: fsc}},
+        } %}
+    {% endif %}
+
+    {#- Asignado al artículo pero que el desglose no muestra (grupo sin opcionales activos, opcional inactivo u oculto). -#}
+    {% if fsc.grupos_sin_desglose is not empty or fsc.opcionales_sin_desglose is not empty %}
+    <div class="small" style="margin-top: 8px;">
+        <em class="text-muted">{{ 'catalogo-configurador-lista-sin-desglose'|trans }}:</em>
+        {% for g in fsc.grupos_sin_desglose %}
+            <span class="cfg-chip cfg-chip-propio">{{ g.nombre }} <small class="text-muted">{{ g.codigo }}</small>
+                {% include '@catalogo_core/partials/articulos/opcional_grupo_acciones.html.twig' with {grupo: g, fsc: fsc} only %}</span>
+        {% endfor %}
+        {% for o in fsc.opcionales_sin_desglose %}
+            {% include '@catalogo_core/partials/articulos/opcional_chip.html.twig' with {fsc: fsc, opc: {
+                id: o.id, nombre: o.nombre, codigo: o.codigo, propio: true,
+                precio: o.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)}} only %}
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if fsc.desactivados is not empty %}
+    <div class="small text-muted" style="margin-top: 8px;">
+        {{ 'catalogo-configurador-desactivados-aqui'|trans }}
+        {% for d in fsc.desactivados %}
+        <span class="cfg-chip" style="background: #f5f5f5; border-color: #ccc;">
+            <s>{{ d.nombre }}</s>
+            <button type="button" class="cfg-chip-accion"
+                    hx-post="{{ fsc.url() }}" hx-vals='{"mostrar_opcional": "{{ d.id }}"}'
+                    hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+                    title="{{ 'catalogo-configurador-reactivar'|trans }}" aria-label="{{ 'catalogo-configurador-reactivar'|trans }} {{ d.nombre }}"><span class="glyphicon glyphicon-repeat"></span></button>
+        </span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <button type="button" class="btn btn-xs btn-default" hx-get="{{ fsc.url() }}&amp;partial=alta_opcional&amp;ajax=1" hx-target="#cfg-modal-cuerpo" hx-swap="innerHTML" style="margin-top: 8px;"
+            title="{{ 'catalogo-configurador-anadir-opcional'|trans }}" aria-label="{{ 'catalogo-configurador-anadir-opcional'|trans }}">
+        <span class="glyphicon glyphicon-plus"></span>
+    </button>
+</div>

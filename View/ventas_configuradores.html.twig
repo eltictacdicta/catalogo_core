@@ -1,3 +1,4 @@
+{% import 'Macro/Alpine.html.twig' as alpine %}
 {{ include('header.html.twig') }}
 
 {#- Configuradores de opcionales (configurador-opcionales CFG-18). Formularios
@@ -478,6 +479,8 @@
 
 {% if fsc.configurador %}
 {% include 'partials/articulos/modal_ficha.html.twig' %}
+{#- modal_ficha es un componente Alpine. -#}
+{{ alpine.boot() }}
 <script {{ csp_nonce_attr() }}>
 (function () {
     // Rellena el selector de «añadir al grupo» con la copia única de candidatos.

@@ -30,15 +30,7 @@
             <span class="label label-default">{{ ((grupo ? grupo.exclusivo : directo.exclusivo) ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
             {% if not grupo %}<em>{{ 'catalogo-configurador-lista-sin-opcionales'|trans }}</em>{% endif %}
         </td>
-        {% if directo and fsc.configurador_articulo %}
-            {% set rango = fsc.rangos_grupo[directo.id] ?? [null, null] %}
-            <td colspan="2" class="text-center">{{ _self.rango_texto(rango[0], rango[1]) }}</td>
-            <td class="text-center">{{ _self.obligatorio_texto(directo.obligatorio_en_articulo) }}</td>
-            <td class="text-right" style="white-space: nowrap;">
-                <span class="label label-info" title="{{ 'catalogo-configurador-propio-articulo-help'|trans }}">{{ 'catalogo-configurador-propio-articulo'|trans }}</span>
-                {{ _self.boton_quitar('remove_grupo_articulo', 'id_grupo', directo.id, fsc) }}
-            </td>
-        {% elseif directo %}
+        {% if directo %}
             {% set rango = fsc.rangos_grupo[directo.id] ?? [null, null] %}
             <td colspan="2" class="text-center" style="white-space: nowrap;">
                 <span id="rango_grupo_{{ directo.id }}">
@@ -82,28 +74,6 @@
     </tr>
 {% endmacro %}
 
-{#- Solo lectura (artículo con configurador): rango y obligatorio como texto. -#}
-{% macro rango_texto(min, max) %}
-    {%- if min is null and max is null -%}<span class="text-muted">·</span>
-    {%- else -%}{{ min ?? '·' }} – {{ max ?? '·' }}{%- endif -%}
-{% endmacro %}
-
-{% macro obligatorio_texto(activo) %}
-    <span class="label {{ activo ? 'label-warning' : 'label-default' }}">{{ (activo ? 'optional-required-tpv-yes' : 'optional-required-tpv-no')|trans }}</span>
-{% endmacro %}
-
-{#- Quitar lo asignado al artículo: lo único que se edita con configurador. -#}
-{% macro boton_quitar(accion, clave, id, fsc) %}
-    <button type="button" class="btn btn-xs btn-danger"
-            hx-post="{{ fsc.url() }}"
-            hx-vals='{"{{ accion }}": "1", "{{ clave }}": "{{ id }}"}'
-            hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
-            hx-confirm="{{ (clave == 'id_grupo' ? 'remove-optional-group-from-article-confirm' : 'remove-optional-from-article-confirm')|trans }}"
-            title="{{ (clave == 'id_grupo' ? 'remove-optional-group' : 'remove-optional')|trans }}">
-        <span class="glyphicon glyphicon-trash"></span>
-    </button>
-{% endmacro %}
-
 {% macro del_configurador(obligatorio, url_configurador) %}
     {% if obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
     <small class="text-muted">{{ 'catalogo-configurador-lista-del-configurador'|trans }}</small>
@@ -113,22 +83,7 @@
 {#- Suelto. `nodo` = del desglose (o null); `directo` = opcional asignado al artículo (o null). -#}
 {% macro fila_suelto(nodo, directo, fsc, url_configurador, nota) %}
     <tr class="cfg-fila-suelto">
-    {% if directo and fsc.configurador_articulo %}
-        <td>
-            {{ directo.nombre }} <small class="text-muted">{{ directo.codigo }}</small>
-            {% if nota %}<div class="small text-muted"><em>{{ nota }}</em></div>{% endif %}
-        </td>
-        <td class="text-right" style="white-space: nowrap;">
-            {{ directo.precio_para_articulo(fsc.articulo, fsc.lista_precio_defecto)|number_format(2, ',', '.') }}
-            {% if directo.es_precio_porcentaje() %}<br><small class="text-muted">{{ directo.etiqueta_precio_lista(fsc.lista_precio_defecto) }}</small>{% endif %}
-        </td>
-        <td colspan="2" class="text-center">{{ _self.rango_texto(fsc.cantidades_min[directo.id] ?? null, fsc.cantidades_max[directo.id] ?? null) }}</td>
-        <td class="text-center">{{ _self.obligatorio_texto(directo.obligatorio_en_articulo) }}</td>
-        <td class="text-right" style="white-space: nowrap;">
-            <span class="label label-info" title="{{ 'catalogo-configurador-propio-articulo-help'|trans }}">{{ 'catalogo-configurador-propio-articulo'|trans }}</span>
-            {{ _self.boton_quitar('remove_opcional_articulo', 'id_opcional', directo.id, fsc) }}
-        </td>
-    {% elseif directo %}
+    {% if directo %}
         {% set composicion = fsc.composiciones[directo.id] ?? null %}
         <td>
             {{ directo.nombre }} <small class="text-muted">{{ directo.codigo }}</small>
@@ -196,12 +151,9 @@
         </td>
         <td class="text-center">{{ _self.boton_obligatorio('opcional', directo.id, directo.obligatorio_en_articulo, fsc) }}</td>
         <td class="text-right">
-            <button type="button" class="btn btn-xs btn-danger"
-                    hx-post="{{ fsc.url() }}"
-                    hx-vals='{"remove_opcional_articulo": "1", "id_opcional": "{{ directo.id }}"}'
-                    hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
-                    hx-confirm="{{ 'remove-optional-from-article-confirm'|trans|default('¿Quitar este opcional del artículo?') }}"
-                    title="{{ 'remove-optional'|trans }}">
+            {#- Abre el modal «Quitar opcional», como en la celda del catálogo. -#}
+            <button type="button" class="btn btn-xs btn-danger" hx-get="{{ fsc.url() }}&amp;partial=quitar_opcional&amp;ajax=1&amp;id_opcional={{ directo.id }}" hx-target="#cfg-modal-cuerpo" hx-swap="innerHTML"
+                    title="{{ 'catalogo-configurador-quitar-opcional'|trans }}">
                 <span class="glyphicon glyphicon-trash"></span>
             </button>
         </td>

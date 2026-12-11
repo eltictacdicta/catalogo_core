@@ -52,6 +52,9 @@ require_once FS_FOLDER . '/plugins/catalogo_core/Services/ConfiguradorAsignacion
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_configurador.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_flujo_articulo.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_opcional.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/QuitarOpcionalArticulo.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/AltaOpcionalArticulo.php';
 require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
@@ -64,6 +67,9 @@ use FSFramework\model\catalogo_articulo_opcional_grupo;
 use FSFramework\model\catalogo_configurador;
 use FSFramework\model\catalogo_flujo;
 use FSFramework\model\catalogo_flujo_articulo;
+use FSFramework\model\tarif_opcional;
+use FSFramework\Plugins\catalogo_core\Services\AltaOpcionalArticulo;
+use FSFramework\Plugins\catalogo_core\Services\QuitarOpcionalArticulo;
 use FSFramework\model\catalogo_idioma;
 use FSFramework\model\catalogo_lista_precio;
 use FSFramework\model\catalogo_opcional;
@@ -140,6 +146,22 @@ class VentasArticulo extends PageController
     public array $flujos_articulo = [];
     /** @var list<array<string, mixed>> reglas que se pueden asignar al artículo */
     public array $flujos_disponibles = [];
+
+    /**
+     * Fichas («chips») de los opcionales que ve el artículo con configurador,
+     * como en la celda del catálogo: id => {id, nombre, codigo, precio, propio}.
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $chips = [];
+    /** @var list<array{id:int, nombre:string}> desactivados solo en este artículo (regla OCU_), reactivables */
+    public array $desactivados = [];
+    /** @var array<string, mixed> datos del modal «Quitar opcional» */
+    public array $quitar = [];
+    /** @var array<string, mixed> datos del modal «Añadir opcional» */
+    public array $alta = [];
+    /** @var list<array{id:int, codigo:string, nombre:string}> resultados del buscador del alta */
+    public array $busqueda = [];
 
     /**
      * Con configurador, la ficha no edita opciones: lo asignado al artículo se
@@ -270,6 +292,12 @@ class VentasArticulo extends PageController
 
             return;
         }
+        $parcial = $this->isAjaxRequest() ? (string) $this->request->query->get('partial', '') : '';
+        if (in_array($parcial, ['quitar_opcional', 'alta_opcional', 'buscar_opcionales'], true)) {
+            $this->renderModalOpcional($parcial);
+
+            return;
+        }
 
         if ($this->isOpcionalesPartialRequest()) {
             if ($this->shouldRenderOpcionalesPartial()) {
@@ -317,6 +345,12 @@ class VentasArticulo extends PageController
         $bloqueada = $this->accionBloqueadaPorConfigurador($this->request);
         if ($bloqueada !== null) {
             $this->respondAjax(false, $bloqueada);
+        } elseif ($this->request->request->has('quitar_opcional_modo')) {
+            $this->quitarOpcionalModal($this->request);
+        } elseif ($this->request->request->has('mostrar_opcional')) {
+            $this->mostrarOpcional($this->request);
+        } elseif ($this->request->request->has('alta_opcional_modal')) {
+            $this->altaOpcionalModal($this->request);
         } elseif ($this->request->request->has('add_flujo_articulo')) {
             $this->flujoArticulo($this->request, true);
         } elseif ($this->request->request->has('quitar_flujo_articulo')) {
@@ -1717,6 +1751,7 @@ class VentasArticulo extends PageController
         }
         $this->marcar_directos();
         $this->loadFlujos();
+        $this->loadChips();
         if ($this->configurador_articulo === null) {
             return;
         }
@@ -1828,6 +1863,221 @@ class VentasArticulo extends PageController
             $ok ? ($asignar ? 'Regla asignada al artículo.' : 'Regla quitada del artículo.') : 'No se pudo guardar la regla.',
             ['reload_opcionales_tab' => true]
         );
+    }
+
+    /** Fichas de los opcionales visibles del desglose y los desactivados en el artículo. */
+    private function loadChips(): void
+    {
+        $this->chips = [];
+        foreach ((array) ($this->desglose_configurador['elementos'] ?? []) as $e) {
+            $nodos = ($e['tipo'] ?? '') === 'grupo' ? (array) ($e['grupo']['opcionales'] ?? []) : (array) ($e['opcionales'] ?? []);
+            foreach ($nodos as $o) {
+                // Lo que las reglas ocultan no es un chip (el desglose tampoco lo pinta).
+                if (!($o['visible'] ?? true)) {
+                    continue;
+                }
+                $id = (int) $o['id'];
+                $this->chips[$id] = [
+                    'id' => $id,
+                    'nombre' => (string) $o['nombre'],
+                    'codigo' => (string) ($o['codigo'] ?? ''),
+                    'precio' => (float) ($o['precio'] ?? 0),
+                    'propio' => isset($this->opcionales_directos[$id]),
+                ];
+            }
+        }
+
+        $this->desactivados = [];
+        $ids = $this->quitar_service()->ocultos((string) $this->articulo->referencia);
+        if ($ids !== []) {
+            foreach ($this->filas('SELECT id, nombre FROM catalogo_opcionales WHERE id IN (' . implode(',', $ids) . ') ORDER BY nombre ASC;') as $r) {
+                $this->desactivados[] = ['id' => (int) $r['id'], 'nombre' => (string) $r['nombre']];
+            }
+        }
+    }
+
+    private ?QuitarOpcionalArticulo $quitar_service_instance = null;
+
+    private function quitar_service(): QuitarOpcionalArticulo
+    {
+        return $this->quitar_service_instance ??= new QuitarOpcionalArticulo($this->db);
+    }
+
+    private function alta_service(): AltaOpcionalArticulo
+    {
+        return new AltaOpcionalArticulo($this->db);
+    }
+
+    /** Contenido de los modales «Quitar opcional» / «Añadir opcional» y del buscador. Solo lectura. */
+    private function renderModalOpcional(string $parcial): void
+    {
+        $referencia = (string) ($this->articulo->referencia ?? '');
+        if ($referencia === '') {
+            $this->sendAjaxJson(['ok' => false, 'message' => 'Artículo no encontrado.'], 404);
+        }
+
+        if ($parcial === 'quitar_opcional') {
+            $o = $this->quitar_service()->origenes($referencia, $this->request->query->getInt('id_opcional'));
+            $this->quitar = [
+                'origenes' => $o,
+                'modos' => $o === null ? [] : $this->modosQuitar($o),
+                'por_otro_camino' => $o !== null && QuitarOpcionalArticulo::llega_por_otro_camino($o),
+            ];
+            $plantilla = 'partials/articulos/opcional_quitar';
+        } elseif ($parcial === 'alta_opcional') {
+            $this->alta = [
+                'idiomas' => $this->alta_service()->idiomas($this->codidioma_defecto()),
+                'grupos' => AltaOpcionalArticulo::grupos_destino($this->desglose_configurador),
+                'configurador' => $this->configurador_articulo ? (string) $this->configurador_articulo->codigo : '',
+            ];
+            $plantilla = 'partials/articulos/opcional_alta';
+        } else {
+            $this->busqueda = $this->alta_service()->buscar($referencia, (string) $this->request->query->get('q', ''));
+            $plantilla = 'partials/articulos/opcional_alta_buscar';
+        }
+
+        header('Content-Type: text/html; charset=UTF-8');
+        echo $this->renderPartialHtml($plantilla);
+        $this->htmxHandled = true;
+    }
+
+    private function codidioma_defecto(): string
+    {
+        return (string) $this->idioma_model()->get_effective_default_code();
+    }
+
+    /**
+     * Ejecuta la salida elegida en el modal «Quitar opcional». Solo se aceptan
+     * las que ofrece QuitarOpcionalArticulo::modos(); borrar exige `confirmar=1`.
+     */
+    private function quitarOpcionalModal(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+        $svc = $this->quitar_service();
+        $id = $request->request->getInt('id_opcional');
+        $o = $svc->origenes($referencia, $id);
+        $modo = (string) $request->request->get('quitar_opcional_modo', '');
+        if ($o === null || !in_array($modo, $this->modosQuitar($o), true)) {
+            $this->respondAjax(false, $o === null ? 'Opcional no encontrado.' : 'Esa opción no está disponible para este opcional.');
+            return;
+        }
+
+        $mensaje = 'Opcional quitado.';
+        if ($modo === 'desactivar') {
+            $error = $svc->desactivar($referencia, $o);
+            $mensaje = 'Opcional desactivado en este artículo.';
+        } elseif ($modo === 'configurador') {
+            $cfg = (new catalogo_configurador())->get((int) $o['configurador']['id']);
+            $error = $cfg && $cfg->quitar_opcional($id) ? '' : 'No se pudo quitar el opcional del configurador.';
+        } elseif (str_starts_with($modo, 'grupo:')) {
+            $error = (new \FSFramework\model\catalogo_opcional_grupo_rel())->remove($id, (int) substr($modo, 6))
+                ? '' : 'No se pudo sacar el opcional del grupo.';
+        } elseif ($modo === 'familia') {
+            $error = $this->quitarEnFamilia($referencia, $id);
+        } else {
+            $error = $this->borrarOpcional($request, $id);
+            $mensaje = 'Opcional eliminado.';
+        }
+
+        $this->respondAjax($error === '', $error ?: $mensaje, ['reload_opcionales_tab' => true]);
+    }
+
+    /**
+     * Salidas del modal «Quitar» para este usuario: borrar del catálogo
+     * exige además permiso de borrado en la página.
+     *
+     * @param array<string, mixed> $o orígenes del opcional (QuitarOpcionalArticulo::origenes)
+     * @return list<string>
+     */
+    private function modosQuitar(array $o): array
+    {
+        $modos = QuitarOpcionalArticulo::modos($o);
+
+        return $this->allow_delete ? $modos : array_values(array_diff($modos, ['borrar']));
+    }
+
+    /**
+     * Quita la asignación directa en los artículos de la familia que la
+     * tienen. Si el usuario no puede editar alguno de ellos no se toca ninguno.
+     */
+    private function quitarEnFamilia(string $referencia, int $id): string
+    {
+        $refs = [$referencia];
+        $codfamilia = (string) ($this->articulo->codfamilia ?? '');
+        if ($codfamilia !== '') {
+            foreach ($this->filas('SELECT ao.referencia FROM catalogo_articulo_opcional ao'
+                . ' JOIN articulos a ON a.referencia = ao.referencia'
+                . ' WHERE a.codfamilia = ' . $this->db->var2str($codfamilia) . ' AND ao.id_opcional = ' . $id . ';') as $r) {
+                $refs[] = (string) $r['referencia'];
+            }
+        }
+        $refs = array_values(array_unique($refs));
+        foreach ($refs as $ref) {
+            if (!$this->puedeEditarArticulo($ref, $this->codtarifa)) {
+                return 'No tienes permiso para modificar todos los artículos de la familia que lo tienen (' . $ref . '). No se ha quitado de ninguno.';
+            }
+        }
+
+        return $this->quitar_service()->quitar_de($id, $refs);
+    }
+
+    /** Borra el opcional del catálogo con sus asignaciones; exige la segunda confirmación. */
+    private function borrarOpcional(Request $request, int $id): string
+    {
+        if (!$this->allow_delete) {
+            return 'No tienes permiso para eliminar.';
+        }
+        if ((string) $request->request->get('confirmar', '') !== '1') {
+            return 'Confirma el borrado del opcional.';
+        }
+        $opc = (new tarif_opcional())->get($id);
+        if (!$opc) {
+            return 'Opcional no encontrado.';
+        }
+        // Primero el opcional: sus asignaciones y precios caen en cascada (FK),
+        // así un fallo no deja el opcional vivo sin ellas. Después, su regla.
+        if (!$opc->delete()) {
+            return 'No se pudo borrar el opcional.';
+        }
+
+        return $this->quitar_service()->olvidar_opcional($id);
+    }
+
+    /** Deshace «desactivar solo en este producto». */
+    private function mostrarOpcional(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+        $error = $this->quitar_service()->mostrar($referencia, $request->request->getInt('mostrar_opcional'));
+        $this->respondAjax($error === '', $error ?: 'Opcional reactivado en este artículo.', ['reload_opcionales_tab' => true]);
+    }
+
+    /** Alta del modal «Añadir opcional»: existente o nuevo, suelto o en un grupo (nuevo o del configurador). */
+    private function altaOpcionalModal(Request $request): void
+    {
+        $referencia = $this->referenciaEditable($request);
+        if ($referencia === null) {
+            return;
+        }
+        $evaluado = null;
+        try {
+            $evaluado = (new \FSFramework\Plugins\catalogo_core\Services\ConfiguradorService())->evaluar($referencia, '', []);
+        } catch (\Throwable $e) {
+            error_log('[catalogo_core] desglose para el alta: ' . $e->getMessage());
+        }
+        [, $error] = $this->alta_service()->ejecutar(
+            $referencia,
+            $request->request->all(),
+            $this->lista_precio_defecto,
+            $this->codidioma_defecto(),
+            $evaluado
+        );
+        $this->respondAjax($error === '', $error ?: 'Opcional añadido.', ['reload_opcionales_tab' => true]);
     }
 
     private function setConfigurador(Request $request): void

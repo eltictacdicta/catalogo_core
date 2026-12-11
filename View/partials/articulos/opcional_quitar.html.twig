@@ -1,0 +1,59 @@
+{#- Contenido del modal «Quitar opcional» de la pestaña Configurador, como el de
+    la celda del catálogo (R-TAR-CLS-009): solo las salidas que tiene este
+    opcional en este artículo (QuitarOpcionalArticulo::modos). Cada salida es un
+    POST que devuelve la pestaña entera; borrar pide una segunda confirmación. -#}
+{% macro salida(fsc, o, modo, clase, icono, titulo, detalle, extra = {}) %}
+<form class="cfg-quitar-salida" hx-post="{{ fsc.url() }}" hx-target="#opcionales" hx-swap="outerHTML" style="margin-bottom: 6px;">
+    {{ csrf_field() }}
+    <input type="hidden" name="sreferencia" value="{{ fsc.articulo.referencia }}"/>
+    <input type="hidden" name="id_opcional" value="{{ o.id }}"/>
+    <input type="hidden" name="quitar_opcional_modo" value="{{ modo }}"/>
+    {% for k, v in extra %}<input type="hidden" name="{{ k }}" value="{{ v }}"/>{% endfor %}
+    <button type="submit" class="btn btn-block {{ clase }} text-left" style="white-space: normal;">
+        <span class="glyphicon {{ icono }}"></span> <strong>{{ titulo }}</strong>
+        <br><small>{{ detalle }}</small>
+    </button>
+</form>
+{% endmacro %}
+<div data-titulo="{{ 'catalogo-configurador-quitar-opcional'|trans }}">
+{% set q = fsc.quitar %}
+{% set o = q.origenes %}
+{% set ref = fsc.articulo.referencia %}
+{% if o is null %}
+<div class="alert alert-danger" role="alert">{{ 'catalogo-opcional-no-encontrado'|trans }}</div>
+{% else %}
+<p>{{ trans('catalogo-quitar-pregunta', {'%nombre%': o.nombre, '%referencia%': ref}) }} <small class="text-muted">{{ o.codigo }}</small></p>
+
+{{ _self.salida(fsc, o, 'desactivar', 'btn-default', 'glyphicon-eye-close', 'catalogo-quitar-desactivar'|trans,
+    q.por_otro_camino ? trans('catalogo-quitar-desactivar-regla', {'%referencia%': ref}) : trans('catalogo-quitar-desactivar-asignacion', {'%referencia%': ref})) }}
+
+{% if 'configurador' in q.modos %}
+{{ _self.salida(fsc, o, 'configurador', 'btn-warning', 'glyphicon-th-large', trans('catalogo-quitar-configurador', {'%codigo%': o.configurador.codigo}),
+    'catalogo-quitar-configurador-detalle'|trans) }}
+{% endif %}
+
+{% for g in o.grupos %}
+{{ _self.salida(fsc, o, 'grupo:' ~ g.id, 'btn-warning', 'glyphicon-object-align-left', trans('catalogo-quitar-grupo', {'%nombre%': g.nombre, '%codigo%': g.codigo}),
+    trans('catalogo-quitar-grupo-detalle', {'%configuradores%': g.n_configuradores, '%articulos%': g.n_articulos})) }}
+{% endfor %}
+
+{% if 'familia' in q.modos %}
+{{ _self.salida(fsc, o, 'familia', 'btn-default', 'glyphicon-tree-conifer', 'catalogo-quitar-familia'|trans, 'catalogo-quitar-familia-detalle'|trans) }}
+{% endif %}
+
+<div class="cfg-quitar-borrar">
+    <button type="button" class="btn btn-block btn-danger text-left" x-on:click="pedirBorrado" style="white-space: normal;">
+        <span class="glyphicon glyphicon-trash"></span> <strong>{{ 'catalogo-quitar-borrar'|trans }}</strong>
+        <br><small>{{ trans('catalogo-quitar-borrar-detalle', {'%n%': o.n_directos}) }}</small>
+    </button>
+    <div class="alert alert-danger" x-show="confirmandoBorrado" style="margin-top: 6px;">
+        <p>{{ trans('catalogo-quitar-borrar-seguro', {'%nombre%': o.nombre}) }}</p>
+        {{ _self.salida(fsc, o, 'borrar', 'btn-danger', 'glyphicon-trash', 'catalogo-quitar-borrar-si'|trans,
+            trans('catalogo-quitar-borrar-si-detalle', {'%codigo%': o.codigo}), {confirmar: 1}) }}
+    </div>
+</div>
+{% endif %}
+<div class="text-right" style="margin-top: 10px;">
+    <button type="button" class="btn btn-default" x-on:click="cerrar">{{ 'cancel'|trans }}</button>
+</div>
+</div>

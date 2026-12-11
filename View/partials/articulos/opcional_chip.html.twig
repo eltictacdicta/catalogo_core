@@ -1,0 +1,12 @@
+{#- Ficha («chip») de un opcional en la pestaña Configurador, como en la celda
+    del catálogo: nombre, precio en este artículo, editar (ficha del opcional en
+    el modal compartido) y quitar (modal «Quitar opcional»). Usa `opc` (fsc.chips) y `fsc`. -#}
+<span class="cfg-chip{% if opc.propio %} cfg-chip-propio{% endif %}" data-id-opcional="{{ opc.id }}">
+    <span class="cfg-chip-nombre">{{ opc.nombre }}</span>
+    <span class="cfg-chip-precio">{{ opc.precio != 0 ? '+' ~ opc.precio|number_format(2, ',', '.') ~ ' €' : '-' }}</span>
+    {% if opc.propio %}<span class="label label-info" title="{{ 'catalogo-configurador-propio-articulo-help'|trans }}">{{ 'catalogo-configurador-propio-articulo'|trans }}</span>{% endif %}
+    <a href="index.php?page=tarif_opcional_edit&amp;id={{ opc.id }}" data-opcional-modal class="cfg-chip-accion"
+       title="{{ 'catalogo-configuradores-editar-opcional'|trans }}" aria-label="{{ 'catalogo-configuradores-editar-opcional'|trans }} {{ opc.nombre }}"><span class="glyphicon glyphicon-pencil"></span></a>
+    <button type="button" class="cfg-chip-accion cfg-chip-quitar" hx-get="{{ fsc.url() }}&amp;partial=quitar_opcional&amp;ajax=1&amp;id_opcional={{ opc.id }}" hx-target="#cfg-modal-cuerpo" hx-swap="innerHTML"
+            title="{{ 'catalogo-configurador-quitar-opcional'|trans }}" aria-label="{{ 'catalogo-configurador-quitar-opcional'|trans }} {{ opc.nombre }}"><span class="glyphicon glyphicon-remove"></span></button>
+</span>

@@ -501,6 +501,8 @@ final class CatalogoArticuloHookOwnershipTest extends TestCase
             'partials/ficha_embebida.html.twig' => '',
             'partials/articulos/tab_multiidioma.html.twig' => '',
             'partials/articulos/tab_opcionales.html.twig' => '',
+            '@catalogo_core/partials/articulos/modales_opcional.html.twig' => '',
+            'partials/articulos/modal_ficha.html.twig' => '',
             'Macro/Htmx.html.twig' => (string) @file_get_contents($macroDir . '/Htmx.html.twig'),
             'Macro/Alpine.html.twig' => (string) @file_get_contents($macroDir . '/Alpine.html.twig'),
             'ventas_articulo.html.twig' => (string) file_get_contents($viewDir . '/ventas_articulo.html.twig'),

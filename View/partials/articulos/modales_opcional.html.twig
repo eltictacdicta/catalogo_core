@@ -1,0 +1,27 @@
+{#- Modal de la pestaña Configurador para «Quitar opcional» y «Añadir opcional»
+    (como los de la celda del catálogo). Sin jQuery: htmx 4 trae el contenido
+    (hx-get de los botones al cuerpo #cfg-modal-cuerpo) y el componente Alpine
+    `opcionalModal` (registrado en ventas_articulo.html.twig) lo abre al llegar,
+    lleva los conmutadores del formulario y lo cierra cuando la acción responde
+    bien. Vive fuera del formulario de la ficha: sus formularios no pueden
+    anidarse; sus envíos reemplazan la pestaña #opcionales. -#}
+<style>
+    .cfg-modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1050; overflow-y: auto; outline: 0; }
+    .cfg-modal-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1040; background-color: #000; opacity: 0.5; }
+    [x-cloak] { display: none !important; }
+</style>
+<div x-data="opcionalModal" x-cloak>
+    <div class="cfg-modal-backdrop" x-show="abierto"></div>
+    {#- La capa cubre el fondo: un clic en ella (fuera del diálogo) cierra. -#}
+    <div class="cfg-modal" x-show="abierto" x-on:click.self="cerrar" role="dialog" aria-modal="true" aria-labelledby="cfg-modal-titulo">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" x-on:click="cerrar" aria-label="{{ 'close'|trans }}">&times;</button>
+                    <h4 class="modal-title" id="cfg-modal-titulo" x-text="titulo"></h4>
+                </div>
+                <div class="modal-body" id="cfg-modal-cuerpo"></div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,89 @@
+{#- Formulario del modal «Añadir opcional» de la pestaña Configurador, como el de
+    la celda del catálogo (R-TAR-CLS-007/008): opcional existente o nuevo (nombre
+    y descripción en cada idioma activo, precio en la lista por defecto) y
+    destino: suelto en el artículo, un grupo de su configurador o un grupo nuevo.
+    Devuelve la pestaña entera; el script del modal lo cierra si fue bien. -#}
+{% set a = fsc.alta %}
+<form class="cfg-alta-form" data-titulo="{{ 'catalogo-configurador-anadir-opcional'|trans }}" hx-post="{{ fsc.url() }}" hx-target="#opcionales" hx-swap="outerHTML">
+    {{ csrf_field() }}
+    <input type="hidden" name="sreferencia" value="{{ fsc.articulo.referencia }}"/>
+    <input type="hidden" name="alta_opcional_modal" value="1"/>
+    <p class="text-muted">{{ 'article'|trans }} <strong>{{ fsc.articulo.referencia }}</strong></p>
+
+    <div class="form-group">
+        <label class="radio-inline"><input type="radio" name="modo" value="nuevo" checked x-on:change="elegirModo"/> {{ 'catalogo-alta-nuevo'|trans }}</label>
+        <label class="radio-inline"><input type="radio" name="modo" value="existente" x-on:change="elegirModo"/> {{ 'catalogo-alta-existente'|trans }}</label>
+    </div>
+
+    <fieldset class="cfg-alta-modo" x-show="modoNuevo" x-bind:disabled="modoExistente">
+        {% for idioma in a.idiomas %}
+        <div class="panel panel-default" style="margin-bottom: 8px;">
+            <div class="panel-heading" style="padding: 4px 10px;">
+                <strong>{{ idioma.nombre }}</strong> <small class="text-muted">{{ idioma.codidioma }}</small>
+                {% if idioma.defecto %}<span class="label label-primary">{{ 'catalogo-alta-por-defecto'|trans }}</span>{% endif %}
+            </div>
+            <div class="panel-body" style="padding: 8px 10px;">
+                <input type="text" class="form-control input-sm" name="nombre_{{ idioma.codidioma }}" maxlength="100" autocomplete="off"
+                       placeholder="{{ (idioma.defecto ? 'catalogo-alta-nombre-obligatorio' : 'catalogo-alta-nombre-opcional')|trans }}"
+                       aria-label="{{ 'optional-name'|trans }} {{ idioma.nombre }}"{% if idioma.defecto %} required{% endif %}/>
+                <textarea class="form-control input-sm" name="descripcion_{{ idioma.codidioma }}" rows="2" style="margin-top: 4px;"
+                          placeholder="{{ 'description'|trans }}" aria-label="{{ 'description'|trans }} {{ idioma.nombre }}"></textarea>
+            </div>
+        </div>
+        {% endfor %}
+        <div class="form-group">
+            <label for="cfg-alta-precio">{{ 'catalogo-alta-precio'|trans }}</label>
+            <input type="text" inputmode="decimal" class="form-control input-sm" id="cfg-alta-precio" name="precio" style="max-width: 10em;" placeholder="0,00"/>
+        </div>
+    </fieldset>
+
+    <fieldset class="cfg-alta-modo" x-show="modoExistente" x-bind:disabled="modoNuevo">
+        <input type="search" name="q" class="form-control input-sm" placeholder="{{ 'catalogo-alta-buscar'|trans }}" autocomplete="off"
+               aria-label="{{ 'catalogo-alta-buscar'|trans }}"
+               hx-get="{{ fsc.url() }}&amp;partial=buscar_opcionales&amp;ajax=1"
+               hx-trigger="input changed delay:300ms"
+               hx-target="next .cfg-alta-resultados" hx-swap="innerHTML"/>
+        <div class="cfg-alta-resultados" style="margin-top: 6px; max-height: 18em; overflow-y: auto;"></div>
+    </fieldset>
+
+    <div class="form-group" style="margin-top: 10px;">
+        <label for="cfg-alta-destino">{{ 'catalogo-alta-destino'|trans }}</label>
+        <select class="form-control input-sm" id="cfg-alta-destino" name="id_grupo" x-on:change="elegirDestino">
+            <option value="0">{{ 'catalogo-alta-destino-suelto'|trans }}</option>
+            {% for g in a.grupos %}
+            <option value="{{ g.id }}">{{ trans('catalogo-alta-destino-grupo', {'%nombre%': g.nombre, '%codigo%': g.codigo}) }}</option>
+            {% endfor %}
+            <option value="nuevo">{{ 'catalogo-alta-destino-nuevo'|trans }}</option>
+        </select>
+        {% if a.grupos is not empty %}<p class="help-block small">{{ 'catalogo-alta-destino-ayuda'|trans }}</p>{% endif %}
+    </div>
+
+    <fieldset class="cfg-alta-grupo-nuevo well well-sm" x-show="grupoNuevo" x-bind:disabled="sinGrupoNuevo">
+        <div class="row">
+            <div class="col-sm-4 form-group">
+                <label for="cfg-alta-grupo-codigo">{{ 'catalogo-flujos-codigo'|trans }}</label>
+                <input type="text" class="form-control input-sm" id="cfg-alta-grupo-codigo" name="grupo_codigo" maxlength="20" autocomplete="off"
+                       style="text-transform: uppercase;" placeholder="C_COLOR" required/>
+            </div>
+            <div class="col-sm-8 form-group">
+                <label for="cfg-alta-grupo-nombre">{{ 'catalogo-flujos-nombre'|trans }}</label>
+                <input type="text" class="form-control input-sm" id="cfg-alta-grupo-nombre" name="grupo_nombre" maxlength="100" autocomplete="off" required/>
+            </div>
+        </div>
+        <div class="checkbox" style="margin-top: 0;">
+            <label><input type="checkbox" name="grupo_exclusivo" value="1" checked/> {{ 'catalogo-alta-grupo-exclusivo'|trans }}</label>
+        </div>
+        {% if a.configurador %}
+        <label class="radio-inline"><input type="radio" name="grupo_en" value="configurador" checked/> {{ trans('catalogo-alta-grupo-en-configurador', {'%codigo%': a.configurador}) }}</label>
+        <label class="radio-inline"><input type="radio" name="grupo_en" value="articulo"/> {{ 'catalogo-alta-grupo-en-articulo'|trans }}</label>
+        {% else %}
+        <input type="hidden" name="grupo_en" value="articulo"/>
+        <p class="help-block small">{{ 'catalogo-alta-grupo-sin-configurador'|trans }}</p>
+        {% endif %}
+    </fieldset>
+
+    <div class="text-right">
+        <button type="button" class="btn btn-default" x-on:click="cerrar">{{ 'cancel'|trans }}</button>
+        <button type="submit" class="btn btn-primary"><span class="glyphicon glyphicon-plus"></span> {{ 'add'|trans }}</button>
+    </div>
+</form>

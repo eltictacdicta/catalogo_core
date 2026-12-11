@@ -1,0 +1,8 @@
+{#- Resultados del buscador «Opcional existente» del modal de alta: radios id_opcional. -#}
+{% for o in fsc.busqueda %}
+<div class="radio" style="margin: 2px 0;">
+    <label><input type="radio" name="id_opcional" value="{{ o.id }}" required{% if loop.first %} checked{% endif %}/> {{ o.nombre }} <small class="text-muted">{{ o.codigo }}</small></label>
+</div>
+{% else %}
+<p class="text-muted small">{{ 'catalogo-alta-buscar-vacio'|trans }}</p>
+{% endfor %}

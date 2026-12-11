@@ -399,6 +399,9 @@ final class VentasArticuloTarifaSelectionTest extends TestCase
             // so the include is stubbed here; this harness covers tarifa
             // selection, not the client save wiring.
             '@catalogo_core/Hooks/partials/tab_save_script.html.twig' => '',
+            // Modales de la pestaña Configurador y ficha en modal: fuera del alcance de este banco.
+            '@catalogo_core/partials/articulos/modales_opcional.html.twig' => '',
+            'partials/articulos/modal_ficha.html.twig' => '',
             'Macro/Htmx.html.twig' => (string) @file_get_contents($macroDir . '/Htmx.html.twig'),
             'Macro/Alpine.html.twig' => (string) @file_get_contents($macroDir . '/Alpine.html.twig'),
             'ventas_articulo.html.twig' => (string) file_get_contents($viewDir . '/ventas_articulo.html.twig'),

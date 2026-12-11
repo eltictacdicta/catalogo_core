@@ -103,9 +103,10 @@ final class OpcionalesListaViewTest extends TestCase
         $this->assertLessThan(strpos($html, 'Potencia'), strpos($html, 'Cerradura'));
 
         $this->assertStringContainsString('"remove_grupo_articulo": "1", "id_grupo": "3"', $html);
-        $this->assertStringContainsString('"remove_opcional_articulo": "1", "id_opcional": "10"', $html);
+        $this->assertStringContainsString('partial=quitar_opcional&amp;ajax=1&amp;id_opcional=10"', $html, 'remove opens the «Quitar opcional» modal');
         $this->assertStringNotContainsString('"id_grupo": "2"', $html, 'the configurator group has no article controls');
         $this->assertStringNotContainsString('"id_opcional": "11"', $html, 'the configurator option has no article controls');
+        $this->assertStringNotContainsString('id_opcional=11"', $html);
         $this->assertSame(2, substr_count($html, 'catalogo-configurador-lista-del-configurador'));
         $this->assertStringContainsString('index.php?page=ventas_configurador&amp;id=1', $html);
         $this->assertStringNotContainsString('115V/60Hz', $html, 'what a rule hides is not listed');
@@ -146,7 +147,7 @@ final class OpcionalesListaViewTest extends TestCase
         ]);
 
         $this->assertStringContainsString('"remove_grupo_articulo": "1", "id_grupo": "5"', $html);
-        $this->assertStringContainsString('"remove_opcional_articulo": "1", "id_opcional": "40"', $html);
+        $this->assertStringContainsString('partial=quitar_opcional&amp;ajax=1&amp;id_opcional=40"', $html, 'remove opens the «Quitar opcional» modal');
         $this->assertStringContainsString('catalogo-configurador-lista-sin-desglose', $html);
         $this->assertStringNotContainsString('catalogo-configurador-sin-opciones', $html);
     }
@@ -188,6 +189,6 @@ final class OpcionalesListaViewTest extends TestCase
         $this->assertStringNotContainsString('Potencia', $html);
         $this->assertStringNotContainsString('230V', $html);
         $this->assertStringNotContainsString('Cerradura', $html);
-        $this->assertStringContainsString('"remove_opcional_articulo": "1", "id_opcional": "12"', $html);
+        $this->assertStringContainsString('partial=quitar_opcional&amp;ajax=1&amp;id_opcional=12"', $html, 'remove opens the «Quitar opcional» modal');
     }
 }

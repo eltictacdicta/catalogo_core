@@ -100,7 +100,7 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $filas = (string) file_get_contents(dirname(self::TAB) . '/opcionales_filas.html.twig');
         $this->assertStringContainsString("include '@catalogo_core/partials/articulos/opcionales_lista.html.twig'", $tab);
 
-        foreach (['set_cantidad_max_opcional', 'crear_opcional_rapido', 'copiar_configuracion', 'set_configurador', 'set_rango_grupo', 'set_cantidad_min_opcional'] as $accion) {
+        foreach (['set_cantidad_max_opcional', 'copiar_configuracion', 'set_configurador', 'set_rango_grupo', 'set_cantidad_min_opcional'] as $accion) {
             $this->assertMatchesRegularExpression('/hx-post="[^"]*"[^>]*' . $accion . '/s', $tab . $filas, $accion);
         }
         $this->assertStringContainsString('partial=configurador_simulador', $tab);
@@ -152,20 +152,77 @@ final class VentasArticuloConfiguradorTabTest extends TestCase
         $this->assertStringContainsString('->remove($idFlujo, $referencia)', $src);
     }
 
-    public function test_tab_hides_the_editors_when_there_is_a_configurator(): void
+    public function test_with_a_configurator_the_tab_shows_chips_like_the_catalog_cell(): void
     {
         $tab = (string) file_get_contents(self::TAB);
+        $chips = (int) strpos($tab, "include '@catalogo_core/partials/articulos/opcionales_chips.html.twig'");
+        $lista = (int) strpos($tab, "include '@catalogo_core/partials/articulos/opcionales_lista.html.twig'");
+        $this->assertGreaterThan(0, $chips);
+        $this->assertGreaterThan($chips, $lista, 'the editable table is the no-configurator branch');
+
+        // Sin configurador: añadir grupo, alta con el modal y copiar, tras el aviso del configurador.
         $aviso = (int) strpos($tab, 'catalogo-configurador-ficha-solo-lectura');
         $sino = (int) strpos($tab, '{% else %}', $aviso);
-
-        $this->assertGreaterThan(0, $aviso);
-        foreach (['add_grupo_articulo', 'add_opcional_articulo', 'crear_opcional_rapido', 'copiar_configuracion'] as $accion) {
-            $this->assertGreaterThan($sino, (int) strpos($tab, $accion), $accion);
+        foreach (['add_grupo_articulo', 'partial=alta_opcional', 'copiar_configuracion'] as $marca) {
+            $this->assertGreaterThan($sino, (int) strpos($tab, $marca), $marca);
         }
+        $this->assertStringNotContainsString('crear_opcional_rapido', $tab, 'the add modal replaces the quick form');
         $this->assertStringContainsString('reglas_articulo.html.twig', $tab);
 
-        $filas = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/partials/articulos/opcionales_filas.html.twig');
-        $this->assertSame(2, substr_count($filas, '{% if directo and fsc.configurador_articulo %}'));
-        $this->assertStringContainsString('catalogo-configurador-propio-articulo', $filas);
+        $dir = dirname(self::TAB);
+        $vista = (string) file_get_contents($dir . '/opcionales_chips.html.twig');
+        $this->assertStringContainsString('opcional_chip.html.twig', $vista);
+        $this->assertStringContainsString('acciones_grupo:', $vista);
+        $this->assertStringContainsString('partial=alta_opcional&amp;ajax=1" hx-target="#cfg-modal-cuerpo"', $vista);
+        $this->assertStringContainsString('"mostrar_opcional"', $vista, 'disabled-here options can be enabled again');
+        $chip = (string) file_get_contents($dir . '/opcional_chip.html.twig');
+        $this->assertStringContainsString('partial=quitar_opcional&amp;ajax=1&amp;id_opcional={{ opc.id }}" hx-target="#cfg-modal-cuerpo"', $chip);
+        $this->assertStringContainsString('page=tarif_opcional_edit&amp;id={{ opc.id }}" data-opcional-modal', $chip);
+    }
+
+    public function test_deleting_an_optional_needs_delete_permission(): void
+    {
+        $borrar = $this->methodSource('borrarOpcional');
+        $this->assertStringContainsString('if (!$this->allow_delete)', $borrar);
+        $this->assertLessThan(strpos($borrar, '$opc->delete()'), strpos($borrar, 'allow_delete'));
+        // Without permission the modal does not offer it and the POST is refused.
+        $this->assertStringContainsString('array_diff($modos, [\'borrar\'])', $this->methodSource('modosQuitar'));
+        $this->assertStringContainsString('$this->modosQuitar($o)', $this->methodSource('quitarOpcionalModal'));
+    }
+
+    public function test_family_removal_checks_every_affected_article_first(): void
+    {
+        $familia = $this->methodSource('quitarEnFamilia');
+        $this->assertStringContainsString('$this->puedeEditarArticulo($ref, $this->codtarifa)', $familia);
+        $this->assertLessThan(strpos($familia, 'quitar_de('), strpos($familia, 'puedeEditarArticulo'));
+    }
+
+    public function test_remove_and_add_modals_post_with_csrf_and_only_offered_modes(): void
+    {
+        $dir = dirname(self::TAB);
+        foreach (['opcional_quitar', 'opcional_alta'] as $vista) {
+            $html = (string) file_get_contents($dir . '/' . $vista . '.html.twig');
+            $this->assertStringContainsString('{{ csrf_field() }}', $html, $vista);
+            $this->assertStringContainsString('name="sreferencia"', $html, $vista);
+            $this->assertStringContainsString('hx-target="#opcionales"', $html, $vista);
+            $this->assertStringNotContainsString('|raw', $html, $vista);
+        }
+        $modal = (string) file_get_contents($dir . '/modales_opcional.html.twig');
+        $this->assertStringNotContainsString('|raw', $modal);
+        // Sin jQuery: el modal es un componente Alpine y el contenido lo trae htmx.
+        $this->assertStringContainsString('x-data="opcionalModal"', $modal);
+        $this->assertStringNotContainsString('<script', $modal);
+        $this->assertStringNotContainsString('.modal(', $modal);
+        $vistaFicha = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/ventas_articulo.html.twig');
+        $this->assertStringContainsString("Alpine.data('opcionalModal'", $vistaFicha);
+
+        $quitar = $this->methodSource('quitarOpcionalModal');
+        $this->assertStringContainsString('$this->referenciaEditable($request)', $quitar);
+        $this->assertStringContainsString('in_array($modo, $this->modosQuitar($o), true)', $quitar);
+        $this->assertStringContainsString("get('confirmar', '') !== '1'", $this->methodSource('borrarOpcional'));
+        $this->assertStringContainsString('$this->referenciaEditable($request)', $this->methodSource('altaOpcionalModal'));
+        $this->assertStringContainsString('$this->referenciaEditable($request)', $this->methodSource('mostrarOpcional'));
+        $this->assertNotContains('alta_opcional_modal', VentasArticulo::ACCIONES_SIN_CONFIGURADOR);
+        $this->assertNotContains('quitar_opcional_modo', VentasArticulo::ACCIONES_SIN_CONFIGURADOR);
     }
 }

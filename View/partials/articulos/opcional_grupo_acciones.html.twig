@@ -1,0 +1,12 @@
+{#- Acciones de la cabecera de un grupo en la pestaña Configurador: editar el
+    grupo y, si está asignado al artículo, quitárselo. Usa `grupo` (nodo del desglose) y `fsc`. -#}
+<a class="cfg-chip-accion" href="index.php?page=ventas_opcional_grupo&amp;id={{ grupo.id }}"
+   title="{{ 'catalogo-configuradores-editar-grupo'|trans }}" aria-label="{{ 'catalogo-configuradores-editar-grupo'|trans }} {{ grupo.nombre }}"><span class="glyphicon glyphicon-pencil"></span></a>
+{% if fsc.grupos_directos[grupo.id] is defined %}
+<button type="button" class="cfg-chip-accion cfg-chip-quitar"
+        hx-post="{{ fsc.url() }}"
+        hx-vals='{"remove_grupo_articulo": "1", "id_grupo": "{{ grupo.id }}"}'
+        hx-include="closest form" hx-target="#opcionales" hx-swap="outerHTML"
+        hx-confirm="{{ 'remove-optional-group-from-article-confirm'|trans }}"
+        title="{{ 'remove-optional-group'|trans }}" aria-label="{{ 'remove-optional-group'|trans }} {{ grupo.nombre }}"><span class="glyphicon glyphicon-remove"></span></button>
+{% endif %}
