@@ -37,6 +37,11 @@ namespace FSFramework\Plugins\catalogo_core\Services;
  * The record lives in `fs_vars` (one row per check) so it travels with the
  * database: a restored older database has its own record, not this one.
  * Within a request each check runs at most once.
+ *
+ * On cores that provide {@see \FSFramework\Core\Boot\BootStamp}, a file
+ * stamp in tmp/ mirrors the record, so a check that is not due costs no query
+ * at all. Clearing the caches (admin_info) drops the stamps; the fs_vars record
+ * then decides again.
  */
 final class BootCheckGuard
 {
@@ -67,9 +72,21 @@ final class BootCheckGuard
         self::$handled[$name] = true;
 
         $now ??= time();
+        // Fast path, no query: the core file stamp says this check already ran
+        // with this fingerprint less than TTL seconds ago. Only on the default
+        // database: an injected $db (tests, tools) always reads its own record.
+        $stamp = $db === null ? self::stamp() : null;
+        if ($stamp !== null && $stamp->isFresh(self::key($name), $fingerprint, self::TTL, $now)) {
+            return false;
+        }
+
         $db ??= self::db();
         $record = $db !== null ? self::read($db, $name) : null;
         if (!self::isDue($record, $fingerprint, $now)) {
+            // Up to date in fs_vars: stamp it with the same age, so the stamp
+            // expires when the record would.
+            $stamp?->mark(self::key($name), $fingerprint, (int) ($record['at'] ?? $now));
+
             return false;
         }
 
@@ -77,9 +94,21 @@ final class BootCheckGuard
 
         if ($db !== null) {
             self::write($db, $name, $fingerprint, $now);
+            $stamp?->mark(self::key($name), $fingerprint, $now);
         }
 
         return true;
+    }
+
+    /**
+     * The core stamp store, when this core ships it (src/Core/Boot/BootStamp.php);
+     * older cores keep the fs_vars-only behaviour.
+     */
+    private static function stamp(): ?\FSFramework\Core\Boot\BootStamp
+    {
+        return class_exists(\FSFramework\Core\Boot\BootStamp::class)
+            ? \FSFramework\Core\Boot\BootStamp::instance()
+            : null;
     }
 
     /**

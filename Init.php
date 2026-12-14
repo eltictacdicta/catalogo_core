@@ -67,7 +67,11 @@ final class Init
     public function init(): void
     {
         $this->registerPermissionListener();
-        $this->cleanupOrphanWizardFiles();
+        // Housekeeping on ~1% of the requests: the files live a day, so the
+        // sweep does not need to glob tmp/ on every request.
+        if (self::sweepLottery()) {
+            $this->cleanupOrphanWizardFiles();
+        }
         // Esquema, migraciones y backfill: idempotentes pero caros (~450
         // consultas). Se ejecutan una vez por versión/cambio de código y, como
         // red de seguridad, una vez por hora; no en cada petición.
@@ -865,6 +869,14 @@ final class Init
 
         $model = new $fqcn();
         $model->seed_if_empty();
+    }
+
+    /** Whether this request also sweeps temporary files (core lottery when available). */
+    public static function sweepLottery(): bool
+    {
+        return class_exists(\FSFramework\Core\Boot\BootStamp::class)
+            ? \FSFramework\Core\Boot\BootStamp::lottery(1, 100)
+            : random_int(1, 100) === 1;
     }
 
     private function cleanupOrphanWizardFiles(): void

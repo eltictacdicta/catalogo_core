@@ -3,7 +3,7 @@
  # data-backdrop="static" behavior preserved: the backdrop does NOT close the
  # modal (accidental dismissal during an upload is undesirable); ESC still
  # closes. The importer module owns the step/progress DOM; on close the Alpine
- # component triggers its reset. Requiere: fsc, Resumable.js cargado externamente
+ # component triggers its reset. Requiere: fsc y view/js/fs-chunked-upload.js (FsChunkedUpload) cargado en la página
 #}
 <div x-data="familiaImportModal" x-cloak>
    <div class="familia-alpine-backdrop" x-show="open"></div>

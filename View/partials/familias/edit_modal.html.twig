@@ -3,6 +3,10 @@
  #   - HTMX fragment (action=edit_form) swapped into #familia-edit-container
  #   - No-JS fallback: full page render when ?edit=CODE is present
  # Expects: fsc (controller instance with editing_familia set)
+ #   - Embedded in another page (`embebido=1`, e.g. tarif_catalogo_view): the
+ #     host fetches action=edit_form&embebido=1 and the save emits events only
+ # The host must include partials/familias/edit_modal_alpine (component
+ # registration) before booting Alpine.
  # Alpine (CSP build): x-show owns visibility; the form lives INSIDE the modal
  # so htmx event targets resolve within it. Open state is always true — this
  # partial is only rendered when an edit is requested.
@@ -22,9 +26,13 @@
             </div>
             <form class="form-horizontal" role="form" action="{{ close_url }}" method="post"
                   hx-post="{{ fsc.url() ~ '&' ~ fsc.source_query() }}"
-                  hx-target="#familias-tbody" hx-swap="innerHTML"
+                  {% if fsc.embebido %}hx-swap="none"{% else %}hx-target="#familias-tbody" hx-swap="innerHTML"{% endif %}
                   data-fs-csrf-strip>
                {{ csrf_field() }}
+               {% if fsc.embebido %}
+               {# Embedded in another page (tariff catalog): the save answers with events only. #}
+               <input type="hidden" name="embebido" value="1"/>
+               {% endif %}
                <input type="hidden" name="save_familia" value="1"/>
                <input type="hidden" name="codfamilia" value="{{ fsc.editing_familia.codfamilia }}"/>
                <div class="modal-body">

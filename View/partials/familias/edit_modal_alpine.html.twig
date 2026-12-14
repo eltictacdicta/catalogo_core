@@ -1,0 +1,57 @@
+{#
+ # Alpine (CSP build) component of the edit familia modal (edit_modal.html.twig).
+ # Include it once in every host page BEFORE Macro/Alpine boot(): tarif_familias
+ # and tarif_catalogo_view, which fetches the modal with htmx and embeds it.
+ #
+ # The modal is only rendered when an edit is requested, so it starts open.
+ # Window listeners are removed in destroy(): a host that swaps a new modal in
+ # (one per edited family) does not pile up handlers from the previous ones.
+#}
+<style>
+   [x-cloak] { display: none !important; }
+   .familia-alpine-modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1050; overflow-y: auto; outline: 0; }
+   .familia-alpine-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1040; background-color: #000; opacity: 0.5; }
+</style>
+<script {{ csp_nonce_attr() }}>
+(function () {
+    if (window.__familiaEditModalBound === true) { return; }
+    window.__familiaEditModalBound = true;
+
+    function registrar() {
+        window.Alpine.data('familiaEditModal', function () {
+            var alCerrar = null;
+            var alPulsarTecla = null;
+            return {
+                open: true,
+                init: function () {
+                    alCerrar = this.close.bind(this);
+                    alPulsarTecla = this.onKeydown.bind(this);
+                    window.addEventListener('fs:modal-close', alCerrar);
+                    window.addEventListener('keydown', alPulsarTecla);
+                    document.body.classList.add('modal-open');
+                },
+                destroy: function () {
+                    window.removeEventListener('fs:modal-close', alCerrar);
+                    window.removeEventListener('keydown', alPulsarTecla);
+                    document.body.classList.remove('modal-open');
+                },
+                close: function () {
+                    this.open = false;
+                    document.body.classList.remove('modal-open');
+                },
+                onKeydown: function (e) {
+                    if (e.key === 'Escape' && this.open) {
+                        this.close();
+                    }
+                }
+            };
+        });
+    }
+
+    if (window.Alpine) {
+        registrar();
+    } else {
+        document.addEventListener('alpine:init', registrar);
+    }
+})();
+</script>

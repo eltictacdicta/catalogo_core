@@ -107,6 +107,32 @@ final class BootCheckGuardTest extends TestCase
         }
     }
 
+    public function test_a_fresh_core_stamp_skips_the_check_without_touching_the_database(): void
+    {
+        if (!class_exists(\FSFramework\Core\Boot\BootStamp::class)) {
+            $this->markTestSkipped('This core has no BootStamp.');
+        }
+
+        $dir = sys_get_temp_dir() . '/boot_guard_test_' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $stamp = new \FSFramework\Core\Boot\BootStamp($dir . '/boot_', 'test');
+        \FSFramework\Core\Boot\BootStamp::setInstance($stamp);
+
+        try {
+            $stamp->mark(BootCheckGuard::key(self::NOMBRE), 'v1@1', 1000);
+            $check = static function (): void {
+                self::fail('A check with a fresh stamp must not run.');
+            };
+
+            // No $db: the default path. A fresh stamp answers before any query.
+            $this->assertFalse(BootCheckGuard::run(self::NOMBRE, 'v1@1', $check, null, 1000 + BootCheckGuard::TTL - 1));
+        } finally {
+            \FSFramework\Core\Boot\BootStamp::setInstance(null);
+            array_map('unlink', glob($dir . '/*') ?: []);
+            rmdir($dir);
+        }
+    }
+
     public function test_init_runs_the_boot_checks_through_the_guard_and_upgrade_does_not(): void
     {
         $src = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/Init.php');

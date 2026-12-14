@@ -337,7 +337,7 @@
 
 {# Excel flows — legacy tariff mode only (the canonical path rejects Excel) #}
 {% if fsc.codtarifa %}
-<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/resumablejs@1.1.0/resumable.min.js"></script>
+<script src="view/js/fs-chunked-upload.js" {{ csp_nonce_attr() }}></script>
 
 <script type="text/javascript">
 window.familiasConfig = {
@@ -386,24 +386,6 @@ function descargarPlantillaExcel() {
                     if (form) {
                         form.reset();
                     }
-                },
-                onKeydown: function (e) {
-                    if (e.key === 'Escape' && this.open) {
-                        this.close();
-                    }
-                }
-            };
-        });
-        Alpine.data('familiaEditModal', function () {
-            return {
-                open: true,
-                init: function () {
-                    window.addEventListener('fs:modal-close', this.close.bind(this));
-                    window.addEventListener('keydown', this.onKeydown.bind(this));
-                },
-                close: function () {
-                    this.open = false;
-                    document.body.classList.remove('modal-open');
                 },
                 onKeydown: function (e) {
                     if (e.key === 'Escape' && this.open) {
@@ -475,6 +457,8 @@ function descargarPlantillaExcel() {
     }
 })();
 </script>
+
+{% include 'partials/familias/edit_modal_alpine.html.twig' %}
 
 {# Alpine CSP build — AFTER the module: the module registers its alpine:init
    component listeners first, then Alpine starts and walks the tree. #}

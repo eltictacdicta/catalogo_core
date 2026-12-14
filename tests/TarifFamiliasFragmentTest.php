@@ -85,6 +85,14 @@ final class TarifFamiliasFragmentTest extends TestCase
             /** @var array{status: int, html: string, headers: array}|null */
             public ?array $captured = null;
 
+            /** Forces the htmx branch; null keeps the real header check. */
+            public ?bool $htmx = null;
+
+            protected function requireHtmx(): bool
+            {
+                return $this->htmx ?? parent::requireHtmx();
+            }
+
             public function __construct()
             {
                 // Mock DB — avoids real connection
@@ -410,5 +418,38 @@ final class TarifFamiliasFragmentTest extends TestCase
             $src,
             'Toggle actions must emit row fragments via renderRowFragment'
         );
+    }
+
+    // ------------------------------------------------------------------
+    // Edit modal embedded in another page (tarif_catalogo_view)
+    // ------------------------------------------------------------------
+
+    public function test_saved_embedded_emits_events_without_tbody(): void
+    {
+        $controller = $this->makeFragmentController();
+        $controller->codtarifa = 'T1';
+        $controller->htmx = true;
+        $controller->embebido = true;
+        $controller->new_message('Familia guardada correctamente.');
+
+        $ref = new \ReflectionMethod($controller, 'respond_saved');
+        $ref->setAccessible(true);
+        $ref->invoke($controller, 'F001');
+
+        $this->assertNotNull($controller->captured);
+        $this->assertSame(200, $controller->captured['status']);
+        $this->assertSame('', $controller->captured['html'], 'The host page has no #familias-tbody to swap into');
+        $trigger = json_decode($controller->captured['headers']['HX-Trigger'], true);
+        $this->assertArrayHasKey('fs:modal-close', $trigger);
+        $this->assertSame(['codfamilia' => 'F001'], $trigger['familia:guardada']);
+        $this->assertSame(['Familia guardada correctamente.'], $trigger['fs:flash']['messages']);
+    }
+
+    public function test_edit_modal_template_swaps_nothing_when_embedded(): void
+    {
+        $tpl = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/partials/familias/edit_modal.html.twig');
+
+        $this->assertStringContainsString('{% if fsc.embebido %}hx-swap="none"', $tpl);
+        $this->assertStringContainsString('name="embebido" value="1"', $tpl);
     }
 }

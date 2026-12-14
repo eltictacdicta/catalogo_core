@@ -27,12 +27,12 @@ function hide(id) {
 }
 
 /**
- * Clase para gestionar la importación de familias desde Excel con Resumable.js
+ * Clase para gestionar la importación de familias desde Excel con subida por trozos (FsChunkedUpload del core)
  */
 export class FamiliasExcelImporter {
     constructor() {
         this.config = getConfig();
-        this.resumable = null;
+        this.uploader = null;
         this.csrfToken = '';
         this.bindGlobalFunctions();
     }
@@ -54,24 +54,24 @@ export class FamiliasExcelImporter {
      */
     init() {
         this.csrfToken = getCsrfToken();
-        this.initResumable();
+        this.initUploader();
     }
 
     /**
-     * Inicializa Resumable.js para subida por chunks
+     * Inicializa la subida por trozos (view/js/fs-chunked-upload.js)
      */
-    initResumable() {
+    initUploader() {
         const dropZone = el('familias-excel-drop-zone');
         const browseButton = el('familias_excel_file_input');
 
         if (!dropZone) return;
 
-        if (typeof Resumable === 'undefined') {
-            console.error('Resumable.js no está cargado');
+        if (typeof FsChunkedUpload === 'undefined') {
+            console.error('fs-chunked-upload.js no está cargado');
             return;
         }
 
-        this.resumable = new Resumable({
+        this.uploader = new FsChunkedUpload({
             target: `${this.config.baseUrl}&action=import_excel_chunk`,
             chunkSize: 5 * 1024 * 1024,
             simultaneousUploads: 1,
@@ -85,13 +85,13 @@ export class FamiliasExcelImporter {
             })
         });
 
-        if (!this.resumable.support) {
+        if (!this.uploader.support) {
             alert('Tu navegador no soporta subidas de archivos grandes. Por favor, actualiza tu navegador.');
             return;
         }
 
-        this.resumable.assignDrop(dropZone);
-        this.resumable.assignBrowse(browseButton);
+        this.uploader.assignDrop(dropZone);
+        this.uploader.assignBrowse(browseButton);
 
         dropZone.addEventListener('dragover', function (e) {
             e.preventDefault();
@@ -115,11 +115,11 @@ export class FamiliasExcelImporter {
             }
         });
 
-        this.resumable.on('fileAdded', (file) => {
+        this.uploader.on('fileAdded', (file) => {
             const ext = file.fileName.split('.').pop().toLowerCase();
             if (ext !== 'xlsx' && ext !== 'xls') {
                 alert('Solo se permiten archivos .xlsx o .xls');
-                this.resumable.removeFile(file);
+                this.uploader.removeFile(file);
                 return;
             }
 
@@ -129,14 +129,14 @@ export class FamiliasExcelImporter {
             el('btn_start_familias_excel_import').disabled = false;
         });
 
-        this.resumable.on('fileProgress', (file) => {
+        this.uploader.on('fileProgress', (file) => {
             const progress = Math.floor(file.progress() * 100);
             const bar = el('familias_excel_progress_bar');
             bar.style.width = progress + '%';
             bar.textContent = 'Subiendo: ' + progress + '%';
         });
 
-        this.resumable.on('fileSuccess', (file, message) => {
+        this.uploader.on('fileSuccess', (file, message) => {
             console.log('Familias Excel fileSuccess - Raw message:', message);
 
             let response;
@@ -190,7 +190,7 @@ export class FamiliasExcelImporter {
             }
         });
 
-        this.resumable.on('fileError', (file, message) => {
+        this.uploader.on('fileError', (file, message) => {
             console.error('Familias Excel fileError - Raw message:', message);
 
             let errorMsg = 'Error de conexión';
@@ -209,7 +209,7 @@ export class FamiliasExcelImporter {
      * Inicia la importación
      */
     startImport() {
-        if (!this.resumable || this.resumable.files.length === 0) {
+        if (!this.uploader || this.uploader.files.length === 0) {
             alert('Selecciona un archivo Excel primero');
             return;
         }
@@ -223,7 +223,7 @@ export class FamiliasExcelImporter {
         hide('btn_close_familias_excel');
         hide('btn_start_familias_excel_import');
 
-        this.resumable.upload();
+        this.uploader.upload();
     }
 
     /**
@@ -241,8 +241,8 @@ export class FamiliasExcelImporter {
      * Limpia el archivo seleccionado
      */
     clearFile() {
-        if (this.resumable) {
-            this.resumable.files = [];
+        if (this.uploader) {
+            this.uploader.files = [];
         }
         hide('familias_excel_file_info');
         el('familias_excel_file_input').value = '';
@@ -253,8 +253,8 @@ export class FamiliasExcelImporter {
      * Reinicia el estado del importador (invocado por el cierre del modal)
      */
     reset() {
-        if (this.resumable) {
-            this.resumable.files = [];
+        if (this.uploader) {
+            this.uploader.files = [];
         }
         show('familias_excel_step_upload');
         hide('familias_excel_step_progress');

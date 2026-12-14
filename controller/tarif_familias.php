@@ -81,6 +81,12 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
     public $b_solo_activas;
 
     /**
+     * The edit modal is embedded in another page (e.g. the tariff catalog),
+     * which has no `#familias-tbody`: the save answers with events only.
+     */
+    public $embebido = false;
+
+    /**
      * Capacidad "estructura de familias por lista" (familias-jerarquia D5).
      * Flag off ⇒ la página opera sobre `tarif_tarifa_familia` (rollback exacto).
      */
@@ -118,6 +124,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         $this->familias_tree = [];
         $this->editing_familia = null;
+        $this->embebido = ($_REQUEST['embebido'] ?? '') === '1';
         $this->familias_disponibles = [];
         $this->tarifas = [];
 
@@ -1186,14 +1193,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
             }
 
             $this->new_message('Familia guardada correctamente.');
-
-            if ($this->requireHtmx()) {
-                $this->load_familias_tree();
-                $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => []]]);
-            } else {
-                header('Location: ' . $this->listUrl());
-                exit;
-            }
+            $this->respond_saved($codfamilia);
         } else {
             $this->new_error_msg('Error al guardar la familia.');
             if ($this->requireHtmx()) {
@@ -1270,13 +1270,35 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         }
 
         $this->new_message('Familia guardada correctamente.');
-        if ($this->requireHtmx()) {
-            $this->load_familias_tree();
-            $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => []]]);
-        } else {
+        $this->respond_saved($codfamilia);
+    }
+
+    /**
+     * Successful save: the list page gets the refreshed tbody; a host page
+     * that embeds the modal (`embebido=1`) gets an empty body plus
+     * `fs:modal-close` and `familia:guardada` and refreshes on its own.
+     * Without htmx: PRG redirect to the list.
+     */
+    protected function respond_saved(string $codfamilia): void
+    {
+        if (!$this->requireHtmx()) {
             header('Location: ' . $this->listUrl());
             exit;
         }
+
+        $events = ['fs:modal-close' => []];
+        if ($this->embebido) {
+            $events['familia:guardada'] = ['codfamilia' => $codfamilia];
+            $this->emit($this->buildFragment('', [
+                'flash' => $this->flashPayload(),
+                'events' => $events,
+            ]));
+
+            return;
+        }
+
+        $this->load_familias_tree();
+        $this->renderTbodyFragment($this->get_familias_flat(), ['events' => $events]);
     }
 
     /**
