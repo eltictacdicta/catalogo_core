@@ -1,0 +1,79 @@
+{#
+ # Previsualización de un JSON traducido: nada se ha guardado todavía.
+ # `fsc.previa`: TraduccionesCatalogoJson::analizar().
+ #
+ # Los campos de las filas no llevan name: son cientos y PHP corta los
+ # formularios en max_input_vars. traducciones-previa.js manda en `json` las
+ # filas marcadas, con sus correcciones.
+ #}
+{% set estados = {nueva: 'label-success', cambia: 'label-primary', error: 'label-danger', vacia: 'label-default', igual: 'label-default'} %}
+<style>
+   /* AdminLTE pone overflow en .wrapper y así nada puede quedar fijo dentro. */
+   .wrapper { overflow: clip !important; }
+   .previa-pie { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -2px 6px rgba(0, 0, 0, .08); }
+   .previa-tabla td { vertical-align: middle !important; white-space: normal !important; word-break: break-word; }
+</style>
+<form method="post" action="{{ fsc.url() }}&action=import" id="previa-traducciones" data-idioma="{{ fsc.previa.codidioma }}">
+   {{ csrf_field() }}
+   <input type="hidden" name="json" value="">
+   <h3 style="margin-top: 0;">
+      <a href="{{ fsc.url() }}" class="btn btn-sm btn-default"><i class="fa fa-arrow-left"></i> {{ trans('catalogo-traducciones-cancelar') }}</a>
+      &nbsp;{{ trans('catalogo-traducciones-previa', {'%idioma%': fsc.previa.idioma}) }}
+   </h3>
+   <p class="text-muted">{{ trans('catalogo-traducciones-previa-ayuda') }}</p>
+   <div class="btn-group" style="margin-bottom: 10px;" data-filtros>
+      <button type="button" class="btn btn-sm btn-default active" data-filtro="">{{ trans('catalogo-traducciones-todo') }} <span class="badge">{{ fsc.previa.lineas|length }}</span></button>
+      {% for estado in estados|keys %}
+      {% set n = fsc.previa.lineas|filter(l => l.estado == estado)|length %}
+      {% if n > 0 %}<button type="button" class="btn btn-sm btn-default" data-filtro="{{ estado }}">{{ trans('catalogo-traducciones-estado-' ~ estado) }} <span class="badge">{{ n }}</span></button>{% endif %}
+      {% endfor %}
+      {% set n = fsc.previa.lineas|filter(l => l.estado != 'error' and l.motivo)|length %}
+      {% if n > 0 %}<button type="button" class="btn btn-sm btn-warning" data-filtro="revisar"><i class="fa fa-exclamation-triangle"></i> {{ trans('catalogo-traducciones-revisar') }} <span class="badge">{{ n }}</span></button>{% endif %}
+   </div>
+   <div class="box">
+      <div class="box-body table-responsive no-padding">
+         <table class="table table-hover previa-tabla">
+            <thead>
+               <tr>
+                  <th style="width: 30px;"><input type="checkbox" data-todas title="{{ trans('catalogo-traducciones-marcar-todas') }}" aria-label="{{ trans('catalogo-traducciones-marcar-todas') }}"></th>
+                  <th style="width: 18%;">{{ trans('translations-key') }}</th>
+                  <th style="width: 28%;">{{ trans('translations-original') }}</th>
+                  <th>{{ fsc.previa.idioma }}</th>
+                  <th style="width: 200px;"></th>
+               </tr>
+            </thead>
+            <tbody>
+               {% for l in fsc.previa.lineas %}
+               {% set marcada = l.estado == 'nueva' and not l.motivo %}
+               <tr data-linea data-tipo="{{ l.tipo }}" data-clave="{{ l.clave }}" data-origen="{{ l.origen }}" data-estado="{{ l.estado }}"{% if l.estado != 'error' and l.motivo %} data-revisar{% endif %}{% if l.estado == 'error' %} class="danger"{% elseif l.motivo %} class="warning"{% endif %}>
+                  <td>{% if not l.fija %}<input type="checkbox" data-incluir aria-label="{{ l.clave }}" autocomplete="off"{% if marcada %} checked{% endif %}>{% endif %}</td>
+                  <td><code>{{ l.clave ?: '—' }}</code>{% if l.tipo in fsc.tipos() %}<br><small class="text-muted">{{ trans('catalogo-traducciones-' ~ l.tipo) }}</small>{% endif %}</td>
+                  <td>{{ l.origen }}</td>
+                  <td>
+                     {% if l.fija %}
+                     {{ l.texto }}
+                     {% elseif l.texto|length > 70 or "\n" in l.texto %}
+                     <textarea class="form-control input-sm" rows="2" data-texto autocomplete="off" aria-label="{{ l.clave }}">{{ l.texto }}</textarea>
+                     {% else %}
+                     <input type="text" class="form-control input-sm" data-texto autocomplete="off" aria-label="{{ l.clave }}" value="{{ l.texto }}">
+                     {% endif %}
+                     {% if l.estado == 'cambia' or (l.estado == 'error' and l.actual) %}<small class="text-muted">{{ trans('catalogo-traducciones-ahora') }}: {{ l.actual }}</small>{% endif %}
+                  </td>
+                  <td>
+                     <span class="label {{ estados[l.estado] }}">{{ trans('catalogo-traducciones-estado-' ~ l.estado) }}</span>
+                     {% if l.motivo %}<br><small>{{ trans('catalogo-traducciones-motivo-' ~ l.motivo) }}</small>{% endif %}
+                  </td>
+               </tr>
+               {% else %}
+               <tr><td colspan="5" class="text-center text-muted" style="padding: 30px;">{{ trans('translations-nothing-found') }}</td></tr>
+               {% endfor %}
+            </tbody>
+         </table>
+      </div>
+      <div class="box-footer previa-pie">
+         <button type="submit" class="btn btn-primary" disabled data-guardar="{{ trans('translations-save') }}"><i class="fa fa-save"></i> <span data-etiqueta>{{ trans('translations-save') }}</span></button>
+         &nbsp;<small class="text-muted">{{ trans('catalogo-traducciones-previa-pie') }}</small>
+      </div>
+   </div>
+</form>
+<script src="plugins/catalogo_core/View/js/traducciones-previa.js" {{ csp_nonce_attr() }} defer></script>

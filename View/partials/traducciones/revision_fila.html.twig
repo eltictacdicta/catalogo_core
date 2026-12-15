@@ -1,0 +1,41 @@
+{#
+ # Un texto del panel de revisión. Lo importado va señalado y se valida o se
+ # descarta aquí; lo demás solo da contexto.
+ # fila: RevisionTraducciones::una() y, si no se ha podido guardar, `error`.
+ # url: la de la revisión; las acciones son url ~ '_ok' y url ~ '_no'.
+ #}
+{% set error = fila.error|default('') %}
+{% set valores = {tipo: fila.tipo, clave: fila.clave}|json_encode %}
+{% set accion = 'hx-vals="' ~ valores|e('html_attr') ~ '" hx-include="closest tr" hx-target="closest tr" hx-swap="outerHTML"' %}
+<tr class="revision-fila{{ error ? ' danger' }}" data-estado="{{ fila.estado }}">
+   <td>
+      {% if fila.url %}<a href="{{ fila.url }}" target="_blank" tabindex="-1">{{ fila.clave }}</a>{% else %}<code>{{ fila.clave }}</code>{% endif %}
+      <br><small class="text-muted">{{ trans('catalogo-traducciones-' ~ fila.tipo) }}</small>
+   </td>
+   <td>{{ fila.origen|nl2br }}</td>
+   {% if fila.estado == '' %}
+   <td>{% if fila.actual %}{{ fila.actual|nl2br }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+   <td>{% if not fila.actual %}<span class="label label-warning">{{ trans('translations-missing') }}</span>{% endif %}</td>
+   {% else %}
+   <td class="revision-importada">
+      <textarea name="texto" class="form-control input-sm" autocomplete="off" aria-label="{{ trans('translations-translation') }}: {{ fila.clave }}"
+                rows="{{ min(6, 1 + (max(fila.origen|length, fila.texto|length) / 38)|round(0, 'floor')) }}"{% if fila.maximo %} maxlength="{{ max(fila.maximo, fila.texto|length) }}"{% endif %}>{{ fila.texto }}</textarea>
+      {% if error %}<div class="text-danger"><i class="fa fa-exclamation-triangle"></i> {{ trans('catalogo-traducciones-motivo-' ~ error) }}</div>{% endif %}
+      {% for aviso in error ? [] : fila.avisos %}<div class="text-yellow"><i class="fa fa-exclamation-triangle"></i> {{ trans('catalogo-traducciones-motivo-' ~ aviso) }}</div>{% endfor %}
+      {% if fila.estado == 'validada' and fila.propuesta != fila.actual %}
+      <small class="text-muted">{{ trans('catalogo-traducciones-importada') }}: {{ fila.propuesta }}</small>
+      {% elseif fila.estado != 'validada' and fila.actual and fila.actual != fila.propuesta %}
+      <small class="text-muted">{{ trans('catalogo-traducciones-ahora') }}: {{ fila.actual }}</small>
+      {% endif %}
+   </td>
+   <td class="revision-acciones">
+      {% if fila.estado == 'pendiente' %}
+      <button type="button" class="btn btn-sm btn-success" data-validar hx-post="{{ url }}_ok" {{ accion|raw }}><i class="fa fa-check"></i> {{ trans('catalogo-traducciones-validar') }}</button>
+      <button type="button" class="btn btn-sm btn-default" data-descartar title="{{ trans('catalogo-traducciones-descartar') }}" aria-label="{{ trans('catalogo-traducciones-descartar') }}: {{ fila.clave }}" hx-post="{{ url }}_no" {{ accion|raw }}><i class="fa fa-times"></i></button>
+      {% else %}
+      <span class="label {{ fila.estado == 'validada' ? 'label-success' : 'label-default' }}">{{ trans('catalogo-traducciones-estado-' ~ fila.estado) }}</span>
+      <button type="button" class="btn btn-xs btn-link" data-validar hx-post="{{ url }}_ok" {{ accion|raw }}>{{ trans(fila.estado == 'validada' ? 'catalogo-traducciones-guardar-cambio' : 'catalogo-traducciones-validar') }}</button>
+      {% endif %}
+   </td>
+   {% endif %}
+</tr>

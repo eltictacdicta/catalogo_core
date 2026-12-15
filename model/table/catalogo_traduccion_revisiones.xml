@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Traducciones importadas que hay que validar una a una antes de que lleguen
+    al catálogo (traducciones_catalogo). Un texto por idioma, tipo y clave;
+    `id` es sha1(codidioma|tipo|clave).
+    `origen` es el texto que se tradujo: si el del catálogo cambia, se avisa.
+    `estado`: pendiente, validada o descartada. Los textos van en plano.
+-->
+<tabla>
+    <columna>
+        <nombre>id</nombre>
+        <tipo>character varying(40)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>codidioma</nombre>
+        <tipo>character varying(5)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>tipo</nombre>
+        <tipo>character varying(20)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>clave</nombre>
+        <tipo>character varying(50)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>origen</nombre>
+        <tipo>text</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>propuesta</nombre>
+        <tipo>text</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <columna>
+        <nombre>estado</nombre>
+        <tipo>character varying(10)</tipo>
+        <nulo>NO</nulo>
+    </columna>
+    <restriccion>
+        <nombre>catalogo_traduccion_revisiones_pkey</nombre>
+        <consulta>PRIMARY KEY (id)</consulta>
+    </restriccion>
+</tabla>

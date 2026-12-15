@@ -1,0 +1,30 @@
+{#
+ # Resultado de importar traducciones. `informe`: TraduccionesCatalogoJson::importar()
+ # o RevisionTraducciones::importar(), que no guarda: deja textos por revisar.
+ #}
+<div class="box {{ informe.errores ? 'box-warning' : 'box-success' }}" id="informe-traducciones">
+   <div class="box-header with-border"><h3 class="box-title">{{ trans('catalogo-traducciones-informe', {'%idioma%': informe.idioma}) }}</h3></div>
+   <div class="box-body">
+      {% if informe.guardadas is defined %}
+      <strong class="text-success"><i class="fa fa-check"></i> {{ trans('catalogo-traducciones-informe-guardadas', {'%count%': informe.guardadas}) }}</strong>
+      {% else %}
+      <strong>{{ trans('catalogo-traducciones-informe-pendientes', {'%count%': informe.pendientes}) }}</strong>
+      {% if informe.validadas %}<br>{{ trans('catalogo-traducciones-informe-validadas', {'%count%': informe.validadas}) }}{% endif %}
+      {% if informe.vacias %}<br>{{ trans('catalogo-traducciones-informe-vacias', {'%count%': informe.vacias}) }}{% endif %}
+      {% endif %}
+      {% if informe.errores %}
+      <p class="text-danger" style="margin: 10px 0 5px;"><strong>{{ trans('catalogo-traducciones-informe-errores', {'%count%': informe.errores|length}) }}</strong></p>
+      <div class="table-responsive">
+      <table class="table table-condensed" style="margin: 0;">
+         {% for linea in informe.errores %}
+         <tr>
+            <td><code>{{ linea.clave ?: '—' }}</code></td>
+            <td>{{ trans('catalogo-traducciones-motivo-' ~ linea.motivo) }}</td>
+            <td>{{ linea.texto }}</td>
+         </tr>
+         {% endfor %}
+      </table>
+      </div>
+      {% endif %}
+   </div>
+</div>

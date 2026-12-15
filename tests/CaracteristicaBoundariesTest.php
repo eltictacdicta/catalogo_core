@@ -153,7 +153,7 @@ final class CaracteristicaBoundariesTest extends TestCase
 
         $tarifarioIni = (string) file_get_contents(FS_FOLDER . '/plugins/tarifario/fsframework.ini');
         $this->assertMatchesRegularExpression(
-            '/^\s*require\s*=\s*"catalogo_core"\s*$/m',
+            '/^\s*require\s*=\s*"(?:[^"]*,)?\s*catalogo_core\s*(?:,[^"]*)?"\s*$/m',
             $tarifarioIni,
             'tarifario keeps depending on catalogo_core'
         );

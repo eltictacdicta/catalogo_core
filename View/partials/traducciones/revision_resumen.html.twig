@@ -1,0 +1,18 @@
+{#
+ # Avance de la revisión y filtros por estado. Se vuelve a pedir después de
+ # validar o descartar un texto (evento fs:translation-saved).
+ # Variables: recuentos (RevisionTraducciones::recuentos), vista, url.
+ #}
+{% set revisadas = recuentos.importadas - recuentos.pendiente %}
+{% set pct = recuentos.importadas > 0 ? (100 * revisadas / recuentos.importadas)|round(0, 'floor') : 100 %}
+<div hx-get="{{ url }}_summary&ver={{ vista }}" hx-trigger="fs:translation-saved from:document" hx-swap="outerHTML">
+   <div class="progress progress-xs" style="margin-bottom: 4px;">
+      <div class="progress-bar {{ recuentos.pendiente > 0 ? 'progress-bar-warning' : 'progress-bar-success' }}" style="width: {{ pct }}%;"></div>
+   </div>
+   <p>{{ trans('catalogo-traducciones-revision-avance', {'%hechas%': revisadas, '%total%': recuentos.importadas}) }}</p>
+   <div class="btn-group" style="margin-bottom: 10px;">
+      {% for nombre, n in recuentos %}
+      <a class="btn btn-sm btn-default{% if nombre == vista %} active{% endif %}" href="{{ url }}&ver={{ nombre }}">{{ trans('catalogo-traducciones-vista-' ~ nombre) }} <span class="badge">{{ n }}</span></a>
+      {% endfor %}
+   </div>
+</div>

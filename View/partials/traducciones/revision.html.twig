@@ -1,0 +1,71 @@
+{#
+ # Panel para validar una a una las traducciones importadas.
+ # `fsc.revision`: RevisionTraducciones::listar() con vista, contenido, query y url.
+ #}
+{% set r = fsc.revision %}
+{% set filtro = r.url ~ '&ver=' ~ r.vista ~ '&contenido=' ~ r.contenido ~ '&query=' ~ r.query|url_encode %}
+<style>
+   /* AdminLTE pone overflow en .wrapper y así nada puede quedar fijo dentro. */
+   .wrapper { overflow: clip !important; }
+   .revision-tabla td { vertical-align: middle !important; white-space: normal !important; word-break: break-word; }
+   .revision-importada { background: #fff8e1; box-shadow: inset 4px 0 0 #f39c12; }
+   [data-estado="validada"] .revision-importada { background: #eaf7ee; box-shadow: inset 4px 0 0 #00a65a; }
+   [data-estado="descartada"] .revision-importada { background: #f4f4f4; box-shadow: inset 4px 0 0 #999; }
+   .revision-fila:focus-within > td { border-top: 2px solid #3c8dbc; border-bottom: 2px solid #3c8dbc; }
+   .revision-tabla textarea { resize: vertical; height: auto; field-sizing: content; }
+   .revision-tabla .revision-acciones { white-space: nowrap !important; }
+   .revision-pie { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -2px 6px rgba(0, 0, 0, .08); }
+</style>
+<div class="clearfix" style="margin-bottom: 10px;">
+   <a href="{{ fsc.url() }}" class="btn btn-sm btn-default"><i class="fa fa-arrow-left"></i> {{ trans('catalogo-traducciones-titulo') }}</a>
+   {% if r.recuentos.pendiente > 0 %}
+   <button type="button" class="btn btn-sm btn-default pull-right" hx-post="{{ r.url }}_clear" hx-swap="none"
+           hx-confirm="{{ trans('catalogo-traducciones-descartar-todas-confirmar', {'%idioma%': fsc.idiomas[fsc.idioma]}) }}"><i class="fa fa-times"></i> {{ trans('catalogo-traducciones-descartar-todas') }}</button>
+   {% endif %}
+</div>
+<h3 style="margin-top: 0;">{{ trans('catalogo-traducciones-revision', {'%idioma%': fsc.idiomas[fsc.idioma]}) }}</h3>
+<p class="text-muted">{{ trans('catalogo-traducciones-revision-ayuda') }}</p>
+{% include 'partials/traducciones/revision_resumen.html.twig' with {recuentos: r.recuentos, vista: r.vista, url: r.url} only %}
+<div class="box">
+   <div class="box-header with-border">
+      <form method="get" action="index.php" class="form-inline" role="search">
+         {% for nombre, valor in {page: 'traducciones_catalogo', idioma: fsc.idioma, action: 'review', ver: r.vista} %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
+         <select name="contenido" class="form-control input-sm" aria-label="{{ trans('catalogo-traducciones-contenido') }}">
+            <option value="">{{ trans('catalogo-traducciones-todo') }}</option>
+            {% for tipo in fsc.tipos() %}<option value="{{ tipo }}"{% if tipo == r.contenido %} selected{% endif %}>{{ trans('catalogo-traducciones-' ~ tipo) }}</option>{% endfor %}
+         </select>
+         <input type="search" name="query" value="{{ r.query }}" class="form-control input-sm" placeholder="{{ trans('translations-search') }}" aria-label="{{ trans('translations-search') }}">
+         <button type="submit" class="btn btn-sm btn-primary"><i class="fa fa-search"></i> {{ trans('translations-filter') }}</button>
+      </form>
+   </div>
+   <div class="box-body table-responsive no-padding">
+      <table class="table revision-tabla">
+         <thead>
+            <tr>
+               <th style="width: 16%;">{{ trans('translations-key') }}</th>
+               <th style="width: 32%;">{{ trans('translations-original') }}</th>
+               <th>{{ fsc.idiomas[fsc.idioma] }}</th>
+               <th style="width: 170px;"></th>
+            </tr>
+         </thead>
+         <tbody id="revision-filas">
+            {% for fila in r.filas %}
+            {% include 'partials/traducciones/revision_fila.html.twig' with {fila: fila, url: r.url} only %}
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted" style="padding: 30px;">
+               {{ trans(r.vista == 'pendiente' and r.recuentos.pendiente == 0 ? 'catalogo-traducciones-revision-fin' : 'translations-nothing-found') }}
+            </td></tr>
+            {% endfor %}
+         </tbody>
+      </table>
+   </div>
+   <div class="box-footer clearfix revision-pie">
+      <small class="text-muted">{{ trans('catalogo-traducciones-revision-teclas') }}</small>
+      <div class="pull-right">
+         {% if r.filas %}<span class="text-muted">{{ trans('catalogo-traducciones-revision-tramo', {'%desde%': r.desde, '%hasta%': r.desde + r.filas|length - 1, '%total%': r.encontradas}) }}</span>&nbsp;{% endif %}
+         {% if r.anterior is not null %}<a class="btn btn-sm btn-default" href="{{ filtro }}&tras={{ r.anterior|url_encode }}">&laquo; {{ trans('catalogo-traducciones-anteriores') }}</a>{% endif %}
+         {% if r.siguiente is not null %}<a class="btn btn-sm btn-primary" data-siguientes href="{{ filtro }}&tras={{ r.siguiente|url_encode }}">{{ trans('catalogo-traducciones-siguientes') }} &raquo;</a>{% endif %}
+      </div>
+   </div>
+</div>
+<script src="plugins/catalogo_core/View/js/traducciones-revision.js" {{ csp_nonce_attr() }} defer></script>

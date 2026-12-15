@@ -1,0 +1,66 @@
+{#
+ # Salida y vuelta de las traducciones en JSON, para un modelo de traducción.
+ #}
+<div class="row">
+   <div class="col-md-6">
+      <div class="box">
+         <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-download"></i> {{ trans('catalogo-traducciones-exportar') }}</h3></div>
+         <form method="get" action="index.php">
+            <input type="hidden" name="page" value="traducciones_catalogo">
+            <input type="hidden" name="action" value="export">
+            <div class="box-body">
+               <p class="text-muted">{{ trans('catalogo-traducciones-exportar-ayuda') }}</p>
+               <div class="row">
+                  <div class="form-group col-sm-4">
+                     <label for="exportar_idioma">{{ trans('catalogo-traducciones-idioma') }}</label>
+                     <select id="exportar_idioma" name="idioma" class="form-control">
+                        {% for codigo, nombre in fsc.idiomas %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+                     </select>
+                  </div>
+                  <div class="form-group col-sm-4">
+                     <label for="exportar_tipo">{{ trans('catalogo-traducciones-contenido') }}</label>
+                     <select id="exportar_tipo" name="tipo" class="form-control">
+                        <option value="">{{ trans('catalogo-traducciones-todo') }}</option>
+                        {% for tipo in fsc.recuentos|keys %}<option value="{{ tipo }}">{{ trans('catalogo-traducciones-' ~ tipo) }}</option>{% endfor %}
+                     </select>
+                  </div>
+                  <div class="form-group col-sm-4">
+                     <label for="exportar_maximo">{{ trans('catalogo-traducciones-cantidad') }}</label>
+                     <select id="exportar_maximo" name="maximo" class="form-control">
+                        <option value="0">{{ trans('catalogo-traducciones-todo') }}</option>
+                        {% for n in [100, 200, 500] %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                     </select>
+                  </div>
+               </div>
+               <small class="text-muted">{{ trans('catalogo-traducciones-cantidad-ayuda') }}</small>
+            </div>
+            <div class="box-footer">
+               <button type="submit" class="btn btn-primary"><i class="fa fa-download"></i> {{ trans('catalogo-traducciones-descargar') }}</button>
+            </div>
+         </form>
+      </div>
+   </div>
+   <div class="col-md-6">
+      <div class="box">
+         <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-upload"></i> {{ trans('catalogo-traducciones-importar') }}</h3></div>
+         <form method="post" action="{{ fsc.url() }}&action=pending" enctype="multipart/form-data">
+            {{ csrf_field() }}
+            <div class="box-body">
+               <p class="text-muted">{{ trans('catalogo-traducciones-importar-ayuda') }}</p>
+               <div class="form-group">
+                  <label for="importar_fichero">{{ trans('catalogo-traducciones-fichero') }}</label>
+                  <input type="file" id="importar_fichero" name="fichero" accept=".json,.txt,application/json">
+               </div>
+               <details class="form-group">
+                  <summary class="text-primary" style="cursor: pointer; display: list-item;">{{ trans('catalogo-traducciones-pegar') }}</summary>
+                  <textarea name="json" rows="6" class="form-control" aria-label="{{ trans('catalogo-traducciones-pegar') }}" style="font-family: monospace; margin-top: 5px;"></textarea>
+               </details>
+            </div>
+            <div class="box-footer">
+               <button type="submit" class="btn btn-primary"><i class="fa fa-check-square-o"></i> {{ trans('catalogo-traducciones-importar-revisar') }}</button>
+               <button type="submit" class="btn btn-default" formaction="{{ fsc.url() }}&action=preview" title="{{ trans('catalogo-traducciones-previsualizar-ayuda') }}"><i class="fa fa-eye"></i> {{ trans('catalogo-traducciones-previsualizar') }}</button>
+            </div>
+         </form>
+      </div>
+   </div>
+</div>
