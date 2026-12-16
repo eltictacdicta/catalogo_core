@@ -263,8 +263,25 @@ final class OrdenOpcionalesArticulo
         if ($ajuste === null || ($ajuste['visibles'] !== [] && $evaluar === null)) {
             return ['error' => self::CAMBIADO] + $resultado;
         }
-        $compartido = $plan['mueve'] !== [] || $plan['miembros'] !== [] || $plan['arriba'] || $ajuste['exclusivos'] !== [];
-        if (!$compartido && $ajuste['visibles'] === [] && $ajuste['referencias'] === [] && $ajuste['rangos'] === []) {
+        // Las unidades de un opcional dependen de dónde queda: suelto (s) o en un grupo (o).
+        $colocados = [];
+        foreach ($enviado as $b) {
+            foreach ($b['o'] as [$id]) {
+                $colocados[($b['g'] > 0 ? 'o' : 's') . $id] = true;
+            }
+        }
+        foreach (array_keys($ajuste['rangos']) as $clave) {
+            if ($clave[0] !== 'g' && !isset($colocados[$clave])) {
+                return ['error' => self::CAMBIADO] + $resultado;
+            }
+        }
+        if ($ajuste['referencias'] !== []) {
+            $ahora = $this->referencias(array_keys($ajuste['referencias']));
+            $ajuste['referencias'] = array_filter($ajuste['referencias'],
+                static fn (string $nueva, int $id): bool => trim($nueva) !== trim($ahora[$id] ?? ''), ARRAY_FILTER_USE_BOTH);
+        }
+        $compartido = $plan['mueve'] !== [] || $plan['miembros'] !== [] || $plan['arriba'] || $ajuste['exclusivos'] !== [] || $ajuste['referencias'] !== [];
+        if (!$compartido && $ajuste['visibles'] === [] && $ajuste['rangos'] === []) {
             return $resultado;
         }
 
@@ -557,10 +574,11 @@ final class OrdenOpcionalesArticulo
                 throw new \RuntimeException(self::CAMBIADO);
             }
             $tope = $max ?? $ahora[$clave]['hereda_max'] ?? 1;
+            $suelo = $min ?? $ahora[$clave]['hereda_min'];
             $mal = match (true) {
                 $max !== null && $max < 1 => 'El máximo de «' . $nombres[$clave] . '» debe ser al menos 1',
                 !$grupo && $min !== null && $min < 1 => 'El mínimo de «' . $nombres[$clave] . '» debe ser al menos 1, o vacío',
-                $min !== null && $min > $tope => 'El mínimo de «' . $nombres[$clave] . '» (' . $min . ') no puede ser mayor que su máximo (' . $tope . ')',
+                $suelo !== null && $suelo > $tope => 'El mínimo de «' . $nombres[$clave] . '» (' . $suelo . ($min === null ? ', heredado' : '') . ') no puede ser mayor que su máximo (' . $tope . ')',
                 default => '',
             };
             self::sin_error($mal);

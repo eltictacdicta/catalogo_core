@@ -113,13 +113,21 @@
                         this.subirZip(zip);
                         return;
                     }
+                    // El artículo sale del nombre: dos archivos que se llaman igual no se distinguen.
+                    var vistos = {};
+                    var repetidos = [];
+                    this.lista.forEach(function (i) { vistos['n:' + i.nombre] = true; });
                     var nuevos = archivos.filter(function (f) {
-                        return TIPOS.indexOf(extension(f.name)) >= 0
-                            && !self.lista.some(function (i) { return i.nombre === f.name; });
+                        if (TIPOS.indexOf(extension(f.name)) < 0) { return false; }
+                        if (vistos['n:' + f.name]) { repetidos.push(f.name); return false; }
+                        return (vistos['n:' + f.name] = true);
                     });
                     if (nuevos.length === 0) {
                         this.error = 'No hay imágenes nuevas entre esos archivos.';
                         return;
+                    }
+                    if (repetidos.length > 0) {
+                        this.error = 'No se han añadido, porque ya hay otro archivo con ese nombre: ' + repetidos.join(', ') + '.';
                     }
                     nuevos.forEach(function (f) {
                         ficheros[++clave] = f;

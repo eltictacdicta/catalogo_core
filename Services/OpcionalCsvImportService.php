@@ -223,7 +223,7 @@ class OpcionalCsvImportService
 
         // Un mismo opcional lleva siempre el mismo par id + referencia en todo el fichero.
         $refKey = mb_strtolower($codigo);
-        if ($idOpcional !== '' && isset($this->refDelId[$idOpcional]) && mb_strtolower($this->refDelId[$idOpcional]['ref']) !== $refKey) {
+        if ($idOpcional !== '' && $codigo !== '' && isset($this->refDelId[$idOpcional]) && mb_strtolower($this->refDelId[$idOpcional]['ref']) !== $refKey) {
             $fail('id_opcional ' . $idOpcional . ' con otra referencia que en la fila ' . $this->refDelId[$idOpcional]['linea'] . '.');
 
             return;
@@ -233,7 +233,7 @@ class OpcionalCsvImportService
 
             return;
         }
-        if ($idOpcional !== '') {
+        if ($idOpcional !== '' && $codigo !== '') { // sin referencia, la fila solo dice el id
             $this->refDelId[$idOpcional] ??= ['ref' => $codigo, 'linea' => $line];
         }
         $this->idDeLaRef[$refKey] ??= ['id' => $idOpcional, 'linea' => $line];
@@ -400,14 +400,41 @@ class OpcionalCsvImportService
         bool $dryRun,
         OpcionalCsvImportResult $r
     ): array {
-        if (isset($this->resueltos[$clave])) {
-            return $this->resueltos[$clave];
+        $estado = $this->resueltos[$clave] ?? null;
+        if ($estado === null) {
+            $estado = $this->resolverOpcionalNuevo($line, $idOpcional, $referencia, $nombres, $esPorcentaje, $valor, $codtarifa, $dryRun, $r);
+            $estado['con_referencia'] = $referencia !== '';
+        } elseif (!isset($estado['error']) && $referencia !== '' && !$estado['con_referencia']) {
+            // Las filas anteriores solo traían el id: la referencia llega en esta.
+            $error = $this->referenciaTardia($idOpcional, $referencia, $codtarifa, $dryRun, empty($estado['cambiado']), $r);
+            if ($error !== '') {
+                return ['id' => null, 'error' => $error];
+            }
+            $estado['con_referencia'] = true;
         }
-
-        $estado = $this->resolverOpcionalNuevo($line, $idOpcional, $referencia, $nombres, $esPorcentaje, $valor, $codtarifa, $dryRun, $r);
         $this->resueltos[$clave] = $estado;
 
         return $estado;
+    }
+
+    /** @return string error, o '' si el opcional ya tiene esa referencia */
+    private function referenciaTardia(string $idOpcional, string $referencia, string $codtarifa, bool $dryRun, bool $contar, OpcionalCsvImportResult $r): string
+    {
+        $info = $this->gateway->findOpcionalPorId((int) $idOpcional, $codtarifa);
+        $otro = $this->gateway->findOpcionalPorReferencia($referencia, $codtarifa);
+        $decision = ImportacionIdReferencia::decidir($idOpcional, $referencia, $info !== null ? (string) $info['referencia'] : null,
+            $otro !== null ? (string) $otro['id'] : null, ['id' => [], 'referencia' => []], conReferencia: false);
+        if ($decision['accion'] === ImportacionIdReferencia::RECHAZAR) {
+            return ucfirst($decision['motivo']) . '.';
+        }
+        if ($decision['renombrar']) {
+            if (!$dryRun && !$this->gateway->guardarReferencia((int) $idOpcional, $referencia)) {
+                return 'No se pudo cambiar la referencia del opcional a ' . $referencia . '.';
+            }
+            $r->opcionalesActualizados += $contar ? 1 : 0;
+        }
+
+        return '';
     }
 
     /**
@@ -516,6 +543,6 @@ class OpcionalCsvImportService
             $r->opcionalesActualizados++;
         }
 
-        return ['id' => $id, 'tiene_imagen' => $tieneImagen];
+        return ['id' => $id, 'tiene_imagen' => $tieneImagen, 'cambiado' => $cambiado];
     }
 }

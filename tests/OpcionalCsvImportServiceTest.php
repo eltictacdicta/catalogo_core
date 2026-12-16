@@ -427,6 +427,21 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertStringContainsString('usa otro', $r->errores[1]['mensaje']);
     }
 
+    public function testARowWithoutReferenceDoesNotContradictTheOneThatHasIt(): void
+    {
+        foreach (["SKU1,7,,%s\nSKU2,7,R-2,%s\n" => 2, "SKU1,7,R-2,%s\nSKU2,7,,%s\n" => 2] as $filas => $n) {
+            $gw = new FakeOpcionalCsvGateway();
+            $gw->opcionales['R-1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'R-1', 'nombre' => 'Uno', 'idiomas' => ['en_GB' => 'One', 'fr_FR' => 'Un'],
+                'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+            $r = $this->importar($gw, sprintf($filas, 'Uno,One,Un,fixed,5,1,', 'Uno,One,Un,fixed,5,1,'));
+
+            $this->assertSame([], $r->errores, $filas);
+            $this->assertSame($n, $r->filasOk);
+            $this->assertEqualsCanonicalizing(['ref:7:R-2', 'asignar:R1:7:1', 'asignar:R2:7:1'], $gw->writes(), $filas);
+            $this->assertSame(1, $r->opcionalesActualizados);
+        }
+    }
+
     public function testTheSameOptionalMustKeepItsIdAndReferenceAcrossRows(): void
     {
         $gw = new FakeOpcionalCsvGateway();

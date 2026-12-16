@@ -210,7 +210,9 @@ final class ReferenciasMigration
             }
         }
 
-        $db->begin_transaction();
+        if (!$db->begin_transaction()) {
+            return;
+        }
         foreach ($sentencias as $sql) {
             if (!$db->exec($sql, false)) {
                 $db->rollback();
@@ -219,7 +221,12 @@ final class ReferenciasMigration
                 return;
             }
         }
-        $db->commit();
+        if (!$db->commit()) {
+            $db->rollback();
+            error_log('[catalogo_core] No se pudieron limpiar las referencias de opcionales: falló el commit');
+
+            return;
+        }
         $vars->simple_save(self::LIMPIEZA_MINUSCULAS, '1');
     }
 

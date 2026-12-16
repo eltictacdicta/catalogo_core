@@ -72,12 +72,19 @@ final class ReferenciaOpcional
     public static function plan_limpieza(array $filas): array
     {
         $nombres = array_count_values(array_map(static fn (array $f): string => mb_strtolower(trim((string) $f['nombre'])), $filas));
+        $usadas = array_count_values(array_filter(array_map('strval', array_column($filas, 'referencia'))));
         $plan = [];
         foreach ($filas as $f) {
             $anterior = (string) ($f['referencia'] ?? '');
             $nueva = self::limpiar($anterior);
             if ($anterior === '' || $nueva === $anterior) {
                 continue;
+            }
+            if ($nueva !== null) {
+                if (isset($usadas[$nueva])) {
+                    continue; // ya es de otro (PostgreSQL distingue mayúsculas): se deja como está
+                }
+                $usadas[$nueva] = 1;
             }
             $nombre = trim((string) $f['nombre']);
             $plan[(int) $f['id']] = [
@@ -99,6 +106,9 @@ final class ReferenciaOpcional
             return '';
         }
 
-        return $junto !== '' && str_starts_with($clave, $junto) ? mb_substr($codigo, mb_strlen($junto)) : $codigo;
+        // Los espacios del código cuentan: «Porta preciosIL1500» → «IL1500».
+        $prefijo = implode('\s*', array_map(static fn (string $c): string => preg_quote($c, '/'), mb_str_split($junto)));
+
+        return $junto !== '' && str_starts_with($clave, $junto) ? (string) preg_replace('/^\s*' . $prefijo . '\s*/iu', '', $codigo) : $codigo;
     }
 }

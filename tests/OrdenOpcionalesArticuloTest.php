@@ -313,7 +313,9 @@ final class OrdenOpcionalesArticuloTest extends TestCase
 
     public function test_a_reference_is_changed_without_touching_the_internal_code(): void
     {
-        $this->assertTrue($this->ajustar('{"referencias":{"1":" R-1&gt; "}}')['cambios']);
+        $this->assertFalse($this->ajustar('{"referencias":{"1":"R1"}}')['cambios'], 'the same reference is no change');
+        $r = $this->ajustar('{"referencias":{"1":" R-1&gt; "}}');
+        $this->assertSame([true, true], [$r['cambios'], $r['compartido']], 'other products show it too');
         $this->assertSame(['O1|R-1>'], $this->db->filas('SELECT codigo, referencia FROM catalogo_opcionales WHERE id = 1'));
         $this->assertSame([1 => 'R-1>', 4 => 'R4'], $this->srv->referencias([1, 4]));
         $this->assertSame('', $this->ajustar('{"referencias":{"1":"","3":" "}}')['error'], 'a reference can be removed from several');
@@ -453,11 +455,29 @@ final class OrdenOpcionalesArticuloTest extends TestCase
             '"s4":{"min":"1","max":2,"obligatorio":false}' => 'han cambiado',
             '"s9":{"min":1,"max":2,"obligatorio":false}' => 'han cambiado',
             '"s1":{"min":1,"max":2,"obligatorio":false}' => 'han cambiado',
+            '"o4":{"min":1,"max":2,"obligatorio":false}' => 'han cambiado', // está suelto, no en un grupo
         ] as $mal => $motivo) {
             $r = $this->ajustar('{"exclusivos":{"10":false},"rangos":{' . $mal . '}}', true);
             $this->assertStringContainsString($motivo, $r['error'], $mal);
             $this->assertSame(['1', '1'], $this->db->filas('SELECT exclusivo FROM catalogo_opcional_grupos'), $mal);
         }
+    }
+
+    public function test_an_inherited_minimum_above_the_new_maximum_is_rejected(): void
+    {
+        $this->con_rangos();
+        $this->db->pdo->exec('UPDATE catalogo_opcional_grupos SET cantidad_min = 5 WHERE id = 10');
+        $this->assertStringContainsString('(5, heredado) no puede ser mayor que su máximo (2)',
+            $this->ajustar('{"rangos":{"g10":{"min":null,"max":2,"obligatorio":false}}}', true)['error']);
+        $this->assertSame('', $this->ajustar('{"rangos":{"g10":{"min":null,"max":5,"obligatorio":false}}}', true)['error']);
+    }
+
+    public function test_an_option_entering_a_group_gets_its_own_units_at_the_same_time(): void
+    {
+        $this->con_rangos();
+        $json = '[{"g":10,"o":[[1,10],[2,10],[4,0]]},{"g":20,"o":[[3,20]]}]';
+        $this->assertSame('', $this->srv->guardar('A', self::evaluado(), $json, true, '{"rangos":{"o4":{"min":1,"max":3,"obligatorio":false}}}')['error']);
+        $this->assertSame(['1|3'], $this->db->filas('SELECT cantidad_min, cantidad_max FROM catalogo_opcionales WHERE id = 4'));
     }
 
     public function test_an_option_leaving_its_group_gets_the_units_set_at_the_same_time(): void

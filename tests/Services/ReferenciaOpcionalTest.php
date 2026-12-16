@@ -61,4 +61,21 @@ final class ReferenciaOpcionalTest extends TestCase
             ['id' => 6, 'nombre' => 'Bandejas', 'referencia' => '4600x0018'],
         ]));
     }
+
+    public function test_cleanup_leaves_a_reference_another_optional_already_has(): void
+    {
+        $this->assertSame([3], array_keys(R::plan_limpieza([
+            ['id' => 1, 'nombre' => 'A', 'referencia' => '4600x0018'],
+            ['id' => 2, 'nombre' => 'B', 'referencia' => '4600X0018'],
+            ['id' => 3, 'nombre' => 'C', 'referencia' => '220V/1ph/60Hz'],
+        ])));
+    }
+
+    public function test_the_suffix_ignores_spaces_in_the_discarded_code(): void
+    {
+        $this->assertSame('IL1500', R::plan_limpieza([
+            ['id' => 1, 'nombre' => 'Porta precios', 'referencia' => 'Porta preciosIL1500'],
+            ['id' => 2, 'nombre' => 'Porta precios', 'referencia' => null],
+        ])[1]['sufijo']);
+    }
 }
