@@ -337,6 +337,126 @@ final class OrdenOpcionalesArticuloTest extends TestCase
         }
     }
 
+    public function test_empty_groups_are_listed_for_editing_and_receive_options(): void
+    {
+        foreach (['codigo', 'nombre'] as $c) {
+            $this->db->pdo->exec('ALTER TABLE catalogo_opcional_grupos ADD COLUMN ' . $c);
+        }
+        $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupos (id, activo, exclusivo, codigo, nombre) VALUES (40, 1, 0, 'G40', 'Vacío'), (50, 0, 1, 'G50', 'Inactivo')");
+        $this->db->pdo->exec('INSERT INTO catalogo_configurador_grupos VALUES (1, 40, 15), (1, 50, 16)');
+        $e = self::evaluado();
+        $e['elementos'][0]['grupo']['orden'] = 10;
+        $e['elementos'][1]['grupo']['orden'] = 20;
+        $con = $this->srv->con_grupos_vacios('A', $e);
+        $bloques = OrdenOpcionalesArticulo::bloques($con);
+        $this->assertSame([10, 40, 20, null], array_map(static fn (array $b): ?int => $b['grupo']['id'] ?? null, $bloques));
+        $this->assertFalse($bloques[1]['grupo']['exclusivo']);
+        $this->assertNull($this->srv->con_grupos_vacios('A', null));
+
+        $json = '[{"g":10,"o":[[1,10],[2,10]]},{"g":40,"o":[[4,0]]},{"g":20,"o":[[3,20]]}]';
+        $this->assertSame('', $this->srv->guardar('A', $con, $json, true)['error']);
+        $this->assertSame(['4|40'], $this->db->filas('SELECT id_opcional, id_grupo FROM catalogo_opcional_grupo_rel WHERE id_grupo = 40'));
+        $this->assertSame([], $this->db->filas('SELECT id FROM catalogo_configurador_opcionales'));
+    }
+
+    public function test_only_empty_unused_groups_can_be_deleted(): void
+    {
+        $this->db->pdo->exec('ALTER TABLE catalogo_opcional_grupos ADD COLUMN codigo');
+        $this->db->pdo->exec('ALTER TABLE catalogo_flujo_condiciones ADD COLUMN sujeto_tipo');
+        $this->db->pdo->exec('ALTER TABLE catalogo_flujo_condiciones ADD COLUMN sujeto_codigo');
+        $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupos (id, codigo, codigo_externo) VALUES (40, 'G40', NULL), (41, 'G41', 'X'), (42, 'G42', NULL)");
+        $this->db->pdo->exec("INSERT INTO catalogo_flujo_condiciones (id_flujo, sujeto_tipo, sujeto_codigo) VALUES (1, 'grupo', 'G42')");
+        $this->assertSame('', $this->srv->motivo_no_borrar_grupo(40));
+        $this->assertStringContainsString('tiene opcionales', $this->srv->motivo_no_borrar_grupo(10));
+        $this->assertStringContainsString('código externo', $this->srv->motivo_no_borrar_grupo(41));
+        $this->assertStringContainsString('reglas', $this->srv->motivo_no_borrar_grupo(42));
+        $this->assertStringContainsString('ya no existe', $this->srv->motivo_no_borrar_grupo(99));
+    }
+
+    private function con_rangos(): void
+    {
+        foreach (['catalogo_opcional_grupos', 'catalogo_opcionales', 'catalogo_configurador_grupos', 'catalogo_configurador_opcionales',
+            'catalogo_articulo_opcional_grupo', 'catalogo_articulo_opcional'] as $t) {
+            foreach (['cantidad_min', 'cantidad_max', 'obligatorio'] as $c) {
+                if ($this->db->filas("SELECT 1 FROM pragma_table_info('{$t}') WHERE name = '{$c}'") === []) {
+                    $this->db->pdo->exec("ALTER TABLE {$t} ADD COLUMN {$c}");
+                }
+            }
+        }
+        $this->db->pdo->exec('UPDATE catalogo_opcionales SET cantidad_min = 1, cantidad_max = 1');
+        $this->db->pdo->exec('UPDATE catalogo_opcional_grupos SET cantidad_max = 6 WHERE id = 10');
+    }
+
+    public function test_units_and_required_of_the_configurator_warn_about_its_other_articles(): void
+    {
+        $this->con_rangos();
+        $ajuste = '{"rangos":{"g10":{"min":2,"max":null,"obligatorio":true},"s4":{"min":null,"max":3,"obligatorio":false}}}';
+        $this->assertSame([
+            '«Color "x"» cambiará sus unidades o si es obligatorio también en el producto B (configurador K1).',
+            '«Op 4» cambiará sus unidades o si es obligatorio también en el producto B (configurador K1).',
+        ], $this->ajustar($ajuste)['confirmar']);
+        $r = $this->ajustar($ajuste, true);
+        $this->assertSame(['', true, true], [$r['error'], $r['cambios'], $r['compartido']]);
+        $this->assertSame(['1|10|2|-|1', '1|20|-|-|-', '2|10|-|-|-'],
+            $this->db->filas('SELECT id_configurador, id_grupo, cantidad_min, cantidad_max, obligatorio FROM catalogo_configurador_grupos ORDER BY 1, 2'));
+        $this->assertSame(['4|-|3|0'], $this->db->filas('SELECT id_opcional, cantidad_min, cantidad_max, obligatorio FROM catalogo_configurador_opcionales'));
+
+        $rangos = $this->srv->rangos('A', OrdenOpcionalesArticulo::bloques(self::evaluado()));
+        $this->assertSame(['nivel' => 'configurador', 'min' => 2, 'max' => null, 'obligatorio' => true, 'hereda_min' => null, 'hereda_max' => 6], $rangos['g10']);
+        $this->assertSame('', $rangos['s1']['nivel'], 'a group member is not loose');
+    }
+
+    public function test_units_of_a_direct_assignment_stay_in_the_article(): void
+    {
+        $this->con_rangos();
+        $this->db->pdo->exec("INSERT INTO catalogo_articulo_opcional (referencia, id_opcional, obligatorio, cantidad_max) VALUES ('A', 4, 0, 2), ('B', 4, 0, 2)");
+        $r = $this->ajustar('{"rangos":{"s4":{"min":1,"max":null,"obligatorio":true}}}');
+        $this->assertSame(['', [], true, false], [$r['error'], $r['confirmar'], $r['cambios'], $r['compartido']]);
+        $this->assertSame(['A|1|1|1', 'B|-|2|0'], $this->db->filas('SELECT referencia, cantidad_min, cantidad_max, obligatorio FROM catalogo_articulo_opcional ORDER BY 1'));
+        $this->assertSame(['-|-|0'], $this->db->filas('SELECT cantidad_min, cantidad_max, obligatorio FROM catalogo_configurador_opcionales'));
+    }
+
+    public function test_units_of_an_option_inside_a_group_are_its_own(): void
+    {
+        $this->con_rangos();
+        $ajuste = '{"rangos":{"o1":{"min":null,"max":4,"obligatorio":false}}}';
+        $this->assertSame(['«Op 1» cambiará sus unidades también en 2 productos (configurador K1, K2).'], $this->ajustar($ajuste)['confirmar']);
+        $r = $this->ajustar($ajuste, true);
+        $this->assertSame(['', true, true], [$r['error'], $r['cambios'], $r['compartido']]);
+        $this->assertSame(['1|1|4', '2|1|1'], $this->db->filas('SELECT id, cantidad_min, cantidad_max FROM catalogo_opcionales WHERE id < 3'));
+        $this->assertSame(['-|6', '-|-'], $this->db->filas('SELECT cantidad_min, cantidad_max FROM catalogo_opcional_grupos'), 'the group is not touched');
+        $this->assertStringContainsString('(5) no puede ser mayor que su máximo (4)', $this->ajustar('{"rangos":{"o1":{"min":5,"max":null,"obligatorio":false}}}', true)['error']);
+    }
+
+    public function test_invalid_units_save_nothing(): void
+    {
+        $this->con_rangos();
+        foreach ([
+            '"g10":{"min":7,"max":null,"obligatorio":false}' => 'no puede ser mayor que su máximo (6)',
+            '"g20":{"min":2,"max":null,"obligatorio":false}' => 'no puede ser mayor que su máximo (1)',
+            '"s4":{"min":0,"max":null,"obligatorio":false}' => 'al menos 1, o vacío',
+            '"s4":{"min":null,"max":0,"obligatorio":false}' => 'al menos 1',
+            '"s4":{"min":"1","max":2,"obligatorio":false}' => 'han cambiado',
+            '"s9":{"min":1,"max":2,"obligatorio":false}' => 'han cambiado',
+            '"s1":{"min":1,"max":2,"obligatorio":false}' => 'han cambiado',
+        ] as $mal => $motivo) {
+            $r = $this->ajustar('{"exclusivos":{"10":false},"rangos":{' . $mal . '}}', true);
+            $this->assertStringContainsString($motivo, $r['error'], $mal);
+            $this->assertSame(['1', '1'], $this->db->filas('SELECT exclusivo FROM catalogo_opcional_grupos'), $mal);
+        }
+    }
+
+    public function test_an_option_leaving_its_group_gets_the_units_set_at_the_same_time(): void
+    {
+        $this->con_rangos();
+        $json = '[{"g":10,"o":[[2,10]]},{"g":0,"o":[[1,10]]},{"g":20,"o":[[3,20]]},{"g":0,"o":[[4,0]]}]';
+        $ajuste = '{"rangos":{"s1":{"min":2,"max":4,"obligatorio":true}}}';
+        $r = $this->srv->guardar('A', self::evaluado(), $json, false, $ajuste);
+        $this->assertContains('«Op 1» cambiará sus unidades o si es obligatorio también en el producto B (configurador K1).', $r['confirmar']);
+        $this->assertSame('', $this->srv->guardar('A', self::evaluado(), $json, true, $ajuste)['error']);
+        $this->assertSame(['1|2|4|1', '4|-|-|0'], $this->db->filas('SELECT id_opcional, cantidad_min, cantidad_max, obligatorio FROM catalogo_configurador_opcionales ORDER BY 1'));
+    }
+
     public function test_a_failed_write_changes_nothing(): void
     {
         $this->db->falla = 'catalogo_configurador_grupos SET';

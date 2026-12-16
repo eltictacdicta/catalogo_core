@@ -68,6 +68,12 @@ solo tiene el artículo, en `orden` de `catalogo_articulo_opcional` y
   si otros artículos lo usan MUST avisar antes.
 - También MAY cambiar la `referencia` de un opcional (REF-04: única, hasta 18
   caracteres; vacía la quita); si no es válida o es de otro, MUST NOT guardarse nada.
+- También MAY cambiar el mínimo, el máximo (CFG-23) y `obligatorio` de un grupo o
+  un suelto. Se guardan en la asignación directa del artículo si la tiene; si no,
+  en la de su configurador, avisando antes si tiene otros artículos. Un mínimo
+  mayor que el máximo resuelto MUST rechazarse. Las unidades de un opcional dentro
+  de un grupo son las suyas (`catalogo_opcionales`): MUST avisarse de los demás
+  artículos que lo tienen.
 
 - Test: `plugins/catalogo_core/tests/OrdenOpcionalesArticuloTest.php`
 

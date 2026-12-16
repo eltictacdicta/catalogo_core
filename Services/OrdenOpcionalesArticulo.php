@@ -67,6 +67,85 @@ final class OrdenOpcionalesArticulo
     }
 
     /**
+     * El motor omite los grupos sin opcionales (CFG-01). Para editarlos hacen
+     * falta: añade los activos que tienen el configurador o el artículo, cada
+     * uno en su sitio del orden.
+     *
+     * @param ?array<string, mixed> $evaluado resultado de ConfiguradorService::evaluar
+     * @return ?array<string, mixed>
+     */
+    public function con_grupos_vacios(string $referencia, ?array $evaluado): ?array
+    {
+        if ($evaluado === null) {
+            return null;
+        }
+        $estan = [];
+        $elementos = [];
+        foreach ((array) ($evaluado['elementos'] ?? []) as $e) {
+            if (($e['tipo'] ?? '') === 'grupo') {
+                $estan[(int) $e['grupo']['id']] = true;
+                $elementos[] = [$e['grupo']['orden'] ?? null, $e];
+                continue;
+            }
+            foreach ((array) $e['opcionales'] as $o) {
+                $elementos[] = [$o['orden'] ?? null, ['tipo' => 'sueltos', 'opcionales' => [$o]]];
+            }
+        }
+        $cfg = $this->configurador_activo($referencia);
+        $sql = static fn (string $tabla, string $donde): string => 'SELECT g.id, g.codigo, g.nombre, g.exclusivo, x.orden AS orden_aqui FROM catalogo_opcional_grupos g'
+            . ' INNER JOIN ' . $tabla . ' x ON x.id_grupo = g.id WHERE g.activo = TRUE AND x.' . $donde . ' ORDER BY x.orden, g.id';
+        $vacios = false;
+        foreach (array_merge(
+            $cfg > 0 ? $this->rows($sql('catalogo_configurador_grupos', 'id_configurador = ' . $cfg)) : [],
+            $this->rows($sql('catalogo_articulo_opcional_grupo', 'referencia = ' . $this->str($referencia)))
+        ) as $g) {
+            if (isset($estan[(int) $g['id']])) {
+                continue;
+            }
+            $estan[(int) $g['id']] = $vacios = true;
+            $orden = self::entero($g['orden_aqui']);
+            $sitio = count($elementos);
+            foreach ($orden === null ? [] : $elementos as $i => [$otro]) {
+                if ($otro === null || $otro > $orden) {
+                    $sitio = $i;
+                    break;
+                }
+            }
+            array_splice($elementos, $sitio, 0, [[$orden, ['tipo' => 'grupo', 'grupo' => [
+                'id' => (int) $g['id'], 'codigo' => (string) $g['codigo'], 'nombre' => (string) $g['nombre'],
+                'exclusivo' => (bool) (int) $g['exclusivo'], 'visible' => true, 'orden' => $orden, 'opcionales' => [],
+            ]]]]);
+        }
+
+        return $vacios ? ['elementos' => array_column($elementos, 1)] + $evaluado : $evaluado;
+    }
+
+    /**
+     * Por qué no se puede borrar un grupo; '' si se puede: no tiene opcionales,
+     * ni reglas, ni equivale a nada de un sistema externo.
+     */
+    public function motivo_no_borrar_grupo(int $id): string
+    {
+        $g = $this->rows('SELECT codigo, codigo_externo FROM catalogo_opcional_grupos WHERE id = ' . $id)[0] ?? null;
+        if ($g === null) {
+            return 'El grupo ya no existe';
+        }
+        if ($this->rows('SELECT id FROM catalogo_opcional_grupo_rel WHERE id_grupo = ' . $id) !== []) {
+            return 'El grupo tiene opcionales';
+        }
+        if (trim((string) $g['codigo_externo']) !== '') {
+            return 'El grupo tiene código externo (' . $g['codigo_externo'] . ')';
+        }
+        foreach (['catalogo_flujo_acciones', 'catalogo_flujo_condiciones'] as $tabla) {
+            if ($this->rows('SELECT id_flujo FROM ' . $tabla . " WHERE sujeto_tipo = 'grupo' AND sujeto_codigo = " . $this->str((string) $g['codigo'])) !== []) {
+                return 'Hay reglas que usan el grupo';
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * Lee la lista enviada: `[{"g": 12, "o": [[5, 12], [7, 0]]}, {"g": 0, "o": [[9, 12]]}]`,
      * cada opcional con el grupo en el que estaba (0 = suelto). Null si no es válida.
      *
@@ -185,12 +264,14 @@ final class OrdenOpcionalesArticulo
             return ['error' => self::CAMBIADO] + $resultado;
         }
         $compartido = $plan['mueve'] !== [] || $plan['miembros'] !== [] || $plan['arriba'] || $ajuste['exclusivos'] !== [];
-        if (!$compartido && $ajuste['visibles'] === [] && $ajuste['referencias'] === []) {
+        if (!$compartido && $ajuste['visibles'] === [] && $ajuste['referencias'] === [] && $ajuste['rangos'] === []) {
             return $resultado;
         }
 
         $cfg = $this->configurador_activo($referencia);
         $gruposCfg = $cfg > 0 ? $this->ids('SELECT id_grupo AS v FROM catalogo_configurador_grupos WHERE id_configurador = ' . $cfg) : [];
+        $rangosCfg = $ajuste['rangos'] === [] ? [] : $this->rangos_del_configurador($referencia, $bloques, $plan['mueve'], $ajuste['rangos'], $cfg, $gruposCfg);
+        $compartido = $compartido || $rangosCfg !== [] || preg_grep('/^o/', array_keys($ajuste['rangos'])) !== [];
         if (!$confirmado) {
             $avisos = [];
             $nombres = [];
@@ -207,6 +288,18 @@ final class OrdenOpcionalesArticulo
                     $avisos[] = '«' . $nombre . '» pasará a «' . ($exclusivo ? 'elige uno' : 'varios') . '» también en '
                         . (count($refs) === 1 ? 'el producto ' . $refs[0] : count($refs) . ' productos') . $this->de_configuradores($refs) . '.';
                 }
+            }
+            foreach (array_keys($ajuste['rangos']) as $clave) {
+                $refs = $clave[0] === 'o' ? array_values(array_diff($this->articulos_del_opcional((int) substr($clave, 1)), [$referencia])) : [];
+                if ($refs !== []) {
+                    $avisos[] = '«' . self::nombres($bloques)[$clave] . '» cambiará sus unidades también en '
+                        . (count($refs) === 1 ? 'el producto ' . $refs[0] : count($refs) . ' productos') . $this->de_configuradores($refs) . '.';
+                }
+            }
+            $refs = $rangosCfg === [] ? [] : array_values(array_diff($this->articulos([], [$cfg], []), [$referencia]));
+            foreach ($refs === [] ? [] : $rangosCfg as $clave) {
+                $avisos[] = '«' . self::nombres($bloques)[$clave] . '» cambiará sus unidades o si es obligatorio también en '
+                    . (count($refs) === 1 ? 'el producto ' . $refs[0] : count($refs) . ' productos') . $this->de_configuradores($refs) . '.';
             }
             if ($avisos !== []) {
                 return ['confirmar' => $avisos] + $resultado;
@@ -232,6 +325,9 @@ final class OrdenOpcionalesArticulo
             foreach ($ajuste['exclusivos'] as $grupo => $exclusivo) {
                 $this->exec('UPDATE catalogo_opcional_grupos SET exclusivo = ' . ($exclusivo ? 'TRUE' : 'FALSE') . ' WHERE id = ' . $grupo);
             }
+            if ($ajuste['rangos'] !== []) {
+                $this->poner_rangos($referencia, $bloques, $ajuste['rangos'], $cfg);
+            }
             foreach ($ajuste['referencias'] as $id => $nueva) {
                 $this->cambiar_referencia($id, $nueva);
             }
@@ -254,17 +350,19 @@ final class OrdenOpcionalesArticulo
     }
 
     /**
-     * Lee `{"visibles": {"12": false}, "exclusivos": {"10": true}, "referencias": {"12": "R-2"}}`:
+     * Lee `{"visibles": {"12": false}, "exclusivos": {"10": true}, "referencias": {"12": "R-2"},
+     * "rangos": {"g10": {"min": 1, "max": null, "obligatorio": true}, "s12": …}}`:
      * opcionales que se muestran u ocultan en el artículo, grupos que pasan a «elige uno» o a
-     * «varios» y opcionales que cambian de referencia.
+     * «varios», opcionales que cambian de referencia y unidades y obligatorio de grupos (g) y sueltos (s);
+     * de un opcional dentro de un grupo (o), solo las unidades.
      * Solo devuelve lo que cambia; null si no es válido o ya no está en el artículo.
      *
      * @param list<array<string, mixed>> $bloques
-     * @return ?array{visibles: array<int, bool>, exclusivos: array<int, bool>, referencias: array<int, string>}
+     * @return ?array{visibles: array<int, bool>, exclusivos: array<int, bool>, referencias: array<int, string>, rangos: array<string, array{min: ?int, max: ?int, obligatorio: bool}>}
      */
     public static function ajustes(array $bloques, string $json): ?array
     {
-        $cambios = ['visibles' => [], 'exclusivos' => [], 'referencias' => []];
+        $cambios = ['visibles' => [], 'exclusivos' => [], 'referencias' => [], 'rangos' => []];
         if ($json === '') {
             return $cambios;
         }
@@ -304,8 +402,184 @@ final class OrdenOpcionalesArticulo
             }
             $cambios['referencias'][(int) $id] = $valor;
         }
+        if (!is_array($datos['rangos'] ?? [])) {
+            return null;
+        }
+        $unidades = static fn (mixed $v): bool => $v === null || (is_int($v) && $v >= 0 && $v <= 9999);
+        foreach ($datos['rangos'] ?? [] as $clave => $r) {
+            if (!isset(self::nombres($bloques)[$clave]) || !is_array($r) || !$unidades($r['min'] ?? null) || !$unidades($r['max'] ?? null)
+                || !is_bool($r['obligatorio'] ?? null)) {
+                return null;
+            }
+            $cambios['rangos'][(string) $clave] = ['min' => $r['min'] ?? null, 'max' => $r['max'] ?? null, 'obligatorio' => $r['obligatorio']];
+        }
 
         return $cambios;
+    }
+
+    /**
+     * Nombres por clave: `g<id>` los grupos; los opcionales, `s<id>` como sueltos y `o<id>` dentro de un grupo.
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @return array<string, string>
+     */
+    private static function nombres(array $bloques): array
+    {
+        $nombres = [];
+        foreach ($bloques as $b) {
+            if ($b['grupo'] !== null) {
+                $nombres['g' . $b['grupo']['id']] = $b['grupo']['nombre'];
+            }
+            foreach ($b['opcionales'] as $o) {
+                $nombres['s' . $o['id']] = $nombres['o' . $o['id']] = $o['nombre'];
+            }
+        }
+
+        return $nombres;
+    }
+
+    /**
+     * Unidades y «obligatorio» de cada grupo (`g<id>`) y opcional como suelto
+     * (`s<id>`), en el nivel donde se editan: la asignación directa del artículo
+     * si la tiene, y si no la de su configurador. `hereda_*` es lo que vale un
+     * campo vacío (CFG-23); `nivel` es '' si hoy no está asignado así. Dentro de un
+     * grupo (`o<id>`) las unidades son las del propio opcional, en todos los productos.
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @return array<string, array{nivel: string, min: ?int, max: ?int, obligatorio: bool, hereda_min: ?int, hereda_max: ?int}>
+     */
+    public function rangos(string $referencia, array $bloques): array
+    {
+        $cfg = $this->configurador_activo($referencia);
+        $ids = ['g' => [], 's' => [], 'o' => []];
+        foreach (array_keys(self::nombres($bloques)) as $clave) {
+            $ids[$clave[0]][] = (int) substr($clave, 1);
+        }
+        $rangos = [];
+        foreach ([
+            'g' => ['id_grupo', 'catalogo_opcional_grupos', 'catalogo_configurador_grupos', 'catalogo_articulo_opcional_grupo'],
+            's' => ['id_opcional', 'catalogo_opcionales', 'catalogo_configurador_opcionales', 'catalogo_articulo_opcional'],
+        ] as $tipo => [$campo, $tBase, $tCfg, $tArt]) {
+            if ($ids[$tipo] === []) {
+                continue;
+            }
+            $en = ' IN (' . implode(',', $ids[$tipo]) . ')';
+            $leer = fn (string $campo, string $tabla, string $mas, string $donde): array => array_column(
+                $this->rows('SELECT ' . $campo . ' AS v, cantidad_min, cantidad_max' . $mas . ' FROM ' . $tabla . ' WHERE ' . $campo . $en . $donde), null, 'v');
+            $base = $leer('id', $tBase, '', '');
+            $deCfg = $cfg > 0 ? $leer($campo, $tCfg, ', obligatorio', ' AND id_configurador = ' . $cfg) : [];
+            $deArt = $leer($campo, $tArt, ', obligatorio', ' AND referencia = ' . $this->str($referencia));
+            foreach ($ids[$tipo] as $id) {
+                $propio = $deArt[$id] ?? $deCfg[$id] ?? null;
+                $hereda = isset($deArt[$id]) ? [$deCfg[$id] ?? [], $base[$id] ?? []] : [$base[$id] ?? []];
+                $rangos[$tipo . $id] = [
+                    'nivel' => isset($deArt[$id]) ? 'articulo' : (isset($deCfg[$id]) ? 'configurador' : ''),
+                    'min' => self::entero($propio['cantidad_min'] ?? null),
+                    'max' => self::entero($propio['cantidad_max'] ?? null),
+                    'obligatorio' => (bool) (int) ($propio['obligatorio'] ?? 0),
+                    'hereda_min' => self::primero(array_column($hereda, 'cantidad_min')),
+                    // El máximo directo de un suelto no se hereda: siempre tiene valor, y sin indicarlo es 1.
+                    'hereda_max' => $tipo === 's' && isset($deArt[$id]) ? 1 : self::primero(array_column($hereda, 'cantidad_max')),
+                ];
+                if ($tipo === 's') {
+                    $min = self::entero($base[$id]['cantidad_min'] ?? null) ?? 1;
+                    $max = self::entero($base[$id]['cantidad_max'] ?? null) ?? 1;
+                    $rangos['o' . $id] = ['nivel' => 'opcional', 'min' => $min, 'max' => $max, 'obligatorio' => false, 'hereda_min' => $min, 'hereda_max' => $max];
+                }
+            }
+        }
+
+        return $rangos;
+    }
+
+    /** Artículos que tienen el opcional, suelto o en un grupo. @return list<string> */
+    private function articulos_del_opcional(int $id): array
+    {
+        return $this->articulos(
+            $this->ids('SELECT id_grupo AS v FROM catalogo_opcional_grupo_rel WHERE id_opcional = ' . $id),
+            $this->ids('SELECT id_configurador AS v FROM catalogo_configurador_opcionales WHERE id_opcional = ' . $id),
+            array_map('strval', array_column($this->rows('SELECT referencia FROM catalogo_articulo_opcional WHERE id_opcional = ' . $id), 'referencia'))
+        );
+    }
+
+    /** @param array<mixed> $valores */
+    private static function primero(array $valores): ?int
+    {
+        foreach ($valores as $v) {
+            if (self::entero($v) !== null) {
+                return self::entero($v);
+            }
+        }
+
+        return null;
+    }
+
+    private static function entero(mixed $v): ?int
+    {
+        return $v === null || $v === '' ? null : (int) $v;
+    }
+
+    /**
+     * De los cambios de unidades u obligatorio, los que se guardan en el
+     * configurador y por tanto llegan a sus demás artículos.
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @param list<array{id: int, de: int, a: int}> $mueve
+     * @param array<string, array<string, mixed>> $cambios
+     * @param list<int> $gruposCfg
+     * @return list<string> claves
+     */
+    private function rangos_del_configurador(string $referencia, array $bloques, array $mueve, array $cambios, int $cfg, array $gruposCfg): array
+    {
+        $de = array_column($mueve, 'de', 'id');
+        $ahora = $this->rangos($referencia, $bloques);
+
+        // Lo que sale de un grupo del configurador pasa a ser suelto suyo (mover()).
+        return array_values(array_filter(array_keys($cambios), static fn (string $clave): bool => $ahora[$clave]['nivel'] === 'configurador'
+            || ($ahora[$clave]['nivel'] === '' && $cfg > 0 && in_array($de[(int) substr($clave, 1)] ?? 0, $gruposCfg, true))));
+    }
+
+    /**
+     * Guarda unidades y obligatorio, después de mover: cada uno en la fila que
+     * lo asigna entonces (artículo o configurador).
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @param array<string, array{min: ?int, max: ?int, obligatorio: bool}> $cambios
+     */
+    private function poner_rangos(string $referencia, array $bloques, array $cambios, int $cfg): void
+    {
+        $ahora = $this->rangos($referencia, $bloques);
+        $nombres = self::nombres($bloques);
+        foreach ($cambios as $clave => ['min' => $min, 'max' => $max, 'obligatorio' => $obligatorio]) {
+            $grupo = $clave[0] === 'g';
+            $nivel = $ahora[$clave]['nivel'];
+            if ($nivel === '') {
+                throw new \RuntimeException(self::CAMBIADO);
+            }
+            $tope = $max ?? $ahora[$clave]['hereda_max'] ?? 1;
+            $mal = match (true) {
+                $max !== null && $max < 1 => 'El máximo de «' . $nombres[$clave] . '» debe ser al menos 1',
+                !$grupo && $min !== null && $min < 1 => 'El mínimo de «' . $nombres[$clave] . '» debe ser al menos 1, o vacío',
+                $min !== null && $min > $tope => 'El mínimo de «' . $nombres[$clave] . '» (' . $min . ') no puede ser mayor que su máximo (' . $tope . ')',
+                default => '',
+            };
+            self::sin_error($mal);
+            if ($nivel === 'opcional') {
+                $this->exec('UPDATE catalogo_opcionales SET cantidad_min = ' . ($min ?? $ahora[$clave]['min']) . ', cantidad_max = ' . $tope
+                    . ' WHERE id = ' . (int) substr($clave, 1));
+                continue;
+            }
+            if (!$grupo && $nivel === 'articulo') {
+                $max ??= 1;
+            }
+            $tabla = $nivel === 'articulo'
+                ? ($grupo ? 'catalogo_articulo_opcional_grupo' : 'catalogo_articulo_opcional')
+                : ($grupo ? 'catalogo_configurador_grupos' : 'catalogo_configurador_opcionales');
+            $this->exec('UPDATE ' . $tabla . ' SET cantidad_min = ' . ($min ?? 'NULL') . ', cantidad_max = ' . ($max ?? 'NULL')
+                . ', obligatorio = ' . ($obligatorio ? 'TRUE' : 'FALSE')
+                . ' WHERE ' . ($nivel === 'articulo' ? 'referencia = ' . $this->str($referencia) : 'id_configurador = ' . $cfg)
+                . ' AND ' . ($grupo ? 'id_grupo' : 'id_opcional') . ' = ' . (int) substr($clave, 1));
+        }
     }
 
     /**
