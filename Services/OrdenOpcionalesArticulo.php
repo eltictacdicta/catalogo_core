@@ -163,11 +163,14 @@ final class OrdenOpcionalesArticulo
      * Guarda el orden y los cambios de grupo, todo o nada.
      *
      * @param ?array<string, mixed> $evaluado resultado de ConfiguradorService::evaluar
-     * @return array{error: string, confirmar: list<string>, cambios: bool} con `confirmar`, no se ha guardado nada
+     * @param string $ajustes lo demás que se cambia en el modal, como lo lee ajustes()
+     * @param ?callable(): ?array<string, mixed> $evaluar vuelve a evaluar el artículo con lo ya escrito; hace falta para ocultar o mostrar
+     * @return array{error: string, confirmar: list<string>, cambios: bool, compartido: bool} con `confirmar`, no se ha guardado nada;
+     *   `compartido`: lo cambiado puede verse en otros artículos
      */
-    public function guardar(string $referencia, ?array $evaluado, string $json, bool $confirmado): array
+    public function guardar(string $referencia, ?array $evaluado, string $json, bool $confirmado, string $ajustes = '', ?callable $evaluar = null): array
     {
-        $resultado = ['error' => '', 'confirmar' => [], 'cambios' => false];
+        $resultado = ['error' => '', 'confirmar' => [], 'cambios' => false, 'compartido' => false];
         $enviado = self::leer($json);
         if ($enviado === null) {
             return ['error' => 'No se ha recibido un orden válido.'] + $resultado;
@@ -177,7 +180,12 @@ final class OrdenOpcionalesArticulo
         if ($plan['error'] !== '') {
             return ['error' => $plan['error']] + $resultado;
         }
-        if ($plan['mueve'] === [] && $plan['miembros'] === [] && !$plan['arriba']) {
+        $ajuste = self::ajustes($bloques, $ajustes);
+        if ($ajuste === null || ($ajuste['visibles'] !== [] && $evaluar === null)) {
+            return ['error' => self::CAMBIADO] + $resultado;
+        }
+        $compartido = $plan['mueve'] !== [] || $plan['miembros'] !== [] || $plan['arriba'] || $ajuste['exclusivos'] !== [];
+        if (!$compartido && $ajuste['visibles'] === []) {
             return $resultado;
         }
 
@@ -191,6 +199,14 @@ final class OrdenOpcionalesArticulo
             }
             foreach ($plan['mueve'] as $m) {
                 array_push($avisos, ...$this->avisos($referencia, $m, $nombres[$m['id']], $cfg, $gruposCfg));
+            }
+            foreach ($ajuste['exclusivos'] as $grupo => $exclusivo) {
+                $refs = array_values(array_diff($this->articulos([$grupo], [], []), [$referencia]));
+                if ($refs !== []) {
+                    $nombre = array_column(array_filter(array_column($bloques, 'grupo')), 'nombre', 'id')[$grupo];
+                    $avisos[] = '«' . $nombre . '» pasará a «' . ($exclusivo ? 'elige uno' : 'varios') . '» también en '
+                        . (count($refs) === 1 ? 'el producto ' . $refs[0] : count($refs) . ' productos') . $this->de_configuradores($refs) . '.';
+                }
             }
             if ($avisos !== []) {
                 return ['confirmar' => $avisos] + $resultado;
@@ -213,6 +229,12 @@ final class OrdenOpcionalesArticulo
             if ($plan['arriba']) {
                 $this->ordenar_arriba($referencia, $enviado, $cfg, $gruposCfg);
             }
+            foreach ($ajuste['exclusivos'] as $grupo => $exclusivo) {
+                $this->exec('UPDATE catalogo_opcional_grupos SET exclusivo = ' . ($exclusivo ? 'TRUE' : 'FALSE') . ' WHERE id = ' . $grupo);
+            }
+            if ($ajuste['visibles'] !== []) {
+                $this->poner_visibles($referencia, $bloques, $ajuste['visibles'], $evaluar);
+            }
             if (!$this->db->commit()) {
                 throw new \RuntimeException('No se pudo guardar el orden.');
             }
@@ -225,7 +247,127 @@ final class OrdenOpcionalesArticulo
             return ['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo guardar el orden. No se ha cambiado nada.'] + $resultado;
         }
 
-        return ['cambios' => true] + $resultado;
+        return ['cambios' => true, 'compartido' => $compartido] + $resultado;
+    }
+
+    /**
+     * Lee `{"visibles": {"12": false}, "exclusivos": {"10": true}}`: opcionales que se
+     * muestran u ocultan en el artículo y grupos que pasan a «elige uno» o a «varios».
+     * Solo devuelve lo que cambia; null si no es válido o ya no está en el artículo.
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @return ?array{visibles: array<int, bool>, exclusivos: array<int, bool>}
+     */
+    public static function ajustes(array $bloques, string $json): ?array
+    {
+        $cambios = ['visibles' => [], 'exclusivos' => []];
+        if ($json === '') {
+            return $cambios;
+        }
+        $hay = $cambios;
+        foreach ($bloques as $b) {
+            if ($b['grupo'] !== null) {
+                $hay['exclusivos'][$b['grupo']['id']] = $b['grupo']['exclusivo'];
+            }
+            foreach ($b['opcionales'] as $o) {
+                // Puede estar en dos grupos: se ve si se ve en alguno.
+                $hay['visibles'][$o['id']] = $o['visible'] || ($hay['visibles'][$o['id']] ?? false);
+            }
+        }
+        $datos = json_decode($json, true);
+        if (!is_array($datos)) {
+            return null;
+        }
+        foreach ($hay as $que => $actual) {
+            if (!is_array($datos[$que] ?? [])) {
+                return null;
+            }
+            foreach ($datos[$que] ?? [] as $id => $valor) {
+                if (!isset($actual[$id]) || !is_bool($valor)) {
+                    return null;
+                }
+                if ($actual[$id] !== $valor) {
+                    $cambios[$que][(int) $id] = $valor;
+                }
+            }
+        }
+
+        return $cambios;
+    }
+
+    /**
+     * Oculta o muestra opcionales solo en este artículo, con las reglas de
+     * QuitarOpcionalArticulo. No quita asignaciones: lo oculto sigue en la lista
+     * y se puede volver a mostrar.
+     *
+     * @param list<array<string, mixed>> $bloques
+     * @param array<int, bool> $visibles
+     */
+    private function poner_visibles(string $referencia, array $bloques, array $visibles, callable $evaluar): void
+    {
+        // Las mismas sentencias, dentro de esta transacción; un fallo la deshace entera.
+        $db = new class ($this->db) {
+            public function __construct(private object $db)
+            {
+            }
+
+            public function var2str(mixed $valor): string
+            {
+                return (string) $this->db->var2str($valor);
+            }
+
+            public function select(string $sql): mixed
+            {
+                return $this->db->select($sql);
+            }
+
+            public function exec(string $sql): bool
+            {
+                if (!$this->db->exec($sql, false)) {
+                    throw new \RuntimeException('No se pudo ocultar o mostrar el opcional. No se ha cambiado nada.');
+                }
+
+                return true;
+            }
+        };
+        $reglas = new QuitarOpcionalArticulo($db);
+        $opcionales = [];
+        foreach ($bloques as $b) {
+            $opcionales += array_column($b['opcionales'], null, 'id');
+        }
+        $mal = static function (array $visibles) use ($evaluar): array {
+            $ahora = [];
+            foreach (self::bloques($evaluar()) as $b) {
+                foreach ($b['opcionales'] as $o) {
+                    $ahora[$o['id']] = $o['visible'] || ($ahora[$o['id']] ?? false);
+                }
+            }
+
+            return array_filter($visibles, static fn (bool $v, int $id): bool => ($ahora[$id] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+        };
+
+        // Primero se quita la excepción contraria; si no basta, hace falta regla propia.
+        foreach ($visibles as $id => $visible) {
+            self::sin_error($visible ? $reglas->mostrar($referencia, $id) : $reglas->no_mostrar($referencia, $id));
+        }
+        foreach ($mal($visibles) as $id => $visible) {
+            $o = $opcionales[$id];
+            if (trim($o['codigo']) === '') {
+                throw new \RuntimeException('«' . $o['nombre'] . '» no tiene código: no se puede ocultar ni mostrar con una regla.');
+            }
+            self::sin_error($visible ? $reglas->activar_aqui($referencia, $id) : $reglas->ocultar($referencia, $id, $o['codigo'], $o['nombre']));
+        }
+        foreach ($mal($visibles) as $id => $visible) {
+            throw new \RuntimeException('«' . $opcionales[$id]['nombre'] . '» no se puede ' . ($visible ? 'mostrar' : 'ocultar')
+                . ' aquí: lo impide otra regla' . ($visible ? ', que oculta todo su grupo' : '') . '. No se ha cambiado nada.');
+        }
+    }
+
+    private static function sin_error(string $error): void
+    {
+        if ($error !== '') {
+            throw new \RuntimeException($error . '. No se ha cambiado nada.');
+        }
     }
 
     /**

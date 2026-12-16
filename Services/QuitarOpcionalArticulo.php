@@ -493,6 +493,12 @@ final class QuitarOpcionalArticulo
         return '';
     }
 
+    /** Deshace un «activar en este producto» (regla MOS_). Devuelve '' o el error. */
+    public function no_mostrar(string $referencia, int $idOpcional): string
+    {
+        return $this->quitar_articulo_de(self::PREFIJO_MOSTRAR, $referencia, $idOpcional) < 0 ? 'No se pudo ocultar el opcional en el artículo' : '';
+    }
+
     /**
      * Opcionales desactivados en el artículo con `OCU_*`.
      *

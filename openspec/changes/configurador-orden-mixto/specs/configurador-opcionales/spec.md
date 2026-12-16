@@ -61,6 +61,11 @@ solo tiene el artículo, en `orden` de `catalogo_articulo_opcional` y
 - Entre grupos, el código externo MUST conservarse como equivalencia (CFG-27) y
   restaurarse si vuelve a su grupo.
 - Una lista que no coincide con lo que hay ahora MUST rechazarse.
+- En el mismo guardado MAY ocultar o mostrar opcionales solo en ese artículo, con
+  las reglas `OCU_`/`MOS_` y sin quitar asignaciones; si otra regla lo impide, no
+  se guarda nada.
+- También MAY pasar un grupo de «elige uno» a «varios» o al revés. Es del grupo:
+  si otros artículos lo usan MUST avisar antes.
 
 - Test: `plugins/catalogo_core/tests/OrdenOpcionalesArticuloTest.php`
 

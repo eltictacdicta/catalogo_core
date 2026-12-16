@@ -23,7 +23,14 @@ final class OrdenOpcionalesSqlite
             'catalogo_articulo_configurador (referencia, id_configurador)',
             'catalogo_configurador_grupos (id_configurador, id_grupo, orden)',
             'catalogo_configurador_opcionales (id INTEGER PRIMARY KEY, id_configurador, id_opcional, obligatorio, orden)',
-            'catalogo_opcional_grupos (id INTEGER PRIMARY KEY, codigo_externo, activo DEFAULT 1)',
+            'catalogo_opcional_grupos (id INTEGER PRIMARY KEY, codigo_externo, activo DEFAULT 1, exclusivo DEFAULT 1)',
+            'catalogo_opcionales (id INTEGER PRIMARY KEY, codigo, nombre)',
+            'catalogo_flujos (id INTEGER PRIMARY KEY, codigo UNIQUE, nombre, descripcion, activo, prioridad)',
+            'catalogo_flujo_acciones (id INTEGER PRIMARY KEY, id_flujo, accion, sujeto_tipo, sujeto_codigo)',
+            'catalogo_flujo_condiciones (id_flujo)',
+            'catalogo_flujo_familias (id_flujo)',
+            'catalogo_configurador_flujos (id_flujo)',
+            'catalogo_flujo_articulos (id INTEGER PRIMARY KEY, id_flujo, referencia)',
             'catalogo_opcional_grupo_rel (id INTEGER PRIMARY KEY, id_opcional, id_grupo, codigo_externo, orden, UNIQUE (id_opcional, id_grupo))',
             'catalogo_opcional_grupo_equivalencias (id INTEGER PRIMARY KEY, id_grupo, id_opcional, caracteristica, valor, orden)',
             'catalogo_articulo_opcional (id INTEGER PRIMARY KEY, referencia, id_opcional, obligatorio, cantidad_max, orden)',
@@ -96,8 +103,9 @@ final class OrdenOpcionalesArticuloTest extends TestCase
             "catalogo_articulo_configurador VALUES ('A', 1), ('B', 1), ('C', 2)",
             'catalogo_configurador_grupos VALUES (1, 10, 10), (1, 20, 20), (2, 10, 10)',
             'catalogo_configurador_opcionales VALUES (1, 1, 4, 0, 30)',
-            "catalogo_opcional_grupos VALUES (10, 'COLOR', 1), (20, 'PUERTA', 1)",
+            "catalogo_opcional_grupos VALUES (10, 'COLOR', 1, 1), (20, 'PUERTA', 1, 1)",
             "catalogo_opcional_grupo_rel VALUES (1, 1, 10, 'ROJO', 10), (2, 2, 10, NULL, 20), (3, 3, 20, NULL, 10)",
+            "catalogo_opcionales VALUES (1, 'O1', 'Op 1'), (2, 'O2', 'Op 2'), (3, 'O3', 'Op 3'), (4, 'O4', 'Op 4')",
         ] as $sql) {
             $this->db->pdo->exec('INSERT INTO ' . $sql);
         }
@@ -243,11 +251,71 @@ final class OrdenOpcionalesArticuloTest extends TestCase
 
     public function test_an_inactive_group_does_not_keep_the_option_in_other_articles(): void
     {
-        $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupos VALUES (30, 'VIEJO', 0)");
+        $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupos VALUES (30, 'VIEJO', 0, 1)");
         $this->db->pdo->exec('INSERT INTO catalogo_configurador_grupos VALUES (2, 30, 90)');
         $this->db->pdo->exec('INSERT INTO catalogo_opcional_grupo_rel VALUES (90, 1, 30, NULL, 10)');
         $json = '[{"g":10,"o":[[2,10]]},{"g":20,"o":[[3,20],[1,10]]},{"g":0,"o":[[4,0]]}]';
         $this->assertSame(['«Op 1» dejará de salir en el producto C (configurador K2).'], $this->guardar($json)['confirmar']);
+    }
+
+    private const IGUAL = '[{"g":10,"o":[[1,10],[2,10]]},{"g":20,"o":[[3,20]]},{"g":0,"o":[[4,0]]}]';
+
+    /** Guarda sin tocar el orden; el evaluador de prueba lee las reglas escritas (la 2 la oculta otra regla). */
+    private function ajustar(string $ajustes, bool $confirmado = false, bool $grupoOculto = false): array
+    {
+        $evaluar = function () use ($grupoOculto): array {
+            $reglas = $this->db->filas("SELECT f.codigo FROM catalogo_flujos f INNER JOIN catalogo_flujo_articulos a ON a.id_flujo = f.id WHERE a.referencia = 'A'");
+            $e = self::evaluado();
+            foreach ($e['elementos'] as &$b) {
+                $lista = &$b[$b['tipo'] === 'grupo' ? 'grupo' : 'opcionales'];
+                $ops = &$lista;
+                if ($b['tipo'] === 'grupo') {
+                    $ops = &$lista['opcionales'];
+                }
+                foreach ($ops as &$o) {
+                    $o['visible'] = !$grupoOculto && !in_array('OCU_' . $o['id'], $reglas, true) && ($o['id'] !== 2 || in_array('MOS_2', $reglas, true));
+                }
+                unset($o, $ops, $lista);
+            }
+
+            return $e;
+        };
+
+        return $this->srv->guardar('A', self::evaluado(), self::IGUAL, $confirmado, $ajustes, $evaluar);
+    }
+
+    public function test_hiding_and_showing_only_touch_this_article(): void
+    {
+        $r = $this->ajustar('{"visibles":{"1":false,"2":true,"3":true}}');
+        $this->assertSame(['', true, false], [$r['error'], $r['cambios'], $r['compartido']]);
+        $this->assertSame(['MOS_2|mostrar|O2|A', 'OCU_1|ocultar|O1|A'], $this->db->filas('SELECT f.codigo, c.accion, c.sujeto_codigo, a.referencia'
+            . ' FROM catalogo_flujos f INNER JOIN catalogo_flujo_acciones c ON c.id_flujo = f.id INNER JOIN catalogo_flujo_articulos a ON a.id_flujo = f.id ORDER BY 1'));
+        $this->assertSame(['1', '2', '3'], $this->db->filas('SELECT id_opcional FROM catalogo_opcional_grupo_rel ORDER BY 1'), 'assignments stay');
+        $this->assertFalse($this->ajustar('{"visibles":{"1":true}}')['cambios'], 'same as shown: nothing to do');
+    }
+
+    public function test_an_option_that_cannot_be_shown_saves_nothing(): void
+    {
+        $r = $this->ajustar('{"visibles":{"2":true},"exclusivos":{"20":true}}', true, true);
+        $this->assertStringContainsString('«Op 2» no se puede mostrar', $r['error']);
+        $this->assertSame([], $this->db->filas('SELECT * FROM catalogo_flujos'));
+        $this->assertFalse($this->db->pdo->inTransaction());
+    }
+
+    public function test_choose_one_is_changed_in_the_group_and_warns_about_other_articles(): void
+    {
+        $this->assertSame(['«Color "x"» pasará a «varios» también en 2 productos (configurador K1, K2).'], $this->ajustar('{"exclusivos":{"10":false}}')['confirmar']);
+        $this->assertSame(['10|1', '20|1'], $this->db->filas('SELECT id, exclusivo FROM catalogo_opcional_grupos'));
+        $r = $this->ajustar('{"exclusivos":{"10":false}}', true);
+        $this->assertSame([true, true], [$r['cambios'], $r['compartido']]);
+        $this->assertSame(['10|0', '20|1'], $this->db->filas('SELECT id, exclusivo FROM catalogo_opcional_grupos'));
+    }
+
+    public function test_settings_for_what_the_article_no_longer_has_are_rejected(): void
+    {
+        foreach (['{"visibles":{"9":false}}', '{"exclusivos":{"99":true}}', '{"visibles":{"1":"no"}}', '[1', '3'] as $mal) {
+            $this->assertNotSame('', $this->ajustar($mal)['error'], $mal);
+        }
     }
 
     public function test_a_failed_write_changes_nothing(): void
