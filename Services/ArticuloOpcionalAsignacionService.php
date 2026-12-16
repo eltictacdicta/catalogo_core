@@ -132,6 +132,39 @@ class ArticuloOpcionalAsignacionService
         return $fallos > 0 ? 'No se pudo asignar el opcional en ' . $fallos . ' artículo(s) de la familia' : '';
     }
 
+    /**
+     * Para ofrecer «propagar» solo donde hace algo: qué artículos de la lista
+     * van sin configurador (con él, los opcionales los pone el configurador) y,
+     * por opcional que tenga alguno de ellos, a cuáles les falta. Tenerlo por un
+     * grupo del artículo también cuenta.
+     *
+     * @param list<string> $referencias
+     * @return array{referencias: array<string, true>, faltan: array<int, list<string>>}
+     */
+    public function propagables(array $referencias): array
+    {
+        $referencias = array_values(array_unique(array_map('strval', $referencias)));
+        $conConfigurador = $referencias === [] ? [] : $this->configuradores_de($referencias);
+        $sueltas = array_values(array_filter($referencias, static fn (string $r): bool => !isset($conConfigurador[$r])));
+        if ($sueltas === []) {
+            return ['referencias' => [], 'faltan' => []];
+        }
+
+        $tienen = [];
+        foreach ($this->opcionales_de($sueltas) as $f) {
+            $tienen[(int) $f['id_opcional']][(string) $f['referencia']] = true;
+        }
+        $faltan = [];
+        foreach ($tienen as $id => $con) {
+            $sin = array_values(array_filter($sueltas, static fn (string $r): bool => !isset($con[$r])));
+            if ($sin !== []) {
+                $faltan[$id] = $sin;
+            }
+        }
+
+        return ['referencias' => array_fill_keys($sueltas, true), 'faltan' => $faltan];
+    }
+
     /** @param list<string> $referencias */
     public function quitar_de(int $idOpcional, array $referencias): string
     {
@@ -230,6 +263,23 @@ class ArticuloOpcionalAsignacionService
     {
         $db = new \fs_db2();
         $data = $db->select('SELECT ' . $columnas . ' FROM ' . $tabla . ' WHERE referencia = ' . $db->var2str($referencia) . ';');
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Opcionales de cada artículo, directos o por sus grupos.
+     *
+     * @param non-empty-list<string> $referencias
+     * @return list<array<string, mixed>> referencia, id_opcional
+     */
+    protected function opcionales_de(array $referencias): array
+    {
+        $db = new \fs_db2();
+        $en = ' IN (' . implode(',', array_map([$db, 'var2str'], $referencias)) . ')';
+        $data = $db->select('SELECT referencia, id_opcional FROM catalogo_articulo_opcional WHERE referencia' . $en
+            . ' UNION SELECT g.referencia, r.id_opcional FROM catalogo_articulo_opcional_grupo g'
+            . ' INNER JOIN catalogo_opcional_grupo_rel r ON r.id_grupo = g.id_grupo WHERE g.referencia' . $en . ';');
 
         return is_array($data) ? $data : [];
     }

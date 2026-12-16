@@ -64,6 +64,23 @@ final class AsignacionServiceDouble extends ArticuloOpcionalAsignacionService
         return $out;
     }
 
+    /** El grupo 90 trae el opcional 900. */
+    protected function opcionales_de(array $referencias): array
+    {
+        $out = [];
+        foreach ($referencias as $ref) {
+            $ids = array_keys($this->s->opcionales[$ref] ?? []);
+            if (isset($this->s->grupos[$ref][90])) {
+                $ids[] = 900;
+            }
+            foreach ($ids as $id) {
+                $out[] = ['referencia' => $ref, 'id_opcional' => (string) $id];
+            }
+        }
+
+        return $out;
+    }
+
     protected function configuradores_de(array $referencias): array
     {
         return array_intersect_key($this->s->configuradores, array_flip($referencias));
@@ -316,6 +333,22 @@ final class ArticuloOpcionalAsignacionServiceTest extends TestCase
         $this->assertTrue($srv->s->opcionales['B'][5]['obligatorio']);
         $this->assertSame(3, $srv->s->opcionales['B'][5]['cantidad_max']);
         $this->assertArrayHasKey(5, $srv->s->opcionales['C']);
+    }
+
+    public function test_propagables_leaves_out_configurators_and_counts_groups_as_having_it(): void
+    {
+        $srv = $this->servicio();
+        $r = ['obligatorio' => false, 'cantidad_max' => 1];
+        $srv->s->opcionales = ['2378' => [5 => $r, 6 => $r, 900 => $r], 'B' => [5 => $r], 'CFG' => [7 => $r]];
+        $srv->s->grupos['B'][90] = true;
+        $srv->s->configuradores['CFG'] = 1;
+
+        $p = $srv->propagables(['2378', 'B', 'CFG']);
+
+        $this->assertEquals(['2378' => true, 'B' => true], $p['referencias']);
+        $this->assertSame([6 => ['B']], $p['faltan'], '5: both have it; 900: B has it through a group; 7: only with a configurator');
+        $this->assertSame(['referencias' => [], 'faltan' => []], $srv->propagables(['CFG']));
+        $this->assertSame(['referencias' => [], 'faltan' => []], $srv->propagables([]));
     }
 
     public function test_propagar_requires_the_origin_assignment_and_counts_failures(): void
