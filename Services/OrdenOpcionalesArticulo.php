@@ -185,7 +185,7 @@ final class OrdenOpcionalesArticulo
             return ['error' => self::CAMBIADO] + $resultado;
         }
         $compartido = $plan['mueve'] !== [] || $plan['miembros'] !== [] || $plan['arriba'] || $ajuste['exclusivos'] !== [];
-        if (!$compartido && $ajuste['visibles'] === []) {
+        if (!$compartido && $ajuste['visibles'] === [] && $ajuste['referencias'] === []) {
             return $resultado;
         }
 
@@ -232,6 +232,9 @@ final class OrdenOpcionalesArticulo
             foreach ($ajuste['exclusivos'] as $grupo => $exclusivo) {
                 $this->exec('UPDATE catalogo_opcional_grupos SET exclusivo = ' . ($exclusivo ? 'TRUE' : 'FALSE') . ' WHERE id = ' . $grupo);
             }
+            foreach ($ajuste['referencias'] as $id => $nueva) {
+                $this->cambiar_referencia($id, $nueva);
+            }
             if ($ajuste['visibles'] !== []) {
                 $this->poner_visibles($referencia, $bloques, $ajuste['visibles'], $evaluar);
             }
@@ -251,20 +254,21 @@ final class OrdenOpcionalesArticulo
     }
 
     /**
-     * Lee `{"visibles": {"12": false}, "exclusivos": {"10": true}}`: opcionales que se
-     * muestran u ocultan en el artículo y grupos que pasan a «elige uno» o a «varios».
+     * Lee `{"visibles": {"12": false}, "exclusivos": {"10": true}, "referencias": {"12": "R-2"}}`:
+     * opcionales que se muestran u ocultan en el artículo, grupos que pasan a «elige uno» o a
+     * «varios» y opcionales que cambian de referencia.
      * Solo devuelve lo que cambia; null si no es válido o ya no está en el artículo.
      *
      * @param list<array<string, mixed>> $bloques
-     * @return ?array{visibles: array<int, bool>, exclusivos: array<int, bool>}
+     * @return ?array{visibles: array<int, bool>, exclusivos: array<int, bool>, referencias: array<int, string>}
      */
     public static function ajustes(array $bloques, string $json): ?array
     {
-        $cambios = ['visibles' => [], 'exclusivos' => []];
+        $cambios = ['visibles' => [], 'exclusivos' => [], 'referencias' => []];
         if ($json === '') {
             return $cambios;
         }
-        $hay = $cambios;
+        $hay = ['visibles' => [], 'exclusivos' => []];
         foreach ($bloques as $b) {
             if ($b['grupo'] !== null) {
                 $hay['exclusivos'][$b['grupo']['id']] = $b['grupo']['exclusivo'];
@@ -291,8 +295,44 @@ final class OrdenOpcionalesArticulo
                 }
             }
         }
+        if (!is_array($datos['referencias'] ?? [])) {
+            return null;
+        }
+        foreach ($datos['referencias'] ?? [] as $id => $valor) {
+            if (!isset($hay['visibles'][$id]) || !is_string($valor)) {
+                return null;
+            }
+            $cambios['referencias'][(int) $id] = $valor;
+        }
 
         return $cambios;
+    }
+
+    /**
+     * Referencias (REF-04) de unos opcionales; el `codigo` es interno y no se enseña.
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function referencias(array $ids): array
+    {
+        return $ids === [] ? [] : array_map('strval', array_column($this->rows(
+            'SELECT id, referencia FROM catalogo_opcionales WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')'), 'referencia', 'id'));
+    }
+
+    /** Cambia la referencia del opcional (REF-04). Es suya: vale en todos los artículos, y las reglas no se enteran. */
+    private function cambiar_referencia(int $id, string $nueva): void
+    {
+        $nueva = ReferenciasMigration::referenciaSinEscapar($nueva);
+        if ($nueva === '' || mb_strlen($nueva) > 18) {
+            throw new \RuntimeException('La referencia «' . $nueva . '» no es válida: debe tener entre 1 y 18 caracteres. No se ha cambiado nada.');
+        }
+        foreach ($this->rows('SELECT id, nombre FROM catalogo_opcionales WHERE referencia = ' . $this->str($nueva)) as $otro) {
+            if ((int) $otro['id'] !== $id) {
+                throw new \RuntimeException('La referencia «' . $nueva . '» ya es de «' . self::texto($otro['nombre']) . '». No se ha cambiado nada.');
+            }
+        }
+        $this->exec('UPDATE catalogo_opcionales SET referencia = ' . $this->str($nueva) . ' WHERE id = ' . $id);
     }
 
     /**

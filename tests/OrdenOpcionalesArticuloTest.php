@@ -24,7 +24,7 @@ final class OrdenOpcionalesSqlite
             'catalogo_configurador_grupos (id_configurador, id_grupo, orden)',
             'catalogo_configurador_opcionales (id INTEGER PRIMARY KEY, id_configurador, id_opcional, obligatorio, orden)',
             'catalogo_opcional_grupos (id INTEGER PRIMARY KEY, codigo_externo, activo DEFAULT 1, exclusivo DEFAULT 1)',
-            'catalogo_opcionales (id INTEGER PRIMARY KEY, codigo, nombre)',
+            'catalogo_opcionales (id INTEGER PRIMARY KEY, codigo, nombre, referencia UNIQUE)',
             'catalogo_flujos (id INTEGER PRIMARY KEY, codigo UNIQUE, nombre, descripcion, activo, prioridad)',
             'catalogo_flujo_acciones (id INTEGER PRIMARY KEY, id_flujo, accion, sujeto_tipo, sujeto_codigo)',
             'catalogo_flujo_condiciones (id_flujo)',
@@ -105,7 +105,7 @@ final class OrdenOpcionalesArticuloTest extends TestCase
             'catalogo_configurador_opcionales VALUES (1, 1, 4, 0, 30)',
             "catalogo_opcional_grupos VALUES (10, 'COLOR', 1, 1), (20, 'PUERTA', 1, 1)",
             "catalogo_opcional_grupo_rel VALUES (1, 1, 10, 'ROJO', 10), (2, 2, 10, NULL, 20), (3, 3, 20, NULL, 10)",
-            "catalogo_opcionales VALUES (1, 'O1', 'Op 1'), (2, 'O2', 'Op 2'), (3, 'O3', 'Op 3'), (4, 'O4', 'Op 4')",
+            "catalogo_opcionales VALUES (1, 'O1', 'Op 1', 'R1'), (2, 'O2', 'Op 2', 'R2'), (3, 'O3', 'Op 3', 'R3'), (4, 'O4', 'Op 4', 'R4')",
         ] as $sql) {
             $this->db->pdo->exec('INSERT INTO ' . $sql);
         }
@@ -309,6 +309,23 @@ final class OrdenOpcionalesArticuloTest extends TestCase
         $r = $this->ajustar('{"exclusivos":{"10":false}}', true);
         $this->assertSame([true, true], [$r['cambios'], $r['compartido']]);
         $this->assertSame(['10|0', '20|1'], $this->db->filas('SELECT id, exclusivo FROM catalogo_opcional_grupos'));
+    }
+
+    public function test_a_reference_is_changed_without_touching_the_internal_code(): void
+    {
+        $this->assertTrue($this->ajustar('{"referencias":{"1":" R-1&gt; "}}')['cambios']);
+        $this->assertSame(['O1|R-1>'], $this->db->filas('SELECT codigo, referencia FROM catalogo_opcionales WHERE id = 1'));
+        $this->assertSame([1 => 'R-1>', 4 => 'R4'], $this->srv->referencias([1, 4]));
+    }
+
+    public function test_an_invalid_or_taken_reference_saves_nothing(): void
+    {
+        foreach (['R2' => 'ya es de «Op 2»', '' => 'no es válida', str_repeat('x', 19) => 'no es válida'] as $mala => $motivo) {
+            $r = $this->ajustar((string) json_encode(['referencias' => ['3' => 'NUEVA', '1' => (string) $mala]]));
+            $this->assertStringContainsString($motivo, $r['error']);
+            $this->assertSame(['R1', 'R2', 'R3', 'R4'], $this->db->filas('SELECT referencia FROM catalogo_opcionales ORDER BY id'));
+        }
+        $this->assertNotSame('', $this->ajustar('{"referencias":{"9":"X"}}')['error'], 'not in this article');
     }
 
     public function test_settings_for_what_the_article_no_longer_has_are_rejected(): void

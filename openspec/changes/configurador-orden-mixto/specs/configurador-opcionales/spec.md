@@ -66,6 +66,8 @@ solo tiene el artículo, en `orden` de `catalogo_articulo_opcional` y
   se guarda nada.
 - También MAY pasar un grupo de «elige uno» a «varios» o al revés. Es del grupo:
   si otros artículos lo usan MUST avisar antes.
+- También MAY cambiar la `referencia` de un opcional (REF-04: única, de 1 a 18
+  caracteres); si no es válida o es de otro, MUST NOT guardarse nada.
 
 - Test: `plugins/catalogo_core/tests/OrdenOpcionalesArticuloTest.php`
 
