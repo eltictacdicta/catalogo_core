@@ -751,6 +751,7 @@ final class Init
                 \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::quitarReferenciasDeRelleno($db);
                 // Las referencias guardadas escapadas («&gt;») vuelven a su texto real.
                 \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::desescaparReferenciasOpcionales($db);
+                \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::limpiarReferenciasConMinusculas($db);
             }
         } catch (\Throwable $e) {
             error_log('[catalogo_core] Opcional extension migration failed: ' . $e->getMessage());

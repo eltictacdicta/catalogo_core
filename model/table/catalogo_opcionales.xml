@@ -19,6 +19,11 @@
         <nulo>YES</nulo>
     </columna>
     <columna>
+        <nombre>codigo_importado</nombre>
+        <tipo>character varying(50)</tipo>
+        <nulo>YES</nulo>
+    </columna>
+    <columna>
         <nombre>nombre</nombre>
         <tipo>character varying(100)</tipo>
         <nulo>NO</nulo>

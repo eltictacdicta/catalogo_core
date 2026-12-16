@@ -179,6 +179,18 @@ final class OpcionalCsvImportServiceTest extends TestCase
         $this->assertSame(['asignar:R1:7:1', 'asignar:R1:8:1'], $gw->writes(), 'two optionals without reference do not clash');
     }
 
+    public function testAReferenceWithDigitsAndLowercaseIsDiscarded(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC7', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+        $r = $this->importar($gw, "SKU1,7,220V/1ph,Uno,,,fixed,5,1,\nSKU1,,230V/1ph,Dos,,,fixed,5,1,\n");
+
+        $this->assertSame(['asignar:R1:7:1'], $gw->writes(), 'with id it keeps its reference; without id the row is rejected');
+        $this->assertCount(1, $r->errores);
+        $this->assertCount(1, $r->avisos);
+    }
+
     public function testEmptyMaxDefaultsToOne(): void
     {
         $gw = new FakeOpcionalCsvGateway();
@@ -391,10 +403,10 @@ final class OpcionalCsvImportServiceTest extends TestCase
     public function testWithoutIdAnExistingReferenceIsRejected(): void
     {
         $gw = new FakeOpcionalCsvGateway();
-        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'X1', 'nombre' => 'Uno', 'idiomas' => [],
+        $gw->opcionales['ROBLE'] = ['id' => 7, 'codigo' => 'OPC0007', 'referencia' => 'ROBLE', 'nombre' => 'Uno', 'idiomas' => [],
             'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
 
-        $r = $this->importar($gw, "SKU1,,x1,Uno,One,Un,fixed,5,1,\n");
+        $r = $this->importar($gw, "SKU1,,Roble,Uno,One,Un,fixed,5,1,\n");
 
         $this->assertSame([], $gw->writes());
         $this->assertStringContainsString('indica su id', $r->errores[0]['mensaje']);

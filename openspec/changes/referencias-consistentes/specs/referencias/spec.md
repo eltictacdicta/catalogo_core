@@ -90,3 +90,20 @@ repetidas MUST quedar en el informe de auditoría y la restricción de unicidad
 correspondiente MUST activarse solo cuando no quede ninguna. MUST ser idempotente.
 
 - Test: `plugins/catalogo_core/tests/Services/ReferenciasMigrationTest.php` + ensayo en copia de la base de ddev
+
+### Requirement: REF-07 — Un texto no es una referencia de opcional
+
+Un código con cifras y alguna letra minúscula («220V/1ph/60Hz») MUST NOT guardarse
+como referencia de un opcional al importar (Excel, JSON, CSV, SAP); la «x» entre
+cifras pasa a «X» («4600x0018» → «4600X0018»). Lo escrito a mano no se limita.
+Decisión del usuario, 2026-12-16; los códigos de solo letras no se tocan.
+
+- El código descartado SHOULD quedar en `codigo_importado` (interno, no se enseña) y
+  el Excel MUST reconocer por él el opcional al reimportarlo, aunque cambie el precio.
+- CSV: sin `id_opcional` la fila se rechaza; con él se avisa y conserva la que tenía.
+- Al actualizar, las referencias ya guardadas que no valen MUST quitarse **una sola
+  vez** por instalación. Si otro opcional tiene el mismo nombre, el código se añade
+  al nombre y a sus traducciones para distinguirlos.
+
+- Test: `plugins/catalogo_core/tests/Services/ReferenciaOpcionalTest.php`,
+  `plugins/tarifario/tests/Integration/OpcionalExcelReferenciaInvalidaTest.php`

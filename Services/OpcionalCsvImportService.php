@@ -18,6 +18,7 @@ declare(strict_types=1);
 namespace FSFramework\Plugins\catalogo_core\Services;
 
 require_once __DIR__ . '/ImportacionIdReferencia.php';
+require_once __DIR__ . '/ReferenciaOpcional.php';
 
 /**
  * Importación del CSV `opcionales_import_v2`.
@@ -207,6 +208,18 @@ class OpcionalCsvImportService
 
             return;
         }
+
+        // REF-07: un código con cifras y minúsculas no es una referencia.
+        $limpia = ReferenciaOpcional::limpiar($codigo);
+        if ($codigo !== '' && $limpia === null) {
+            if ($idOpcional === '') {
+                $fail('referencia_opcional no válida: lleva números y minúsculas.');
+
+                return;
+            }
+            $r->addAviso($line, $sku, $codigo, 'Referencia descartada: lleva números y minúsculas. El opcional conserva la que tenía.');
+        }
+        $codigo = (string) $limpia;
 
         // Un mismo opcional lleva siempre el mismo par id + referencia en todo el fichero.
         $refKey = mb_strtolower($codigo);

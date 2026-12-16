@@ -167,6 +167,82 @@ final class ReferenciasMigration
         }
     }
 
+    /** Marca en fs_vars: la limpieza de REF-07 se hace una sola vez por instalación. */
+    private const LIMPIEZA_MINUSCULAS = 'opcionales_ref_minusculas';
+
+    /**
+     * REF-07: quita una vez las referencias que son un texto (cifras y minúsculas) y
+     * las conserva en `codigo_importado`. Una sola vez, para no borrar después lo que
+     * alguien escriba a mano. Todo o nada: si falla, se reintenta.
+     */
+    public static function limpiarReferenciasConMinusculas(\fs_db2 $db): void
+    {
+        if (!self::columnaExiste($db, 'catalogo_opcionales', 'referencia')) {
+            return;
+        }
+        if (!self::columnaExiste($db, 'catalogo_opcionales', 'codigo_importado')) {
+            if (!$db->exec('ALTER TABLE catalogo_opcionales ADD COLUMN codigo_importado VARCHAR(50) NULL;')) {
+                error_log('[catalogo_core] No se pudo añadir catalogo_opcionales.codigo_importado');
+
+                return;
+            }
+            self::invalidarCache('catalogo_opcionales');
+        }
+        $vars = new \fs_var();
+        if ($vars->simple_get(self::LIMPIEZA_MINUSCULAS)) {
+            return;
+        }
+
+        require_once __DIR__ . '/ReferenciaOpcional.php';
+        $filas = $db->select('SELECT id, codigo, nombre, descripcion, referencia FROM catalogo_opcionales ORDER BY id ASC;');
+        $filas = is_array($filas) ? array_column($filas, null, 'id') : [];
+        $sentencias = [];
+        foreach (ReferenciaOpcional::plan_limpieza(array_values($filas)) as $id => $p) {
+            $sentencias[] = 'UPDATE catalogo_opcionales SET referencia = ' . $db->var2str($p['referencia'])
+                . ($p['referencia'] === null ? ', codigo_importado = ' . $db->var2str($p['anterior']) : '')
+                . self::conSufijo($db, $filas[$id], $p['sufijo']) . ' WHERE id = ' . $id . ';';
+            if ($p['sufijo'] !== '' && $db->table_exists('catalogo_opcional_idiomas')) {
+                foreach ($db->select('SELECT id, nombre, descripcion FROM catalogo_opcional_idiomas WHERE codigo = '
+                    . $db->var2str($filas[$id]['codigo']) . ';') ?: [] as $t) {
+                    $sentencias[] = 'UPDATE catalogo_opcional_idiomas SET ' . substr(self::conSufijo($db, $t, $p['sufijo']), 2)
+                        . ' WHERE id = ' . (int) $t['id'] . ';';
+                }
+            }
+        }
+
+        $db->begin_transaction();
+        foreach ($sentencias as $sql) {
+            if (!$db->exec($sql, false)) {
+                $db->rollback();
+                error_log('[catalogo_core] No se pudieron limpiar las referencias de opcionales: ' . $sql);
+
+                return;
+            }
+        }
+        $db->commit();
+        $vars->simple_save(self::LIMPIEZA_MINUSCULAS, '1');
+    }
+
+    /**
+     * `, nombre = …, descripcion = …` con el texto añadido; '' si no hay nada que añadir.
+     * La descripción solo cambia si repetía el nombre.
+     *
+     * @param array<string, mixed> $fila nombre, descripcion
+     */
+    private static function conSufijo(\fs_db2 $db, array $fila, string $sufijo): string
+    {
+        if ($sufijo === '') {
+            return '';
+        }
+        $nombre = trim((string) $fila['nombre']);
+        $sql = ', nombre = ' . $db->var2str(mb_substr($nombre, 0, 99 - mb_strlen($sufijo)) . ' ' . $sufijo);
+        if (trim((string) $fila['descripcion']) === $nombre) {
+            $sql .= ', descripcion = ' . $db->var2str($nombre . ' ' . $sufijo);
+        }
+
+        return $sql;
+    }
+
     /**
      * @param list<array<string, mixed>> $filas id, codigo, referencia
      * @return list<int> los que tienen como referencia su propio código generado
