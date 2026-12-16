@@ -329,7 +329,7 @@ final class OrdenOpcionalesArticulo
                 $this->poner_rangos($referencia, $bloques, $ajuste['rangos'], $cfg);
             }
             foreach ($ajuste['referencias'] as $id => $nueva) {
-                $this->cambiar_referencia($id, $nueva);
+                $this->escribir_referencia($id, $nueva);
             }
             if ($ajuste['visibles'] !== []) {
                 $this->poner_visibles($referencia, $bloques, $ajuste['visibles'], $evaluar);
@@ -594,8 +594,29 @@ final class OrdenOpcionalesArticulo
             'SELECT id, referencia FROM catalogo_opcionales WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')'), 'referencia', 'id'));
     }
 
-    /** Cambia la referencia del opcional (REF-04), o la quita si llega vacía. Es suya: vale en todos los artículos, y las reglas no se enteran. */
-    private function cambiar_referencia(int $id, string $nueva): void
+    /**
+     * Cambia la referencia del opcional (REF-04), o la quita si llega vacía. Es
+     * suya: vale en todos los artículos, y las reglas no se enteran.
+     *
+     * @throws \RuntimeException con el motivo, sin haber cambiado nada
+     */
+    public function cambiar_referencia(int $id, string $nueva): void
+    {
+        if (!$this->db->begin_transaction()) {
+            throw new \RuntimeException('No se pudo guardar la referencia. No se ha cambiado nada.');
+        }
+        try {
+            $this->escribir_referencia($id, $nueva);
+            if (!$this->db->commit()) {
+                throw new \RuntimeException('No se pudo guardar la referencia. No se ha cambiado nada.');
+            }
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+    }
+
+    private function escribir_referencia(int $id, string $nueva): void
     {
         $nueva = ReferenciasMigration::referenciaSinEscapar($nueva);
         if (mb_strlen($nueva) > 18) {

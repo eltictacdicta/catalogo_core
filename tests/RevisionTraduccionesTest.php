@@ -217,4 +217,21 @@ class RevisionTraduccionesTest extends TestCase
         $this->assertSame(['grupos|C_COLOR', 'grupos|C_OTRO'], array_column($segunda['filas'], 'id'));
         $this->assertSame(['', null, 2], [$segunda['anterior'], $segunda['siguiente'], $segunda['desde']]);
     }
+
+    public function test_one_text_can_be_reviewed_where_it_is_edited(): void
+    {
+        $this->importar(['grupos|C_COLOR' => 'Couleur', 'grupos|C_PUERTA' => 'Portes']);
+        $this->assertSame(['grupos' => ['C_COLOR' => true, 'C_PUERTA' => true]], $this->servicio->claves_pendientes('fr_FR'));
+
+        $propuestas = $this->servicio->propuestas('grupos', 'C_PUERTA');
+        $this->assertSame(['fr_FR'], array_keys($propuestas));
+        $this->assertSame(['Portes', 'Porte'], [$propuestas['fr_FR']['propuesta'], $propuestas['fr_FR']['actual']]);
+        $this->assertSame([], $this->servicio->propuestas('grupos', 'C_OTRO'));
+
+        $this->assertTrue($this->servicio->marcar_validada('fr_FR', 'grupos', 'C_PUERTA'));
+        $this->assertFalse($this->servicio->marcar_validada('fr_FR', 'grupos', 'C_OTRO'), 'nothing imported for it');
+        $this->assertSame([], $this->servicio->propuestas('grupos', 'C_PUERTA'));
+        $this->assertSame(['grupos' => ['C_COLOR' => true]], $this->servicio->claves_pendientes('fr_FR'));
+        $this->assertSame('Porte', $this->catalogo->textos['grupos']['C_PUERTA'][1], 'the caller owns the text');
+    }
 }

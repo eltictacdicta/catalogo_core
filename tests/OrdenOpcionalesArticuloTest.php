@@ -320,6 +320,20 @@ final class OrdenOpcionalesArticuloTest extends TestCase
         $this->assertSame(['1|-', '3|-'], $this->db->filas('SELECT id, referencia FROM catalogo_opcionales WHERE referencia IS NULL'));
     }
 
+    public function test_a_reference_changed_on_its_own_is_committed(): void
+    {
+        $this->srv->cambiar_referencia(1, '');
+        $this->assertFalse($this->db->pdo->inTransaction());
+        $this->assertSame(['1|-'], $this->db->filas('SELECT id, referencia FROM catalogo_opcionales WHERE referencia IS NULL'));
+        try {
+            $this->srv->cambiar_referencia(1, 'R2');
+            $this->fail('R2 is taken');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('ya es de «Op 2»', $e->getMessage());
+        }
+        $this->assertFalse($this->db->pdo->inTransaction());
+    }
+
     public function test_an_invalid_or_taken_reference_saves_nothing(): void
     {
         foreach (['R2' => 'ya es de «Op 2»', str_repeat('x', 19) => 'no es válida'] as $mala => $motivo) {

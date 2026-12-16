@@ -177,6 +177,21 @@ class RevisionTraducciones
         return $revision->save() ? '' : 'guardar';
     }
 
+    /**
+     * Da por revisada una traducción cuyo texto ya ha guardado quien llama
+     * (un editor con sus propias reglas).
+     */
+    public function marcar_validada(string $idioma, string $tipo, string $clave): bool
+    {
+        $revision = $this->revision($idioma, $tipo, $clave);
+        if ($revision === null) {
+            return false;
+        }
+        $revision->estado = catalogo_traduccion_revision::VALIDADA;
+
+        return (bool) $revision->save();
+    }
+
     /** Rechaza una traducción que aún no se ha validado: el catálogo no cambia. */
     public function descartar(string $idioma, string $tipo, string $clave): bool
     {
@@ -192,6 +207,44 @@ class RevisionTraducciones
     public function descartar_pendientes(string $idioma): bool
     {
         return $this->revisiones->descartar_pendientes($idioma);
+    }
+
+    /**
+     * Lo que un texto tiene por revisar en cada idioma, para validarlo donde se edita.
+     *
+     * @return array<string, array<string, mixed>> idioma => fila, como una()
+     */
+    public function propuestas(string $tipo, string $clave): array
+    {
+        $propuestas = [];
+        foreach (array_keys($this->catalogo->idiomas()) as $idioma) {
+            $fila = $this->una((string) $idioma, $tipo, $clave);
+            if ($fila !== null && $fila['estado'] === catalogo_traduccion_revision::PENDIENTE) {
+                $propuestas[(string) $idioma] = $fila;
+            }
+        }
+
+        return $propuestas;
+    }
+
+    /**
+     * Claves con algo por revisar, sin leer los textos: para señalarlas en una
+     * lista. Puede incluir claves que ya no están en el catálogo (pendientes() no).
+     *
+     * @return array<string, array<string, true>> tipo => clave => true
+     */
+    public function claves_pendientes(string $idioma): array
+    {
+        $claves = [];
+        foreach ($this->revisiones->all_from_idioma($idioma) as $tipo => $revisiones) {
+            foreach ($revisiones as $clave => $revision) {
+                if ($revision->estado === catalogo_traduccion_revision::PENDIENTE) {
+                    $claves[$tipo][$clave] = true;
+                }
+            }
+        }
+
+        return $claves;
     }
 
     /** @return array<string, list<string>> tipo => claves con una traducción por revisar */
