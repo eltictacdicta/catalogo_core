@@ -230,9 +230,12 @@ class familia extends \fs_model
 
         $sql = "DELETE FROM " . $this->table_name . self::PK_WHERE . $this->var2str($this->codfamilia) . ";"
             . " " . self::SQL_UPDATE . $this->table_name . " SET madre = " . $this->var2str($this->madre)
-            . " WHERE madre = " . $this->var2str($this->codfamilia) . ";";
+            . " WHERE madre = " . $this->var2str($this->codfamilia) . ";"
+            . $this->sql_delete_sin_clave_foranea();
 
-        if (!$this->db->exec($sql)) {
+        // Son varias sentencias: sin $batch el motor las rechaza y no borra nada.
+        // Van en una transacción: o se borra todo, o nada.
+        if (!$this->db->exec($sql, true, [], true)) {
             return false;
         }
 
@@ -241,6 +244,49 @@ class familia extends \fs_model
         $this->deleteFlujoAssignments();
 
         return true;
+    }
+
+    /**
+     * Qué impide borrar la familia del catálogo, o '' si nada la usa. Las
+     * claves foráneas no avisan: dejarían los artículos sin familia.
+     */
+    public function motivo_no_borrable(): string
+    {
+        $usos = [
+            'subfamilias' => [['familias', 'madre'], ['tarif_tarifa_familia', 'madre'], ['catalogo_familia_estructura', 'madre']],
+            'articulos' => [['articulos', 'codfamilia'], ['tarif_tarifa_articulo', 'codfamilia'], ['catalogo_articulo_familia_estructura', 'codfamilia']],
+            'tarifas' => [['tarif_tarifa_familia', 'codfamilia'], ['catalogo_familia_estructura', 'codfamilia']],
+        ];
+        foreach ($usos as $motivo => $columnas) {
+            foreach ($columnas as [$tabla, $columna]) {
+                if (
+                    $this->db->table_exists($tabla)
+                    && $this->db->select_limit("SELECT $columna FROM $tabla WHERE $columna = " . $this->var2str($this->codfamilia), 1, 0)
+                ) {
+                    return $motivo;
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /** Borra las filas de la familia en tablas sin clave foránea, que quedarían huérfanas. */
+    private function sql_delete_sin_clave_foranea(): string
+    {
+        $cod = $this->var2str($this->codfamilia);
+        $restos = [
+            'tarif_tarifa_etiqueta_familia' => "codfamilia = $cod",
+            'catalogo_traduccion_revisiones' => "tipo = 'familias' AND clave = $cod",
+        ];
+        $sql = '';
+        foreach ($restos as $tabla => $donde) {
+            if ($this->db->table_exists($tabla)) {
+                $sql .= " DELETE FROM $tabla WHERE $donde;";
+            }
+        }
+
+        return $sql;
     }
 
     /**

@@ -33,6 +33,88 @@ class FamiliaModelTest extends TestCase
         require_once FS_FOLDER . '/plugins/catalogo_core/model/core/familia.php';
     }
 
+    /** @param list<string> $conFilas "tabla.columna" con alguna fila de la familia */
+    private function familiaConUsos(array $conFilas): object
+    {
+        $db = new class($conFilas) {
+            /** @var list<string> */
+            public array $ejecutado = [];
+
+            public function __construct(private array $conFilas)
+            {
+            }
+
+            public function table_exists($tabla): bool
+            {
+                return true;
+            }
+
+            public function var2str($valor): string
+            {
+                return $valor === null ? 'NULL' : "'" . $valor . "'";
+            }
+
+            public function select_limit($sql, $limit, $offset): array
+            {
+                preg_match('/FROM (\w+) WHERE (\w+) =/', $sql, $m);
+
+                return in_array($m[1] . '.' . $m[2], $this->conFilas, true) ? [['x' => 1]] : [];
+            }
+
+            /** Como fs_db2: sin $batch rechaza más de una sentencia. */
+            public function exec($sql, $transaction = null, $params = [], $batch = false): bool
+            {
+                $this->ejecutado[] = $sql;
+
+                return $batch || substr_count(rtrim($sql, '; '), ';') === 0;
+            }
+        };
+
+        return new class($db) extends \FSFramework\model\familia {
+            public function __construct(public $db)
+            {
+                $this->table_name = 'familias';
+                $this->codfamilia = 'FAM1';
+                $this->cache = new class {
+                    public function delete($clave): bool
+                    {
+                        return true;
+                    }
+                };
+            }
+
+            protected function flujo_familia_model()
+            {
+                return new class {
+                    public function delete_all_from_familia(string $cod): bool
+                    {
+                        return true;
+                    }
+                };
+            }
+        };
+    }
+
+    public function testMotivoNoBorrable(): void
+    {
+        $this->assertSame('', $this->familiaConUsos([])->motivo_no_borrable());
+        $this->assertSame('subfamilias', $this->familiaConUsos(['familias.madre'])->motivo_no_borrable());
+        $this->assertSame('articulos', $this->familiaConUsos(['articulos.codfamilia'])->motivo_no_borrable());
+        $this->assertSame('articulos', $this->familiaConUsos(['tarif_tarifa_articulo.codfamilia'])->motivo_no_borrable());
+        $this->assertSame('tarifas', $this->familiaConUsos(['tarif_tarifa_familia.codfamilia'])->motivo_no_borrable());
+    }
+
+    public function testDeleteLimpiaLasTablasSinClaveForanea(): void
+    {
+        $familia = $this->familiaConUsos([]);
+
+        $this->assertTrue($familia->delete());
+        $this->assertCount(1, $familia->db->ejecutado, 'una sola transacción: o se borra todo, o nada');
+        $this->assertStringContainsString("DELETE FROM familias", $familia->db->ejecutado[0]);
+        $this->assertStringContainsString("DELETE FROM tarif_tarifa_etiqueta_familia WHERE codfamilia = 'FAM1';", $familia->db->ejecutado[0]);
+        $this->assertStringContainsString("DELETE FROM catalogo_traduccion_revisiones WHERE tipo = 'familias' AND clave = 'FAM1';", $familia->db->ejecutado[0]);
+    }
+
     public function testConstructorHydratesFromArray(): void
     {
         $model = new \FSFramework\model\familia([

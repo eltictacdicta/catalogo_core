@@ -1,0 +1,38 @@
+{#
+ # Familias del catálogo que no están en la tarifa o lista en contexto, con su
+ # borrado definitivo. Se recarga sola al añadir o quitar familias del árbol.
+ #}
+{% set url = fsc.url() ~ '&' ~ fsc.source_query() %}
+<div id="familias-sin-usar" hx-get="{{ url }}&action=sin_usar"
+     hx-trigger="fs:familias-changed from:document" hx-swap="outerHTML">
+   {% if fsc.familias_disponibles %}
+   <details class="panel panel-default"{% if fsc.familias_disponibles|length <= 20 %} open{% endif %}>
+      <summary class="panel-heading">
+         {{ trans('catalogo-familias-sin-usar') }} <span class="badge">{{ fsc.familias_disponibles|length }}</span>
+      </summary>
+      <div class="panel-body text-muted">{{ trans('catalogo-familias-sin-usar-ayuda') }}</div>
+      <table class="table table-condensed">
+         {% for familia in fsc.familias_disponibles %}
+         {# La descripción se guarda escapada (no_html): se decodifica y Twig la vuelve a escapar. #}
+         {% set nombre = familia.descripcion|replace({'&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&'}) %}
+         <tr>
+            <td><a href="{{ familia.url() }}">{{ nombre }}</a> <small class="text-muted">({{ familia.codfamilia }})</small></td>
+            <td class="text-right">
+               {% if fsc.allow_delete %}
+               <form method="post" hx-post="{{ url }}&action=delete_catalogo"
+                     hx-confirm="{{ trans('catalogo-familia-borrar-confirmar', {'%familia%': nombre}) }}"
+                     hx-target="#familias-sin-usar" hx-swap="outerHTML" data-fs-csrf-strip>
+                  {{ csrf_field() }}
+                  <input type="hidden" name="codfamilia" value="{{ familia.codfamilia }}">
+                  <button type="submit" class="btn btn-xs btn-danger">
+                     <i class="fa fa-trash" aria-hidden="true"></i> {{ trans('catalogo-familia-borrar') }}
+                  </button>
+               </form>
+               {% endif %}
+            </td>
+         </tr>
+         {% endfor %}
+      </table>
+   </details>
+   {% endif %}
+</div>

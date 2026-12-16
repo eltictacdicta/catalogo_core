@@ -95,6 +95,9 @@ final class TarifarioCouplingAuditTest extends TestCase
         // "Eliminar todos los opcionales" empties the legacy dependent table
         // tarif_tarifa_articulo_opcional (DELETE only, never a read).
         '/model/core/catalogo_opcional.php',
+        // Guard before deleting a family for good: a tariff still using it,
+        // which has no foreign key for its articles, must block the delete.
+        '/model/core/familia.php',
     ];
 
     #[Test]

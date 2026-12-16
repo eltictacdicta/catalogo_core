@@ -26,6 +26,7 @@ require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
 use FSFramework\Controller\PageController;
+use FSFramework\Translation\FSTranslator;
 use Symfony\Component\HttpFoundation\Request;
 
 class VentasFamilia extends PageController
@@ -146,6 +147,12 @@ class VentasFamilia extends PageController
 
         if (!$fam) {
             $this->new_error_msg('¡Familia no encontrada!');
+            return;
+        }
+
+        $motivo = $fam->motivo_no_borrable();
+        if ($motivo !== '') {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-no-borrable-' . $motivo));
             return;
         }
 

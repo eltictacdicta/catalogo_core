@@ -33,6 +33,7 @@ use FSFramework\Plugins\catalogo_core\Services\CatalogoOptions;
 use FSFramework\Plugins\catalogo_core\Services\FamiliaEstructuraStore;
 use FSFramework\Plugins\catalogo_core\Services\FamiliaTreeGuard;
 use FSFramework\Plugins\catalogo_core\Services\TarifaFamiliaReorder;
+use FSFramework\Translation\FSTranslator;
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -588,6 +589,12 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
                 break;
             case 'delete':
                 $this->delete_familia();
+                break;
+            case 'sin_usar':
+                $this->render_sin_usar();
+                break;
+            case 'delete_catalogo':
+                $this->delete_familia_catalogo();
                 break;
             default:
                 $this->noContentWithFlash();
@@ -1389,7 +1396,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
             $this->new_message('Familia añadida a la tarifa correctamente.');
             if ($this->requireHtmx()) {
                 $this->load_familias_tree();
-                $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => []]]);
+                $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => [], 'fs:familias-changed' => true]]);
             } else {
                 header('Location: ' . $this->listUrl());
                 exit;
@@ -1482,7 +1489,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         $this->new_message('Familia añadida a la lista correctamente.');
         if ($this->requireHtmx()) {
             $this->load_familias_tree();
-            $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => []]]);
+            $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => [], 'fs:familias-changed' => true]]);
         } else {
             header('Location: ' . $this->listUrl());
             exit;
@@ -1588,9 +1595,9 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
             }
 
             if ($fam->delete()) {
-                $this->new_message('Familia eliminada de la tarifa correctamente.');
+                $this->new_message(FSTranslator::trans('catalogo-familia-quitada-tarifa'));
                 $this->load_familias_tree();
-                $this->renderTbodyFragment($this->get_familias_flat());
+                $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:familias-changed' => true]]);
             } else {
                 $this->new_error_msg('Error al eliminar la familia.');
                 $this->noContentWithFlash();
@@ -1641,9 +1648,54 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         }
 
         $this->estructura_por_familia = [];
-        $this->new_message('Familia eliminada de la lista correctamente.');
+        $this->new_message(FSTranslator::trans('catalogo-familia-quitada-lista'));
         $this->load_familias_tree();
-        $this->renderTbodyFragment($this->get_familias_flat());
+        $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:familias-changed' => true]]);
+    }
+
+    /**
+     * Borra del catálogo una familia que nada usa. Quitarla de la tarifa
+     * (delete_familia) la deja en `familias`.
+     */
+    private function delete_familia_catalogo(): void
+    {
+        if (!$this->getRequest()->isMethod('POST') || !$this->isCsrfValid()) {
+            $this->noContentWithFlash();
+
+            return;
+        }
+        if (!$this->allow_delete) {
+            $this->new_error_msg('No tienes permiso para eliminar en esta página.');
+            $this->noContentWithFlash();
+
+            return;
+        }
+
+        require_once 'plugins/catalogo_core/model/core/familia.php';
+        $familia = (new \familia())->get((string) $this->getRequest()->request->get('codfamilia', ''));
+        $motivo = $familia ? $familia->motivo_no_borrable() : 'inexistente';
+        if ($motivo !== '') {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-no-borrable-' . $motivo));
+            $this->noContentWithFlash();
+
+            return;
+        }
+        if (!$familia->delete()) {
+            $this->new_error_msg('Error al eliminar la familia.');
+            $this->noContentWithFlash();
+
+            return;
+        }
+
+        $this->new_message(FSTranslator::trans('catalogo-familia-borrada', ['%familia%' => fs_fix_html($familia->descripcion)]));
+        $this->render_sin_usar();
+    }
+
+    /** Panel de familias del catálogo que no están en la tarifa o lista en contexto. */
+    private function render_sin_usar(): void
+    {
+        $this->load_familias_disponibles();
+        $this->renderFragment('partials/familias/sin_usar.html.twig', [], ['flash' => $this->flashPayload()]);
     }
 
     // ------------------------------------------------------------------

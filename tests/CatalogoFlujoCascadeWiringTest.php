@@ -132,6 +132,11 @@ final class CascadeWiringFakeDb
 
         return "'" . addslashes((string) $val) . "'";
     }
+
+    public function table_exists($name, $list = false): bool
+    {
+        return false;
+    }
 }
 
 /**
