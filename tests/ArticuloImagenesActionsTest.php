@@ -123,6 +123,21 @@ final class ArticuloImagenesActionsTest extends TestCase
         $this->assertSame(['total_images' => 0, 'has_manifest' => false], ArticuloImagenesImportService::resumenZip($this->tmp . '/no-existe.zip'));
     }
 
+    public function test_the_summary_announces_only_a_manifest_the_import_will_use(): void
+    {
+        foreach (['copia/manifest.json' => true, 'manifest.json' => true] as $nombre => $esperado) {
+            foreach (['{"images":[{"nombre_archivo":"A1.jpg","referencia":"X"}]}' => $esperado, 'roto' => false] as $contenido => $tiene) {
+                $ruta = $this->tmp . '/m.zip';
+                $zip = new \ZipArchive();
+                $zip->open($ruta, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+                $zip->addFromString('copia/A1.jpg', 'x');
+                $zip->addFromString($nombre, (string) $contenido);
+                $zip->close();
+                $this->assertSame(['total_images' => 1, 'has_manifest' => $tiene], ArticuloImagenesImportService::resumenZip($ruta), $nombre . ' ' . $contenido);
+            }
+        }
+    }
+
     public function test_the_list_offers_each_part_to_who_can_use_it(): void
     {
         $vista = (string) file_get_contents(FS_FOLDER . '/plugins/catalogo_core/View/ventas_articulos.html.twig');

@@ -40,6 +40,9 @@ final class ArticuloImagenesImportService
     /** Máximo de detalles por fichero en la respuesta del ZIP. */
     private const MAX_DETALLES = 100;
 
+    /** Tamaño máximo, ya descomprimido, de cada fichero del ZIP: se lee entero en memoria. */
+    private const MAX_FICHERO = 64 * 1048576;
+
     /**
      * Comprueba, solo por el nombre, qué imágenes se pueden importar.
      *
@@ -139,12 +142,9 @@ final class ArticuloImagenesImportService
         $has_manifest = false;
 
         if ($zip->open($zipPath) === true) {
+            $has_manifest = self::leerManifest($zip) !== null;
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $name = (string) $zip->getNameIndex($i);
-                if (basename($name) === 'manifest.json') {
-                    $has_manifest = true;
-                    continue;
-                }
                 $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
                 if (in_array($ext, self::EXTENSIONES, true) && !str_starts_with(basename($name), '.')) {
                     $image_count++;
@@ -176,6 +176,7 @@ final class ArticuloImagenesImportService
         tarif_articulo_imagen::ensure_images_dir();
         $images_dir = tarif_articulo_imagen::get_images_path();
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $tenia = [];
 
         $stats = [
             'total' => 0,
@@ -219,9 +220,17 @@ final class ArticuloImagenesImportService
                 continue;
             }
 
-            if ($omitirConImagen && $imagen_model->count_from_articulo($referencia) > 0) {
+            // Cuentan las que tenía al empezar, no las que acaba de traer este ZIP.
+            $tenia[$referencia] ??= $imagen_model->count_from_articulo($referencia) > 0;
+            if ($omitirConImagen && $tenia[$referencia]) {
                 $stats['skipped_existing']++;
                 $stats['details'][] = ['file' => $basename, 'status' => 'skipped', 'reason' => 'Ya tiene imagen'];
+                continue;
+            }
+
+            if ((int) ($zip->statIndex($i)['size'] ?? 0) > self::MAX_FICHERO) {
+                $stats['skipped_invalid']++;
+                $stats['details'][] = ['file' => $basename, 'status' => 'skipped', 'reason' => 'Pesa más de ' . (self::MAX_FICHERO / 1048576) . ' MB'];
                 continue;
             }
 
@@ -287,20 +296,26 @@ final class ArticuloImagenesImportService
         ];
     }
 
+    private static function indiceManifest(\ZipArchive $zip): ?int
+    {
+        $indice = $zip->locateName('manifest.json');
+        $indice = $indice !== false ? $indice : $zip->locateName('manifest.json', \ZipArchive::FL_NODIR);
+
+        return $indice !== false ? $indice : null;
+    }
+
     /**
-     * manifest.json (en la raíz o en images/) indexado por nombre de fichero.
+     * manifest.json (en cualquier carpeta del ZIP) indexado por nombre de fichero.
      *
      * @return array<string, array<string, mixed>>|null
      */
     private static function leerManifest(\ZipArchive $zip): ?array
     {
-        $contenido = $zip->getFromName('manifest.json');
-        if ($contenido === false) {
-            $contenido = $zip->getFromName('images/manifest.json');
-        }
-        if ($contenido === false) {
+        $indice = self::indiceManifest($zip);
+        if ($indice === null || (int) ($zip->statIndex($indice)['size'] ?? 0) > self::MAX_FICHERO) {
             return null;
         }
+        $contenido = (string) $zip->getFromIndex($indice);
 
         $datos = json_decode($contenido, true);
         if (!$datos || !isset($datos['images']) || !is_array($datos['images'])) {

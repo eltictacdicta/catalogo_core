@@ -213,15 +213,16 @@ final class OrdenOpcionalesArticulo
             if ($plan['arriba']) {
                 $this->ordenar_arriba($referencia, $enviado, $cfg, $gruposCfg);
             }
-        } catch (\RuntimeException $e) {
+            if (!$this->db->commit()) {
+                throw new \RuntimeException('No se pudo guardar el orden.');
+            }
+        } catch (\Throwable $e) {
             $this->db->rollback();
+            if (!$e instanceof \RuntimeException) {
+                error_log('[catalogo_core] ordenar opcionales: ' . $e->getMessage());
+            }
 
-            return ['error' => $e->getMessage()] + $resultado;
-        }
-        if (!$this->db->commit()) {
-            $this->db->rollback();
-
-            return ['error' => 'No se pudo guardar el orden.'] + $resultado;
+            return ['error' => $e instanceof \RuntimeException ? $e->getMessage() : 'No se pudo guardar el orden. No se ha cambiado nada.'] + $resultado;
         }
 
         return ['cambios' => true] + $resultado;
@@ -441,7 +442,8 @@ final class OrdenOpcionalesArticulo
             . ' WHERE c.activo = TRUE AND ac.id_configurador IN (';
         $consultas = [];
         if ($grupos !== []) {
-            $in = implode(',', array_map('intval', $grupos));
+            // Un grupo inactivo no llega a ningún artículo (igual que ConfiguradorLoader).
+            $in = 'SELECT id FROM catalogo_opcional_grupos WHERE activo = TRUE AND id IN (' . implode(',', array_map('intval', $grupos)) . ')';
             $consultas[] = 'SELECT referencia FROM catalogo_articulo_opcional_grupo WHERE id_grupo IN (' . $in . ')';
             $consultas[] = $porCfg . 'SELECT id_configurador FROM catalogo_configurador_grupos WHERE id_grupo IN (' . $in . '))';
         }

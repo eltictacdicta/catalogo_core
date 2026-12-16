@@ -48,6 +48,9 @@ final class ArticuloImagenesActions
     /** Tamaño máximo del ZIP en MB. */
     private const MAX_ZIP = 2048;
 
+    /** Segundos que se guarda un ZIP subido y sin importar. */
+    private const CADUCA = 86400;
+
     /** @param \Closure(string): bool $tokenValido comprueba el token CSRF */
     public function __construct(
         private object $db,
@@ -113,15 +116,24 @@ final class ArticuloImagenesActions
     private function recibirTrozo(): array
     {
         require_once FS_FOLDER . '/base/fs_chunked_upload.php';
-        $subida = new \fs_chunked_upload(sys_get_temp_dir() . '/articulos_imagenes_zip/', ['zip'], self::MAX_ZIP);
+        $carpeta = sys_get_temp_dir() . '/articulos_imagenes_zip/';
+        // Los que se subieron y no se llegaron a importar.
+        foreach (glob($carpeta . '*.zip') ?: [] as $viejo) {
+            if (time() - (int) filemtime($viejo) > self::CADUCA) {
+                @unlink($viejo);
+            }
+        }
+        $subida = new \fs_chunked_upload($carpeta, ['zip'], self::MAX_ZIP);
         $r = $subida->handle_chunk();
         if (empty($r['complete']) || empty($r['file_path'])) {
             return $r;
         }
         $this->sesion();
-        $_SESSION[self::SESION_ZIP] = (string) $r['file_path'];
+        // Cada ZIP con su id: el que se importa es el que se vio, aunque se suba otro en otra pestaña.
+        $id = bin2hex(random_bytes(8));
+        $_SESSION[self::SESION_ZIP] = [$id => (string) $r['file_path']] + (array) ($_SESSION[self::SESION_ZIP] ?? []);
 
-        return ['success' => true, 'complete' => true] + ArticuloImagenesImportService::resumenZip((string) $r['file_path']);
+        return ['success' => true, 'complete' => true, 'id' => $id] + ArticuloImagenesImportService::resumenZip((string) $r['file_path']);
     }
 
     /** @return array<string, mixed> */
@@ -130,13 +142,14 @@ final class ArticuloImagenesActions
         @ini_set('memory_limit', '512M');
         @set_time_limit(600);
         $this->sesion();
-        $ruta = (string) ($_SESSION[self::SESION_ZIP] ?? '');
+        $id = $request->request->getString('zip');
+        $ruta = (string) ($_SESSION[self::SESION_ZIP][$id] ?? '');
         if ($ruta === '' || !is_file($ruta)) {
             return ['success' => false, 'error' => 'No se encontró el archivo ZIP. Vuelve a subirlo.'];
         }
         $r = (new ArticuloImagenesImportService())->procesarZip($ruta, $this->omitir($request));
         if ($r['success']) {
-            unset($_SESSION[self::SESION_ZIP]);
+            unset($_SESSION[self::SESION_ZIP][$id]);
         }
 
         return $r;
@@ -163,7 +176,9 @@ final class ArticuloImagenesActions
             if (!is_file($carpeta . $nombre)) {
                 continue;
             }
-            $zip->addFile($carpeta . $nombre, 'images/' . $nombre);
+            if (!$zip->addFile($carpeta . $nombre, 'images/' . $nombre)) {
+                continue; // sin el fichero dentro, tampoco va al manifest: cuenta como omitida
+            }
             // Las fotos ya vienen comprimidas.
             $zip->setCompressionName('images/' . $nombre, \ZipArchive::CM_STORE);
             $imagenes[] = [
@@ -173,14 +188,14 @@ final class ArticuloImagenesActions
                 'orden' => (int) $fila['orden'],
             ];
         }
-        $zip->addFromString('manifest.json', (string) json_encode([
+        $conManifest = $zip->addFromString('manifest.json', (string) json_encode([
             'version' => '1.0',
             'exported_at' => date('Y-m-d H:i:s'),
             'total_images' => count($imagenes),
             'skipped' => count($filas) - count($imagenes),
             'images' => $imagenes,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        $cerrado = $zip->close();
+        $cerrado = $zip->close() && $conManifest;
         if ($imagenes === [] || !$cerrado) {
             @unlink($ruta);
 

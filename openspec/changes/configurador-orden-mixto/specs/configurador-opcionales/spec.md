@@ -47,19 +47,6 @@ por código o nombre, sin jQuery.
 
 - Test: `plugins/catalogo_core/tests/OpcionalesListaViewTest.php`, `plugins/catalogo_core/tests/VentasArticuloConfiguradorTabTest.php`
 
-## REMOVED Requirements
-
-### Requirement: OPG-08 — migración de sueltos agrupados
-
-`CatalogLegacyTableMigration::migrateGroupedOptionalAssignments()` se elimina:
-convertía cada suelto de un opcional agrupado en el grupo asignado al artículo
-y borraba el suelto. Contradice OPG-11 y, al correr en el chequeo de arranque
-tras la versión 1.32.0, borró 876 asignaciones reales y asignó 17.688 grupos
-«Potencia» de otros configuradores (2026-12-09). Ninguna migración MUST
-convertir ni borrar asignaciones sueltas por pertenecer a un grupo.
-
-- Test: `plugins/catalogo_core/tests/Services/CatalogLegacyTableMigrationTest.php`, `plugins/catalogo_core/tests/Integration/CatalogoOpcionalGroupMigrationTest.php`
-
 ### Requirement: CFG-36 — Ordenar y cambiar de grupo desde un artículo
 
 `OrdenOpcionalesArticulo` MUST guardar, todo o nada, el orden de grupos y sueltos
@@ -76,3 +63,16 @@ solo tiene el artículo, en `orden` de `catalogo_articulo_opcional` y
 - Una lista que no coincide con lo que hay ahora MUST rechazarse.
 
 - Test: `plugins/catalogo_core/tests/OrdenOpcionalesArticuloTest.php`
+
+## REMOVED Requirements
+
+### Requirement: OPG-08 — migración de sueltos agrupados
+
+`CatalogLegacyTableMigration::migrateGroupedOptionalAssignments()` se elimina:
+convertía cada suelto de un opcional agrupado en el grupo asignado al artículo
+y borraba el suelto. Contradice OPG-11 y, al correr en el chequeo de arranque
+tras la versión 1.32.0, borró 876 asignaciones reales y asignó 17.688 grupos
+«Potencia» de otros configuradores (2026-12-09). Ninguna migración MUST
+convertir ni borrar asignaciones sueltas por pertenecer a un grupo.
+
+- Test: `plugins/catalogo_core/tests/Services/CatalogLegacyTableMigrationTest.php`, `plugins/catalogo_core/tests/Integration/CatalogoOpcionalGroupMigrationTest.php`

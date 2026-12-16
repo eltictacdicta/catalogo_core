@@ -23,7 +23,7 @@ final class OrdenOpcionalesSqlite
             'catalogo_articulo_configurador (referencia, id_configurador)',
             'catalogo_configurador_grupos (id_configurador, id_grupo, orden)',
             'catalogo_configurador_opcionales (id INTEGER PRIMARY KEY, id_configurador, id_opcional, obligatorio, orden)',
-            'catalogo_opcional_grupos (id INTEGER PRIMARY KEY, codigo_externo)',
+            'catalogo_opcional_grupos (id INTEGER PRIMARY KEY, codigo_externo, activo DEFAULT 1)',
             'catalogo_opcional_grupo_rel (id INTEGER PRIMARY KEY, id_opcional, id_grupo, codigo_externo, orden, UNIQUE (id_opcional, id_grupo))',
             'catalogo_opcional_grupo_equivalencias (id INTEGER PRIMARY KEY, id_grupo, id_opcional, caracteristica, valor, orden)',
             'catalogo_articulo_opcional (id INTEGER PRIMARY KEY, referencia, id_opcional, obligatorio, cantidad_max, orden)',
@@ -96,7 +96,7 @@ final class OrdenOpcionalesArticuloTest extends TestCase
             "catalogo_articulo_configurador VALUES ('A', 1), ('B', 1), ('C', 2)",
             'catalogo_configurador_grupos VALUES (1, 10, 10), (1, 20, 20), (2, 10, 10)',
             'catalogo_configurador_opcionales VALUES (1, 1, 4, 0, 30)',
-            "catalogo_opcional_grupos VALUES (10, 'COLOR'), (20, 'PUERTA')",
+            "catalogo_opcional_grupos VALUES (10, 'COLOR', 1), (20, 'PUERTA', 1)",
             "catalogo_opcional_grupo_rel VALUES (1, 1, 10, 'ROJO', 10), (2, 2, 10, NULL, 20), (3, 3, 20, NULL, 10)",
         ] as $sql) {
             $this->db->pdo->exec('INSERT INTO ' . $sql);
@@ -239,6 +239,15 @@ final class OrdenOpcionalesArticuloTest extends TestCase
         $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupo_equivalencias VALUES (1, 10, 1, 'OTRA', 'X', 1)");
         $avisos = $this->guardar('[{"g":10,"o":[[2,10]]},{"g":20,"o":[[3,20],[1,10]]},{"g":0,"o":[[4,0]]}]')['confirmar'];
         $this->assertContains('«Op 1» perderá su código externo (ROJO), que es del grupo.', $avisos);
+    }
+
+    public function test_an_inactive_group_does_not_keep_the_option_in_other_articles(): void
+    {
+        $this->db->pdo->exec("INSERT INTO catalogo_opcional_grupos VALUES (30, 'VIEJO', 0)");
+        $this->db->pdo->exec('INSERT INTO catalogo_configurador_grupos VALUES (2, 30, 90)');
+        $this->db->pdo->exec('INSERT INTO catalogo_opcional_grupo_rel VALUES (90, 1, 30, NULL, 10)');
+        $json = '[{"g":10,"o":[[2,10]]},{"g":20,"o":[[3,20],[1,10]]},{"g":0,"o":[[4,0]]}]';
+        $this->assertSame(['«Op 1» dejará de salir en el producto C (configurador K2).'], $this->guardar($json)['confirmar']);
     }
 
     public function test_a_failed_write_changes_nothing(): void

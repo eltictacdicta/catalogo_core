@@ -27,6 +27,7 @@
             var subida = null;
             var turno = 0;
             var clave = 0;
+            var origen = null; // botón que abrió el modal: recupera el foco al cerrar
 
             return {
                 abierto: false,
@@ -48,6 +49,7 @@
                     this._alClic = function (evt) {
                         if (!evt.target.closest || !evt.target.closest('[data-articulos-imagenes]')) { return; }
                         evt.preventDefault();
+                        origen = evt.target.closest('[data-articulos-imagenes]');
                         self.reiniciar();
                         self.abierto = true;
                         document.body.classList.add('modal-open');
@@ -82,6 +84,7 @@
                     this.reiniciar();
                     this.abierto = false;
                     document.body.classList.remove('modal-open');
+                    if (origen) { origen.focus(); }
                 },
                 reiniciar: function () {
                     turno++;
@@ -130,6 +133,8 @@
                 validar: async function () {
                     if (this.lista.length === 0) { return; }
                     var mio = ++turno;
+                    // Hasta que conteste no se puede importar con lo de antes.
+                    this.lista.forEach(function (i) { i.valida = false; i.mensaje = 'Comprobando…'; i.clase = 'text-muted'; });
                     try {
                         var r = await this.pedir('imagenes_validar', {
                             image_names: JSON.stringify(this.lista.map(function (i) { return i.nombre; })),
@@ -223,7 +228,7 @@
                     this.tarea = 'Importando las imágenes del ZIP…';
                     this.error = '';
                     try {
-                        var s = (await this.pedir('imagenes_zip_importar', { skip_existing: this.omitir ? '1' : '0' })).stats;
+                        var s = (await this.pedir('imagenes_zip_importar', { zip: this.zip.id, skip_existing: this.omitir ? '1' : '0' })).stats;
                         this.lista = s.details.filter(function (d) { return d.status !== 'ok'; }).map(function (d) {
                             return { clave: ++clave, nombre: d.file, referencia: '', valida: false, mensaje: d.reason, clase: d.status === 'error' ? 'text-danger' : 'text-muted' };
                         });
