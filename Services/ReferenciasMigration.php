@@ -64,9 +64,8 @@ final class ReferenciasMigration
     }
 
     /**
-     * REF-04: `catalogo_opcionales.referencia` (18, obligatoria, única). Se rellena desde
-     * `tarif_opcional_ext.ref_sap` y, si falta, es demasiado larga o está repetida, desde
-     * el `codigo`. Rellena también las vacías (por si el comparador añadió la columna antes).
+     * REF-04: `catalogo_opcionales.referencia` (18, opcional, única). Se rellena desde
+     * `tarif_opcional_ext.ref_sap`; si falta, es demasiado larga o está repetida, se queda sin ella.
      */
     public static function migrarOpcionalesIfNeeded(\fs_db2 $db): void
     {
@@ -93,10 +92,10 @@ final class ReferenciasMigration
             $db->exec('UPDATE catalogo_opcionales SET referencia = ' . $db->var2str($ref) . ' WHERE id = ' . (int) $id . ';');
         }
 
+        $db->exec("UPDATE catalogo_opcionales SET referencia = NULL WHERE referencia = '';");
         $sentencias = self::postgres()
-            ? ['ALTER TABLE catalogo_opcionales ALTER COLUMN referencia SET NOT NULL;',
-                'ALTER TABLE catalogo_opcionales ADD CONSTRAINT catalogo_opcionales_referencia_unique UNIQUE (referencia);']
-            : ['ALTER TABLE catalogo_opcionales MODIFY referencia VARCHAR(18) NOT NULL, ADD UNIQUE KEY catalogo_opcionales_referencia_unique (referencia);'];
+            ? ['ALTER TABLE catalogo_opcionales ADD CONSTRAINT catalogo_opcionales_referencia_unique UNIQUE (referencia);']
+            : ['ALTER TABLE catalogo_opcionales ADD UNIQUE KEY catalogo_opcionales_referencia_unique (referencia);'];
         foreach ($sentencias as $sql) {
             if (!$db->exec($sql)) {
                 error_log('[catalogo_core] No se pudo exigir la referencia única de opcionales: ' . $sql);
@@ -107,8 +106,7 @@ final class ReferenciasMigration
 
     /**
      * Referencia inicial de cada opcional que no la tiene: su `ref_sap` si cabe y está libre,
-     * si no su `codigo` (único), y como último recurso `OPC<id>`. Sin distinguir mayúsculas,
-     * como la colación de la base.
+     * si no, ninguna. Sin distinguir mayúsculas, como la colación de la base.
      *
      * @param list<array<string, mixed>> $filas id, codigo, referencia, ref_sap (opcional)
      * @return array<int, string> id => referencia, solo las que hay que escribir
@@ -129,25 +127,61 @@ final class ReferenciasMigration
                 continue;
             }
             $id = (int) $f['id'];
-            $elegida = null;
-            foreach ([trim((string) ($f['ref_sap'] ?? '')), trim((string) $f['codigo'])] as $candidata) {
-                if ($candidata !== '' && mb_strlen($candidata) <= 18 && !isset($usadas[mb_strtolower($candidata)])) {
-                    $elegida = $candidata;
-                    break;
-                }
-            }
-            // Último recurso: OPC<id>, y OPC<id>-<n> si ya lo usa otro.
-            for ($n = 0; $elegida === null; $n++) {
-                $candidata = 'OPC' . $id . ($n > 0 ? '-' . $n : '');
-                if (!isset($usadas[mb_strtolower($candidata)])) {
-                    $elegida = $candidata;
-                }
+            $elegida = trim((string) ($f['ref_sap'] ?? ''));
+            if ($elegida === '' || mb_strlen($elegida) > 18 || isset($usadas[mb_strtolower($elegida)])) {
+                continue;
             }
             $usadas[mb_strtolower($elegida)] = true;
             $res[$id] = $elegida;
         }
 
         return $res;
+    }
+
+    /**
+     * REF-04: la referencia deja de ser obligatoria y se vacían las de relleno, las que
+     * una versión anterior copió del código generado (12 letras minúsculas o cifras). El
+     * `codigo` no se toca, así que el relleno se podría recuperar de él.
+     */
+    public static function quitarReferenciasDeRelleno(\fs_db2 $db): void
+    {
+        if (!self::columnaExiste($db, 'catalogo_opcionales', 'referencia')) {
+            return;
+        }
+        $filas = $db->select("SELECT id, codigo, referencia FROM catalogo_opcionales WHERE referencia = codigo;");
+        $ids = self::idsConRelleno(is_array($filas) ? $filas : []);
+        $obligatoria = (bool) $db->select("SELECT 1 AS n FROM information_schema.columns WHERE table_name = 'catalogo_opcionales'"
+            . " AND column_name = 'referencia' AND is_nullable = 'NO' AND table_schema = " . (self::postgres() ? 'current_schema()' : 'DATABASE()') . ';');
+        if ($obligatoria) {
+            if (!$db->exec(self::postgres()
+                ? 'ALTER TABLE catalogo_opcionales ALTER COLUMN referencia DROP NOT NULL;'
+                : 'ALTER TABLE catalogo_opcionales MODIFY referencia VARCHAR(18) NULL;')) {
+                error_log('[catalogo_core] No se pudo hacer opcional la referencia de los opcionales');
+
+                return;
+            }
+            self::invalidarCache('catalogo_opcionales');
+        }
+        if ($ids !== []) {
+            $db->exec('UPDATE catalogo_opcionales SET referencia = NULL WHERE referencia = codigo AND id IN (' . implode(',', $ids) . ');');
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $filas id, codigo, referencia
+     * @return list<int> los que tienen como referencia su propio código generado
+     */
+    public static function idsConRelleno(array $filas): array
+    {
+        $ids = [];
+        foreach ($filas as $f) {
+            $ref = (string) ($f['referencia'] ?? '');
+            if ($ref === (string) $f['codigo'] && preg_match('/^[0-9a-z]{12}$/D', $ref) === 1) {
+                $ids[] = (int) $f['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**

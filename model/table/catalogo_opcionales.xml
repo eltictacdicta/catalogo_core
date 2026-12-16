@@ -16,7 +16,7 @@
     <columna>
         <nombre>referencia</nombre>
         <tipo>character varying(18)</tipo>
-        <nulo>NO</nulo>
+        <nulo>YES</nulo>
     </columna>
     <columna>
         <nombre>nombre</nombre>

@@ -197,8 +197,8 @@ class OpcionalCsvImportService
         }
 
         $len = mb_strlen($codigo);
-        if ($len < 1 || $len > OpcionalCsvFormat::REFERENCIA_MAX_LEN) {
-            $fail('referencia_opcional debe tener entre 1 y ' . OpcionalCsvFormat::REFERENCIA_MAX_LEN . ' caracteres.');
+        if ($len > OpcionalCsvFormat::REFERENCIA_MAX_LEN || ($len < 1 && $idOpcional === '')) {
+            $fail($len < 1 ? 'Falta id_opcional o referencia_opcional.' : 'referencia_opcional debe tener ' . OpcionalCsvFormat::REFERENCIA_MAX_LEN . ' caracteres como máximo.');
 
             return;
         }
@@ -215,7 +215,7 @@ class OpcionalCsvImportService
 
             return;
         }
-        if (isset($this->idDeLaRef[$refKey]) && $this->idDeLaRef[$refKey]['id'] !== $idOpcional) {
+        if ($refKey !== '' && isset($this->idDeLaRef[$refKey]) && $this->idDeLaRef[$refKey]['id'] !== $idOpcional) {
             $fail('referencia_opcional ' . $codigo . ' con otro id_opcional que en la fila ' . $this->idDeLaRef[$refKey]['linea'] . '.');
 
             return;
@@ -419,7 +419,8 @@ class OpcionalCsvImportService
             $codigo,
             $info !== null ? (string) $info['referencia'] : null,
             $deLaReferencia !== null ? (string) $deLaReferencia['id'] : null,
-            ['id' => [], 'referencia' => []] // repetirse es normal aquí: una fila por producto
+            ['id' => [], 'referencia' => []], // repetirse es normal aquí: una fila por producto
+            conReferencia: false
         );
         if ($decision['accion'] === ImportacionIdReferencia::RECHAZAR) {
             return ['id' => null, 'error' => ucfirst($decision['motivo']) . '.'];

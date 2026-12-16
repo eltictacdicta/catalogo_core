@@ -105,8 +105,8 @@ final class ConfiguradorPaqueteEstado
         // Opcionales que nombra el fichero.
         $claves = $lista(array_column($paquete['valores'] ?? [], 'referencia'));
         if ($claves !== '') {
-            foreach (self::rows($db, 'SELECT o.id, o.referencia'
-                . ' FROM catalogo_opcionales o WHERE UPPER(o.referencia) IN (' . $claves . ');') as $o) {
+            foreach (self::rows($db, 'SELECT o.id, COALESCE(o.referencia, o.codigo) AS referencia'
+                . ' FROM catalogo_opcionales o WHERE UPPER(COALESCE(o.referencia, o.codigo)) IN (' . $claves . ');') as $o) {
                 $estado['opcionales'][mb_strtoupper((string) $o['referencia'])] = [
                     'id' => (int) $o['id'], 'referencia' => (string) $o['referencia'],
                 ];
@@ -121,7 +121,7 @@ final class ConfiguradorPaqueteEstado
                 . ' WHERE id_grupo IN (' . $ids . ') ORDER BY id_grupo ASC, id_opcional ASC, orden ASC, id ASC;') as $e) {
                 $equivalencias[(int) $e['id_grupo']][(int) $e['id_opcional']][] = ['caracteristica' => (string) $e['caracteristica'], 'valor' => (string) $e['valor']];
             }
-            foreach (self::rows($db, 'SELECT r.id_grupo, r.id_opcional, r.codigo_externo, o.referencia FROM catalogo_opcional_grupo_rel r'
+            foreach (self::rows($db, 'SELECT r.id_grupo, r.id_opcional, r.codigo_externo, COALESCE(o.referencia, o.codigo) AS referencia FROM catalogo_opcional_grupo_rel r'
                 . ' INNER JOIN catalogo_opcionales o ON o.id = r.id_opcional WHERE r.id_grupo IN (' . $ids . ');') as $r) {
                 $grupo = $grupoPorId[(int) $r['id_grupo']] ?? null;
                 if ($grupo === null) {

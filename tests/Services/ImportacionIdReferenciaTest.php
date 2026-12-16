@@ -35,6 +35,12 @@ final class ImportacionIdReferenciaTest extends TestCase
         $this->assertSame('referencia obligatoria', R::decidir('7', ' ', 'ABC', null, self::SIN)['motivo']);
     }
 
+    public function test_an_optional_with_id_may_come_without_reference(): void
+    {
+        $this->assertSame(['accion' => R::ACTUALIZAR, 'motivo' => '', 'renombrar' => false], R::decidir('7', '', 'ABC', null, self::SIN, conReferencia: false));
+        $this->assertSame('sin id ni referencia', R::decidir('', '', null, null, self::SIN, conReferencia: false)['motivo']);
+    }
+
     public function test_repeated_values_reject_every_row_that_carries_them(): void
     {
         // Spec: two rows with the same reference are both rejected.

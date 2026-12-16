@@ -62,9 +62,10 @@ final class ImportacionIdReferencia
      * @param ?string $referenciaDelId referencia actual del objeto con ese id (null: no existe)
      * @param ?string $idDeLaReferencia id del objeto que ya usa la referencia (null: libre)
      * @param array{id: array<string, true>, referencia: array<string, true>} $repetidos
+     * @param bool $conReferencia false (opcionales): con id, la referencia puede venir vacía y no se cambia
      * @return array{accion: string, motivo: string, renombrar: bool}
      */
-    public static function decidir(string $id, string $referencia, ?string $referenciaDelId, ?string $idDeLaReferencia, array $repetidos, bool $soloActualizar = false): array
+    public static function decidir(string $id, string $referencia, ?string $referenciaDelId, ?string $idDeLaReferencia, array $repetidos, bool $soloActualizar = false, bool $conReferencia = true): array
     {
         $id = self::id($id);
         $idDeLaReferencia = $idDeLaReferencia === null ? null : self::id($idDeLaReferencia);
@@ -77,8 +78,8 @@ final class ImportacionIdReferencia
         if ($referencia !== '' && isset($repetidos['referencia'][mb_strtolower($referencia)])) {
             return $rechazo('referencia repetida en el fichero');
         }
-        if ($referencia === '') {
-            return $rechazo('referencia obligatoria');
+        if ($referencia === '' && ($conReferencia || $id === '')) {
+            return $rechazo($conReferencia ? 'referencia obligatoria' : 'sin id ni referencia');
         }
 
         if ($id === '') {
@@ -101,6 +102,6 @@ final class ImportacionIdReferencia
             return $rechazo('la referencia ya la usa otro');
         }
 
-        return ['accion' => self::ACTUALIZAR, 'motivo' => '', 'renombrar' => $referenciaDelId !== $referencia];
+        return ['accion' => self::ACTUALIZAR, 'motivo' => '', 'renombrar' => $referencia !== '' && $referenciaDelId !== $referencia];
     }
 }

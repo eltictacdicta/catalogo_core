@@ -166,6 +166,19 @@ final class OpcionalCsvImportServiceTest extends TestCase
         ], $gw->writes());
     }
 
+    public function testAnOptionalWithoutReferenceIsIdentifiedByItsId(): void
+    {
+        $gw = new FakeOpcionalCsvGateway();
+        $gw->opcionales['X1'] = ['id' => 7, 'codigo' => 'OPC7', 'referencia' => '', 'nombre' => 'Uno', 'idiomas' => [],
+            'es_porcentaje' => false, 'valor' => 5.0, 'imagen' => null, 'agrupado' => false];
+        $gw->opcionales['X2'] = ['id' => 8, 'codigo' => 'OPC8', 'nombre' => 'Dos'] + $gw->opcionales['X1'];
+        $r = $this->importar($gw, "SKU1,7,,Uno,,,fixed,5,1,\nSKU1,8,,Dos,,,fixed,5,1,\nSKU1,,,Tres,,,fixed,5,1,\n");
+
+        $this->assertSame(2, $r->filasOk);
+        $this->assertTrue($r->hasErrors(), 'neither id nor reference');
+        $this->assertSame(['asignar:R1:7:1', 'asignar:R1:8:1'], $gw->writes(), 'two optionals without reference do not clash');
+    }
+
     public function testEmptyMaxDefaultsToOne(): void
     {
         $gw = new FakeOpcionalCsvGateway();

@@ -21,7 +21,7 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/tarif_opcional.php';
 
 /**
  * referencias-consistentes REF-04: el opcional tiene `codigo` interno (lo usan las
- * reglas) y `referencia` visible, obligatoria, única y de 18 caracteres.
+ * reglas) y `referencia` visible, no obligatoria, única y de 18 caracteres.
  */
 final class OpcionalReferenciaTest extends TestCase
 {
@@ -58,29 +58,13 @@ final class OpcionalReferenciaTest extends TestCase
         $this->assertFalse($o->test());
     }
 
-    public function test_a_new_optional_gets_a_generated_code_and_defaults_the_reference_to_it(): void
+    public function test_a_new_optional_gets_a_generated_code_and_no_reference(): void
     {
-        $o = $this->opcional(['id' => null, 'codigo' => '', 'referencia' => '']);
+        $o = $this->opcional(['id' => null, 'codigo' => '', 'referencia' => ' ']);
 
         $this->assertTrue($o->test());
         $this->assertSame('OPC0042', $o->codigo);
-        $this->assertSame('OPC0042', $o->referencia);
-    }
-
-    public function test_an_automatic_reference_skips_one_already_taken(): void
-    {
-        $o = $this->opcional(['id' => null, 'codigo' => 'OPC0002', 'referencia' => ''], ['OPC0002' => 1, 'OPC0002-1' => 4]);
-
-        $this->assertTrue($o->test());
-        $this->assertSame('OPC0002-2', $o->referencia);
-    }
-
-    public function test_an_automatic_reference_from_a_long_code_fits_in_18(): void
-    {
-        $o = $this->opcional(['id' => null, 'codigo' => 'ABCDEFGHIJKLMNOPQRST', 'referencia' => '']);
-
-        $this->assertTrue($o->test());
-        $this->assertSame('ABCDEFGHIJKLMN', $o->referencia);
+        $this->assertNull($o->referencia, 'NULL, not an empty string: the unique key allows many');
     }
 
     public function test_the_reference_is_stored_as_typed_not_html_escaped(): void

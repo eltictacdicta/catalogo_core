@@ -676,6 +676,9 @@ class catalogo_opcional extends \fs_model
 
     public function get_by_referencia($referencia)
     {
+        if (trim((string) $referencia) === '') {
+            return false; // sin referencia no identifica a ninguno (REF-04)
+        }
         $data = $this->db->select('SELECT * FROM ' . $this->table_name
             . ' WHERE referencia = ' . $this->var2str($referencia) . ';');
         if ($data) {
@@ -683,21 +686,6 @@ class catalogo_opcional extends \fs_model
         }
 
         return false;
-    }
-
-    /**
-     * REF de un alta automática (alta rápida, importadores) que no la trae: el código si
-     * cabe en 18 y está libre; si no, el código recortado con un sufijo -n libre.
-     */
-    private function referencia_automatica(): string
-    {
-        $base = mb_substr($this->codigo, 0, 14);
-        $candidata = mb_strlen($this->codigo) <= 18 ? $this->codigo : $base;
-        for ($n = 1; ($otro = $this->get_by_referencia($candidata)) && $otro->id != $this->id; $n++) {
-            $candidata = $base . '-' . $n;
-        }
-
-        return $candidata;
     }
 
     public function get_new_codigo()
@@ -812,7 +800,7 @@ class catalogo_opcional extends \fs_model
         // contaba el escape en el límite de 18. Lo que ya llegue escapado se decodifica.
         $this->referencia = self::referencia_sin_escapar((string) $this->referencia);
         if ($this->referencia === '') {
-            $this->referencia = $this->referencia_automatica();
+            $this->referencia = null; // no es obligatoria (REF-04); NULL no choca con la clave única
         }
         $this->nombre = $this->no_html($this->nombre);
         $this->descripcion = $this->no_html($this->descripcion);
@@ -833,12 +821,12 @@ class catalogo_opcional extends \fs_model
             return false;
         }
 
-        if (mb_strlen($this->referencia) > 18) {
-            $this->new_error_msg('Referencia de opcional no válida. Debe tener entre 1 y 18 caracteres.');
+        if (mb_strlen((string) $this->referencia) > 18) {
+            $this->new_error_msg('Referencia de opcional no válida. Debe tener 18 caracteres como máximo.');
             return false;
         }
 
-        $existente = $this->get_by_referencia($this->referencia);
+        $existente = $this->referencia === null ? false : $this->get_by_referencia($this->referencia);
         if ($existente && $existente->id != $this->id) {
             $this->new_error_msg('Ya existe un opcional con la referencia: ' . $this->referencia);
             return false;

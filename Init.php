@@ -748,6 +748,7 @@ final class Init
                 // Después de la copia a tarif_opcional_ext: de ahí sale la referencia inicial.
                 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ReferenciasMigration.php';
                 \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::migrarOpcionalesIfNeeded($db);
+                \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::quitarReferenciasDeRelleno($db);
                 // Las referencias guardadas escapadas («&gt;») vuelven a su texto real.
                 \FSFramework\Plugins\catalogo_core\Services\ReferenciasMigration::desescaparReferenciasOpcionales($db);
             }

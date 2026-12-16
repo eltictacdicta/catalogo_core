@@ -316,11 +316,13 @@ final class OrdenOpcionalesArticuloTest extends TestCase
         $this->assertTrue($this->ajustar('{"referencias":{"1":" R-1&gt; "}}')['cambios']);
         $this->assertSame(['O1|R-1>'], $this->db->filas('SELECT codigo, referencia FROM catalogo_opcionales WHERE id = 1'));
         $this->assertSame([1 => 'R-1>', 4 => 'R4'], $this->srv->referencias([1, 4]));
+        $this->assertSame('', $this->ajustar('{"referencias":{"1":"","3":" "}}')['error'], 'a reference can be removed from several');
+        $this->assertSame(['1|-', '3|-'], $this->db->filas('SELECT id, referencia FROM catalogo_opcionales WHERE referencia IS NULL'));
     }
 
     public function test_an_invalid_or_taken_reference_saves_nothing(): void
     {
-        foreach (['R2' => 'ya es de «Op 2»', '' => 'no es válida', str_repeat('x', 19) => 'no es válida'] as $mala => $motivo) {
+        foreach (['R2' => 'ya es de «Op 2»', str_repeat('x', 19) => 'no es válida'] as $mala => $motivo) {
             $r = $this->ajustar((string) json_encode(['referencias' => ['3' => 'NUEVA', '1' => (string) $mala]]));
             $this->assertStringContainsString($motivo, $r['error']);
             $this->assertSame(['R1', 'R2', 'R3', 'R4'], $this->db->filas('SELECT referencia FROM catalogo_opcionales ORDER BY id'));

@@ -45,8 +45,9 @@ MUST mostrarse la referencia.
 ### Requirement: REF-04 — Identidad del opcional
 
 Un opcional MUST tener `id` (interno), `codigo` (interno, único, generado, **no
-editable** y no visible) y `referencia` (varchar(18), obligatoria, única,
-editable: la REF / SKU). Las reglas MUST seguir apuntando por `codigo`, de modo que
+editable** y no visible) y `referencia` (varchar(18), única si la tiene, no
+obligatoria, editable: la REF / SKU). Un opcional sin referencia la guarda como
+`NULL`, nunca vacía ni rellena con el código. Las reglas MUST seguir apuntando por `codigo`, de modo que
 corregir la `referencia` nunca afecte a una regla.
 
 #### Scenario: Corregir la referencia no rompe reglas
@@ -63,7 +64,8 @@ existente MUST actualizar ese objeto y, si su `referencia` cambia, renombrarla c
 REF-02 (artículos) o actualizarla (opcionales). Una fila sin `id` MUST crear el
 objeto si la referencia no existe, y rechazarse si ya existe. Una referencia que
 ya usa otro objeto MUST rechazar la fila. Las filas rechazadas MUST aparecer con su
-motivo sin impedir el resto.
+motivo sin impedir el resto. En opcionales, una fila con `id` MAY traer la
+`referencia` vacía: se actualiza sin cambiarla; sin `id` ni referencia MUST rechazarse.
 
 #### Scenario: Corregir una referencia por importación
 - **GIVEN** el artículo `id = 7`, referencia `ABC`
@@ -80,8 +82,9 @@ motivo sin impedir el resto.
 ### Requirement: REF-06 — Migración sin inventar datos
 
 La migración MUST: añadir `id` y rellenarlo; crear `catalogo_opcionales.referencia`
-copiando `ref_sap` y, donde no haya, el `codigo` actual (decisión del usuario:
-el código es único y la REF se puede corregir después). La referencia de artículos
+copiando `ref_sap` y, donde no haya, dejarla sin valor. Las que una versión
+anterior rellenó con el código generado (igual al `codigo` y de 12 letras
+minúsculas o cifras) MUST vaciarse (decisión del usuario, 2026-12-16). La referencia de artículos
 no cambia de tipo (varchar 18). Las referencias vacías o
 repetidas MUST quedar en el informe de auditoría y la restricción de unicidad
 correspondiente MUST activarse solo cuando no quede ninguna. MUST ser idempotente.

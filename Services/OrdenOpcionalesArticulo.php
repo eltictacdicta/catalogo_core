@@ -320,19 +320,19 @@ final class OrdenOpcionalesArticulo
             'SELECT id, referencia FROM catalogo_opcionales WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')'), 'referencia', 'id'));
     }
 
-    /** Cambia la referencia del opcional (REF-04). Es suya: vale en todos los artículos, y las reglas no se enteran. */
+    /** Cambia la referencia del opcional (REF-04), o la quita si llega vacía. Es suya: vale en todos los artículos, y las reglas no se enteran. */
     private function cambiar_referencia(int $id, string $nueva): void
     {
         $nueva = ReferenciasMigration::referenciaSinEscapar($nueva);
-        if ($nueva === '' || mb_strlen($nueva) > 18) {
-            throw new \RuntimeException('La referencia «' . $nueva . '» no es válida: debe tener entre 1 y 18 caracteres. No se ha cambiado nada.');
+        if (mb_strlen($nueva) > 18) {
+            throw new \RuntimeException('La referencia «' . $nueva . '» no es válida: 18 caracteres como máximo. No se ha cambiado nada.');
         }
-        foreach ($this->rows('SELECT id, nombre FROM catalogo_opcionales WHERE referencia = ' . $this->str($nueva)) as $otro) {
+        foreach ($nueva === '' ? [] : $this->rows('SELECT id, nombre FROM catalogo_opcionales WHERE referencia = ' . $this->str($nueva)) as $otro) {
             if ((int) $otro['id'] !== $id) {
                 throw new \RuntimeException('La referencia «' . $nueva . '» ya es de «' . self::texto($otro['nombre']) . '». No se ha cambiado nada.');
             }
         }
-        $this->exec('UPDATE catalogo_opcionales SET referencia = ' . $this->str($nueva) . ' WHERE id = ' . $id);
+        $this->exec('UPDATE catalogo_opcionales SET referencia = ' . ($nueva === '' ? 'NULL' : $this->str($nueva)) . ' WHERE id = ' . $id);
     }
 
     /**

@@ -29,10 +29,6 @@ final class IntegridadRevision
 
         $avisos = [];
         if ($db->table_exists('catalogo_opcionales')) {
-            $n = $contar("SELECT COUNT(*) AS n FROM catalogo_opcionales WHERE referencia IS NULL OR referencia = '';");
-            if ($n > 0) {
-                $avisos[] = $n . ' opcionales sin referencia (Corregir las rellena desde ref_sap, el código u OPC<id>).';
-            }
             $n = $contar("SELECT COUNT(*) AS n FROM catalogo_opcionales WHERE referencia LIKE '%&%;%';");
             if ($n > 0) {
                 $avisos[] = $n . ' opcionales con la referencia escapada en HTML (p. ej. «&gt;»); si siguen tras Corregir, chocan con otra y hay que resolverlos a mano.';

@@ -78,27 +78,26 @@ final class ReferenciasMigrationTest extends TestCase
         $this->assertSame(7, substr_count($modelo, ',id FROM'), 'every read loads the id (get_by_id included)');
     }
 
-    public function test_initial_optional_references_prefer_ref_sap_then_code(): void
+    public function test_initial_optional_references_come_only_from_a_usable_ref_sap(): void
     {
-        $this->assertSame([
-            1 => 'SAP-1',
-            2 => 'OPC0002',          // ref_sap demasiado larga
-            3 => 'OPC0003',          // ref_sap repetida (ya la tomó el 1, sin distinguir mayúsculas)
-            5 => 'OPC5',             // su código ya es la referencia del 4
-        ], ReferenciasMigration::referenciasIniciales([
+        $this->assertSame([1 => 'SAP-1'], ReferenciasMigration::referenciasIniciales([
             ['id' => 1, 'codigo' => 'OPC0001', 'referencia' => null, 'ref_sap' => ' SAP-1 '],
             ['id' => 2, 'codigo' => 'OPC0002', 'referencia' => '', 'ref_sap' => str_repeat('L', 19)],
             ['id' => 3, 'codigo' => 'OPC0003', 'referencia' => null, 'ref_sap' => 'sap-1'],
             ['id' => 4, 'codigo' => 'Roble', 'referencia' => 'Blanco', 'ref_sap' => null],
-            ['id' => 5, 'codigo' => 'Blanco', 'referencia' => null],
-        ]));
+            ['id' => 5, 'codigo' => 'X', 'referencia' => null, 'ref_sap' => 'blanco'],
+        ]), 'too long, repeated or missing: no reference');
     }
 
-    public function test_the_last_resort_reference_never_collides(): void
+    public function test_only_references_copied_from_a_generated_code_are_fillers(): void
     {
-        $this->assertSame([2 => 'OPC2-1'], ReferenciasMigration::referenciasIniciales([
-            ['id' => 1, 'codigo' => 'OPC2', 'referencia' => 'OPC2'],
-            ['id' => 2, 'codigo' => '1234567890123456789', 'referencia' => null, 'ref_sap' => 'opc2'],
+        $this->assertSame([1, 2], ReferenciasMigration::idsConRelleno([
+            ['id' => 1, 'codigo' => '70f04f1ab804', 'referencia' => '70f04f1ab804'],
+            ['id' => 2, 'codigo' => '123456789012', 'referencia' => '123456789012'],
+            ['id' => 3, 'codigo' => 'eedca1a4bac8', 'referencia' => '123456789012'],
+            ['id' => 4, 'codigo' => 'DPEXVEU25SI1', 'referencia' => 'DPEXVEU25SI1'],
+            ['id' => 5, 'codigo' => 'OPC0005', 'referencia' => 'OPC0005'],
+            ['id' => 6, 'codigo' => '70f04f1ab805', 'referencia' => null],
         ]));
     }
 

@@ -83,10 +83,11 @@ final class ConfiguradorPaqueteExporter
                 . ' WHERE id_grupo IN (' . $ids . ') ORDER BY id_grupo ASC, id_opcional ASC, orden ASC, id ASC;') as $e) {
                 $equivalencias[(int) $e['id_grupo']][(int) $e['id_opcional']][] = ['caracteristica' => (string) $e['caracteristica'], 'valor' => (string) $e['valor']];
             }
-            foreach (self::rows($db, 'SELECT r.id_grupo, r.id_opcional, r.codigo_externo, o.referencia, o.nombre, g.codigo AS grupo'
+            // Sin referencia (REF-04) lo identifica su código; el estado de la importación hace lo mismo.
+            foreach (self::rows($db, 'SELECT r.id_grupo, r.id_opcional, r.codigo_externo, COALESCE(o.referencia, o.codigo) AS referencia, o.nombre, g.codigo AS grupo'
                 . ' FROM catalogo_opcional_grupo_rel r INNER JOIN catalogo_opcionales o ON o.id = r.id_opcional'
                 . ' INNER JOIN catalogo_opcional_grupos g ON g.id = r.id_grupo'
-                . ' WHERE r.id_grupo IN (' . $ids . ') ORDER BY g.codigo ASC, o.referencia ASC;') as $v) {
+                . ' WHERE r.id_grupo IN (' . $ids . ') ORDER BY g.codigo ASC, COALESCE(o.referencia, o.codigo) ASC;') as $v) {
                 $hojas['Valores'][] = [
                     (string) $v['grupo'], (string) $v['referencia'], self::texto($v['nombre'] ?? ''), (string) ($v['codigo_externo'] ?? ''),
                     catalogo_opcional_grupo_equivalencia::formatear($equivalencias[(int) $v['id_grupo']][(int) $v['id_opcional']] ?? []),
@@ -98,11 +99,11 @@ final class ConfiguradorPaqueteExporter
             . ' ORDER BY referencia ASC;') as $a) {
             $hojas['Articulos'][] = [$codigo, (string) $a['referencia']];
         }
-        foreach (self::rows($db, 'SELECT ao.referencia AS articulo, o.referencia, o.nombre FROM catalogo_articulo_opcional ao'
+        foreach (self::rows($db, 'SELECT ao.referencia AS articulo, COALESCE(o.referencia, o.codigo) AS referencia, o.nombre FROM catalogo_articulo_opcional ao'
             . ' INNER JOIN catalogo_opcionales o ON o.id = ao.id_opcional'
             . ' INNER JOIN catalogo_articulo_configurador ac ON ac.referencia = ao.referencia'
             . ' WHERE ac.id_configurador = ' . $idConfigurador
-            . ' ORDER BY ao.referencia ASC, o.referencia ASC;') as $o) {
+            . ' ORDER BY ao.referencia ASC, COALESCE(o.referencia, o.codigo) ASC;') as $o) {
             $hojas['Opcionales de articulos'][] = [(string) $o['articulo'], (string) $o['referencia'], self::texto($o['nombre'] ?? '')];
         }
 
