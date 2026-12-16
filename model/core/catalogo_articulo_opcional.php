@@ -24,6 +24,9 @@ class catalogo_articulo_opcional extends \fs_model
 
     public const CANTIDAD_MAX_DEFECTO = 1;
 
+    /** Orden de los sueltos del artículo (CFG-36): su posición y, los que no la tienen, al final por nombre. */
+    private const ORDEN_SQL = 'CASE WHEN ao.orden IS NULL THEN 1 ELSE 0 END ASC, ao.orden ASC, o.nombre ASC';
+
     /**
      * Subquery of the optional ids that reach an article of the given families,
      * directly or through a group assigned to the article. Replaces the retired
@@ -283,7 +286,7 @@ class catalogo_articulo_opcional extends \fs_model
                 . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
                 . ' WHERE ao.referencia IN (' . $in . ')'
                 . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
-                . ' ORDER BY o.nombre ASC;');
+                . ' ORDER BY ' . self::ORDEN_SQL . ';');
             foreach ($data ?: [] as $d) {
                 $ref = (string) $d['ao_referencia'];
                 unset($d['ao_referencia']);
@@ -338,7 +341,7 @@ class catalogo_articulo_opcional extends \fs_model
             . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ' . $this->var2str($referencia)
             . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
-            . ' ORDER BY o.nombre ASC;');
+            . ' ORDER BY ' . self::ORDEN_SQL . ';');
         if ($data) {
             foreach ($data as $d) {
                 $list[] = new catalogo_opcional($d);
@@ -399,7 +402,7 @@ class catalogo_articulo_opcional extends \fs_model
             . ' INNER JOIN ' . $this->table_name . ' ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ?'
             . ' AND ' . self::sql_no_cubierto_por_grupo('ao.referencia', 'o.id')
-            . ' ORDER BY o.nombre ASC;', [$referencia]);
+            . ' ORDER BY ' . self::ORDEN_SQL . ';', [$referencia]);
         if ($data) {
             foreach ($data as $d) {
                 $list[] = new tarif_opcional($d);

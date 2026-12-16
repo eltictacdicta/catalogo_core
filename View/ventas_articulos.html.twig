@@ -46,6 +46,9 @@
                                 <li><a href="#" data-toggle="modal" data-target="#modal-importar-articulos-excel"><i class="fa fa-upload fa-fw"></i> {{ 'excel-import-wizard-title'|trans }}</a></li>
                             </ul>
                         </div>
+                        <button type="button" class="btn btn-xs btn-default" data-articulos-imagenes title="Importar y exportar las imágenes de los artículos">
+                            <i class="fa fa-picture-o text-warning" aria-hidden="true"></i> {{ 'images'|trans }}
+                        </button>
                         {% endif %}
                         {% for ext in fsc.extensions %}
                             {% if ext.type == 'button' %}
@@ -296,6 +299,7 @@
 {% if fsc.can_import_export %}
 {% include 'partials/articulos/modal_exportar_excel.html.twig' %}
 {% include 'partials/articulos/modal_importar_excel_wizard.html.twig' %}
+{% include 'partials/articulos/modal_imagenes.html.twig' %}
 <div id="catalogo-articulos-excel-config"
      data-base-url="{{ fsc.url() }}"
      data-price-decimals="{{ fsc.price_decimals }}"

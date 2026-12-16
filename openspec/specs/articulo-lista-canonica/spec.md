@@ -195,3 +195,23 @@ _Strength: MUST._
 - GIVEN the migration and the retired surface
 - WHEN the controller test and both suites run
 - THEN it passes unedited, no tarifario test asserts the slug, suite ≥ 576/2147
+
+### Requirement: ALC-09 — Article images import/export
+
+`ventas_articulos` MUST own the bulk import and export of article images, in one
+modal: loose images or a ZIP in, every image in one ZIP out. The exported ZIP
+carries a `manifest.json` (reference, featured, order) the import reads back;
+without it the file name is the reference. Importing MUST be restricted to
+administrators and every write MUST be a POST with a valid CSRF token; exporting
+follows the Excel access policy. The real content, not the extension, decides
+whether a file is an image.
+
+_Strength: MUST._
+
+#### Scenario: Round trip
+
+- GIVEN a ZIP exported from the list
+- WHEN an administrator imports it on an installation without those images
+- THEN each image is back on its article with its featured mark and order
+
+- Test: `plugins/catalogo_core/tests/ArticuloImagenesActionsTest.php`

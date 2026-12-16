@@ -36,6 +36,12 @@
         <tipo>integer</tipo>
         <nulo>YES</nulo>
     </columna>
+    <columna>
+        <!-- Posición en el artículo, con la numeración común a grupos y sueltos (CFG-36); vacío = al final, por nombre. -->
+        <nombre>orden</nombre>
+        <tipo>integer</tipo>
+        <nulo>YES</nulo>
+    </columna>
     <restriccion>
         <nombre>catalogo_articulo_opcional_pkey</nombre>
         <consulta>PRIMARY KEY (id)</consulta>

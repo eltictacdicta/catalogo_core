@@ -59,3 +59,20 @@ tras la versión 1.32.0, borró 876 asignaciones reales y asignó 17.688 grupos
 convertir ni borrar asignaciones sueltas por pertenecer a un grupo.
 
 - Test: `plugins/catalogo_core/tests/Services/CatalogLegacyTableMigrationTest.php`, `plugins/catalogo_core/tests/Integration/CatalogoOpcionalGroupMigrationTest.php`
+
+### Requirement: CFG-36 — Ordenar y cambiar de grupo desde un artículo
+
+`OrdenOpcionalesArticulo` MUST guardar, todo o nada, el orden de grupos y sueltos
+que ve un artículo y los cambios de un opcional de grupo. El orden de lo que es
+del configurador se guarda en él; el de los miembros, en el grupo; el de lo que
+solo tiene el artículo, en `orden` de `catalogo_articulo_opcional` y
+`catalogo_articulo_opcional_grupo` (vacío = al final, como antes).
+
+- Si otros artículos ganan o pierden el opcional, o se pierde un código externo,
+  MUST devolver los avisos sin escribir nada hasta que se confirme.
+- Al sacarlo de un grupo del configurador MUST quedar suelto en el configurador.
+- Entre grupos, el código externo MUST conservarse como equivalencia (CFG-27) y
+  restaurarse si vuelve a su grupo.
+- Una lista que no coincide con lo que hay ahora MUST rechazarse.
+
+- Test: `plugins/catalogo_core/tests/OrdenOpcionalesArticuloTest.php`

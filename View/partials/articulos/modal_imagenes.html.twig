@@ -1,0 +1,73 @@
+{#- Modal «Imágenes de artículos» (ALC-09): exportarlas todas en un ZIP e importar
+    imágenes sueltas o un ZIP. Componente Alpine `articulosImagenes`
+    (View/js/articulos-imagenes.js); lo abre cualquier [data-articulos-imagenes]. -#}
+<div x-data="articulosImagenes" x-cloak data-url="{{ fsc.url() }}">
+    <div class="ficha-modal-backdrop" x-show="abierto"></div>
+    <div class="ficha-modal" id="modal_articulos_imagenes" x-show="abierto" x-on:keydown.escape.window="cerrar" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal_articulos_imagenes_titulo">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" x-ref="cerrar" x-on:click="cerrar" x-bind:disabled="ocupado" aria-label="{{ 'close'|trans }}"><span aria-hidden="true">&times;</span></button>
+                    <h4 class="modal-title" id="modal_articulos_imagenes_titulo"><i class="fa fa-picture-o" aria-hidden="true"></i>&nbsp; Imágenes de artículos</h4>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        <a class="btn btn-success" href="{{ fsc.url() }}&action=imagenes_zip_exportar"><i class="fa fa-download" aria-hidden="true"></i> Descargar todas en un ZIP</a>
+                        <span class="text-muted">Se puede volver a importar: conserva el artículo, la destacada y el orden de cada imagen.</span>
+                    </p>
+                    {% if fsc.can_import_images %}
+                    <hr>
+                    <h4>Importar</h4>
+                    <div x-show="eligiendo">
+                        <p>Arrastra imágenes sueltas o un ZIP. El <strong>nombre del archivo debe ser la referencia del artículo</strong>: <code>REF001.jpg</code> va al artículo <code>REF001</code>.</p>
+                        <label class="art-img-zona" x-bind:class="claseZona" x-on:dragover.prevent="sobre" x-on:dragleave.prevent="fuera" x-on:drop.prevent="soltar">
+                            <i class="fa fa-cloud-upload fa-3x" aria-hidden="true"></i><br>
+                            Arrastra aquí o pulsa para elegir<br>
+                            <small class="text-muted">JPG, PNG, GIF, WEBP o ZIP</small>
+                            <input type="file" class="sr-only" x-ref="archivo" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.zip" x-on:change="elegir">
+                        </label>
+                        <div class="checkbox">
+                            <label><input type="checkbox" x-model="omitir" x-on:change="validar"> Omitir los artículos que ya tienen imagen (si no, se añade otra)</label>
+                        </div>
+                    </div>
+                    <p class="alert alert-info" x-show="hayZip" x-text="textoZip"></p>
+                    <div x-show="hayLista">
+                        <p><strong x-text="resumen"></strong></p>
+                        <div style="max-height: 300px; overflow-y: auto;">
+                            <table class="table table-condensed table-striped">
+                                <thead><tr><th>Archivo</th><th>Referencia</th><th>Estado</th></tr></thead>
+                                <tbody>
+                                    <template x-for="img in lista" x-bind:key="img.clave">
+                                        <tr>
+                                            <td x-text="img.nombre"></td>
+                                            <td><code x-text="img.referencia"></code></td>
+                                            <td x-bind:class="img.clase" x-text="img.mensaje"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div x-show="ocupado">
+                        <p x-text="tarea"></p>
+                        <div class="progress"><div class="progress-bar progress-bar-striped active" role="progressbar" x-bind:style="ancho"></div></div>
+                    </div>
+                    <p class="alert alert-success" x-show="hecho" x-text="hecho" role="status"></p>
+                    <p class="alert alert-danger" x-show="error" x-text="error" role="alert"></p>
+                    {% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" x-show="puedeReiniciar" x-on:click="reiniciar">Empezar de nuevo</button>
+                    <button type="button" class="btn btn-primary" x-show="puedeImportar" x-on:click="importar"><i class="fa fa-upload" aria-hidden="true"></i> Importar</button>
+                    <button type="button" class="btn btn-default" x-on:click="cerrar" x-bind:disabled="ocupado">{{ 'close'|trans }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .art-img-zona { display: block; padding: 25px; border: 2px dashed #3c8dbc; border-radius: 6px; text-align: center; font-weight: normal; cursor: pointer; }
+    .art-img-zona:focus-within, .art-img-zona-sobre { border-color: #00a65a; background: rgba(0, 166, 90, 0.08); }
+</style>
+{% if fsc.can_import_images %}<script src="view/js/fs-chunked-upload.js"></script>{% endif %}
+<script src="plugins/catalogo_core/View/js/articulos-imagenes.js"></script>

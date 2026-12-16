@@ -1,0 +1,520 @@
+<?php
+/**
+ * This file is part of the catalogo_core plugin
+ * Copyright (C) 2026 FSFramework Team
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ */
+declare(strict_types=1);
+
+namespace FSFramework\Plugins\catalogo_core\Services;
+
+/**
+ * Orden de los opcionales que ve un artículo y cambio de un opcional de grupo
+ * (CFG-36): una sola lista con los grupos y los sueltos, del configurador o
+ * propios del artículo.
+ *
+ * - El orden de grupos y sueltos del configurador es del configurador; el de
+ *   los miembros de un grupo, del grupo. Solo lo propio del artículo guarda su
+ *   posición en el artículo.
+ * - Mover un opcional a un grupo, o sacarlo, cambia el grupo, que puede ser
+ *   compartido: guardar() no escribe nada hasta que se confirme si otros
+ *   artículos lo ganan o lo pierden.
+ */
+final class OrdenOpcionalesArticulo
+{
+    private const PASO = 10;
+    private const CAMBIADO = 'Los opcionales de este producto han cambiado mientras tanto. Cierra y vuelve a abrir «Ordenar».';
+
+    public function __construct(private object $db)
+    {
+    }
+
+    /**
+     * Lista plana en orden de pintado, también con lo oculto por reglas.
+     *
+     * @param ?array<string, mixed> $evaluado resultado de ConfiguradorService::evaluar
+     * @return list<array{grupo: ?array{id: int, codigo: string, nombre: string, exclusivo: bool}, opcionales: list<array{id: int, codigo: string, nombre: string, visible: bool}>}>
+     */
+    public static function bloques(?array $evaluado): array
+    {
+        $opcional = static fn (array $o): array => [
+            'id' => (int) $o['id'],
+            'codigo' => (string) ($o['codigo'] ?? ''),
+            'nombre' => self::texto($o['nombre'] ?? ''),
+            'visible' => (bool) ($o['visible'] ?? true),
+        ];
+        $bloques = [];
+        foreach ((array) ($evaluado['elementos'] ?? []) as $e) {
+            if (($e['tipo'] ?? '') === 'grupo') {
+                $g = $e['grupo'];
+                $bloques[] = [
+                    'grupo' => ['id' => (int) $g['id'], 'codigo' => (string) ($g['codigo'] ?? ''), 'nombre' => self::texto($g['nombre'] ?? ''),
+                        'exclusivo' => (bool) ($g['exclusivo'] ?? false)],
+                    'opcionales' => array_map($opcional, array_values((array) $g['opcionales'])),
+                ];
+                continue;
+            }
+            foreach ((array) $e['opcionales'] as $o) {
+                $bloques[] = ['grupo' => null, 'opcionales' => [$opcional($o)]];
+            }
+        }
+
+        return $bloques;
+    }
+
+    /**
+     * Lee la lista enviada: `[{"g": 12, "o": [[5, 12], [7, 0]]}, {"g": 0, "o": [[9, 12]]}]`,
+     * cada opcional con el grupo en el que estaba (0 = suelto). Null si no es válida.
+     *
+     * @return ?list<array{g: int, o: list<array{0: int, 1: int}>}>
+     */
+    public static function leer(string $json): ?array
+    {
+        $datos = json_decode($json, true);
+        if (!is_array($datos) || $datos === []) {
+            return null;
+        }
+        $lista = [];
+        foreach ($datos as $b) {
+            if (!is_array($b) || !is_int($b['g'] ?? null) || $b['g'] < 0 || !is_array($b['o'] ?? null) || ($b['g'] === 0 && count($b['o']) !== 1)) {
+                return null;
+            }
+            $opcionales = [];
+            foreach ($b['o'] as $par) {
+                if (!is_array($par) || !is_int($par[0] ?? null) || !is_int($par[1] ?? null) || $par[0] <= 0 || $par[1] < 0) {
+                    return null;
+                }
+                $opcionales[] = [$par[0], $par[1]];
+            }
+            $lista[] = ['g' => $b['g'], 'o' => $opcionales];
+        }
+
+        return $lista;
+    }
+
+    /**
+     * Qué cambia entre lo que hay y lo enviado. Lo enviado debe tener los mismos
+     * grupos y opcionales que hay ahora: si no, alguien lo cambió entretanto.
+     *
+     * @param list<array<string, mixed>> $bloques lo que hay (bloques())
+     * @param list<array{g: int, o: list<array{0: int, 1: int}>}> $enviado
+     * @return array{error: string, mueve: list<array{id: int, de: int, a: int}>, miembros: array<int, list<int>>, arriba: bool}
+     */
+    public static function plan(array $bloques, array $enviado): array
+    {
+        $plan = ['error' => '', 'mueve' => [], 'miembros' => [], 'arriba' => false];
+        $antes = ['grupos' => [], 'pares' => [], 'arriba' => [], 'nombres' => []];
+        $miembrosAntes = [];
+        foreach ($bloques as $b) {
+            $g = (int) ($b['grupo']['id'] ?? 0);
+            $ids = array_column($b['opcionales'], 'id');
+            if ($g > 0) {
+                $antes['grupos'][] = $g;
+                $miembrosAntes[$g] = $ids;
+            }
+            $antes['arriba'][] = $g > 0 ? 'g' . $g : 's' . $ids[0];
+            foreach ($b['opcionales'] as $o) {
+                $antes['pares'][] = $o['id'] . ':' . $g;
+                $antes['nombres'][$o['id']] = $o['nombre'];
+            }
+        }
+
+        $grupos = [];
+        $pares = [];
+        $arriba = [];
+        $veces = [];
+        foreach ($enviado as $b) {
+            if ($b['g'] > 0) {
+                $grupos[] = $b['g'];
+                $plan['miembros'][$b['g']] = array_column($b['o'], 0);
+            }
+            $arriba[] = $b['g'] > 0 ? 'g' . $b['g'] : 's' . $b['o'][0][0];
+            foreach ($b['o'] as [$id, $de]) {
+                $pares[] = $id . ':' . $de;
+                $veces[$id] = ($veces[$id] ?? 0) + 1;
+                if ($de !== $b['g']) {
+                    $plan['mueve'][] = ['id' => $id, 'de' => $de, 'a' => $b['g']];
+                }
+            }
+        }
+        if (self::ordenado($grupos) !== self::ordenado($antes['grupos']) || self::ordenado($pares) !== self::ordenado($antes['pares'])) {
+            return ['error' => self::CAMBIADO,
+                'mueve' => [], 'miembros' => [], 'arriba' => false];
+        }
+        foreach ($plan['mueve'] as $m) {
+            if ($veces[$m['id']] > 1) {
+                $plan['error'] = '«' . $antes['nombres'][$m['id']] . '» está en más de un grupo de este producto: quítalo de uno antes de moverlo.';
+
+                return $plan;
+            }
+        }
+        $plan['miembros'] = array_filter($plan['miembros'],
+            static fn (array $ids, int $g): bool => $ids !== $miembrosAntes[$g], ARRAY_FILTER_USE_BOTH);
+        $plan['arriba'] = $arriba !== $antes['arriba'];
+
+        return $plan;
+    }
+
+    /**
+     * Guarda el orden y los cambios de grupo, todo o nada.
+     *
+     * @param ?array<string, mixed> $evaluado resultado de ConfiguradorService::evaluar
+     * @return array{error: string, confirmar: list<string>, cambios: bool} con `confirmar`, no se ha guardado nada
+     */
+    public function guardar(string $referencia, ?array $evaluado, string $json, bool $confirmado): array
+    {
+        $resultado = ['error' => '', 'confirmar' => [], 'cambios' => false];
+        $enviado = self::leer($json);
+        if ($enviado === null) {
+            return ['error' => 'No se ha recibido un orden válido.'] + $resultado;
+        }
+        $bloques = self::bloques($evaluado);
+        $plan = self::plan($bloques, $enviado);
+        if ($plan['error'] !== '') {
+            return ['error' => $plan['error']] + $resultado;
+        }
+        if ($plan['mueve'] === [] && $plan['miembros'] === [] && !$plan['arriba']) {
+            return $resultado;
+        }
+
+        $cfg = $this->configurador_activo($referencia);
+        $gruposCfg = $cfg > 0 ? $this->ids('SELECT id_grupo AS v FROM catalogo_configurador_grupos WHERE id_configurador = ' . $cfg) : [];
+        if (!$confirmado) {
+            $avisos = [];
+            $nombres = [];
+            foreach ($bloques as $b) {
+                $nombres += array_column($b['opcionales'], 'nombre', 'id');
+            }
+            foreach ($plan['mueve'] as $m) {
+                array_push($avisos, ...$this->avisos($referencia, $m, $nombres[$m['id']], $cfg, $gruposCfg));
+            }
+            if ($avisos !== []) {
+                return ['confirmar' => $avisos] + $resultado;
+            }
+        }
+
+        if (!$this->db->begin_transaction()) {
+            return ['error' => 'No se pudo guardar el orden. No se ha cambiado nada.'] + $resultado;
+        }
+        try {
+            foreach ($plan['mueve'] as $m) {
+                $this->mover($referencia, $m, $cfg, $gruposCfg);
+            }
+            foreach ($plan['miembros'] as $grupo => $ids) {
+                foreach ($ids as $i => $id) {
+                    $this->exec('UPDATE catalogo_opcional_grupo_rel SET orden = ' . (($i + 1) * self::PASO)
+                        . ' WHERE id_grupo = ' . $grupo . ' AND id_opcional = ' . $id);
+                }
+            }
+            if ($plan['arriba']) {
+                $this->ordenar_arriba($referencia, $enviado, $cfg, $gruposCfg);
+            }
+        } catch (\RuntimeException $e) {
+            $this->db->rollback();
+
+            return ['error' => $e->getMessage()] + $resultado;
+        }
+        if (!$this->db->commit()) {
+            $this->db->rollback();
+
+            return ['error' => 'No se pudo guardar el orden.'] + $resultado;
+        }
+
+        return ['cambios' => true] + $resultado;
+    }
+
+    /**
+     * Configuradores y artículos que usan cada grupo, para avisar de los compartidos.
+     *
+     * @param list<int> $grupos
+     * @return array<int, array{configuradores: int, articulos: int}>
+     */
+    public function usos(array $grupos): array
+    {
+        $usos = [];
+        foreach ($grupos as $g) {
+            $usos[$g] = [
+                'configuradores' => count($this->ids('SELECT id_configurador AS v FROM catalogo_configurador_grupos WHERE id_grupo = ' . (int) $g)),
+                'articulos' => count($this->articulos([$g], [], [])),
+            ];
+        }
+
+        return $usos;
+    }
+
+    /**
+     * Lo que el movimiento cambia fuera de este artículo, en frases.
+     *
+     * @param array{id: int, de: int, a: int} $m
+     * @param list<int> $gruposCfg
+     * @return list<string>
+     */
+    private function avisos(string $referencia, array $m, string $nombre, int $cfg, array $gruposCfg): array
+    {
+        $grupos = $this->ids('SELECT id_grupo AS v FROM catalogo_opcional_grupo_rel WHERE id_opcional = ' . $m['id']);
+        $cfgs = $this->ids('SELECT id_configurador AS v FROM catalogo_configurador_opcionales WHERE id_opcional = ' . $m['id']);
+        $directos = array_map('strval', array_column($this->rows(
+            'SELECT referencia FROM catalogo_articulo_opcional WHERE id_opcional = ' . $m['id']), 'referencia'));
+        $antes = $this->articulos($grupos, $cfgs, $directos);
+
+        $grupos = array_diff($grupos, [$m['de']]);
+        if ($m['a'] > 0) {
+            $grupos[] = $m['a'];
+            if (in_array($m['a'], $gruposCfg, true)) {
+                $cfgs = array_diff($cfgs, [$cfg]);
+            }
+        } elseif ($cfg > 0 && in_array($m['de'], $gruposCfg, true)) {
+            $cfgs[] = $cfg;
+        } else {
+            $directos[] = $referencia;
+        }
+        $despues = $this->articulos(array_values($grupos), array_values($cfgs), $directos);
+
+        $avisos = [];
+        foreach ([['dejará de salir en', array_diff($antes, $despues)], ['saldrá también en', array_diff($despues, $antes)]] as [$frase, $refs]) {
+            $refs = array_values(array_diff($refs, [$referencia]));
+            if ($refs !== []) {
+                $avisos[] = '«' . $nombre . '» ' . $frase . ' ' . (count($refs) === 1 ? 'el producto ' . $refs[0] : count($refs) . ' productos')
+                    . $this->de_configuradores($refs) . '.';
+            }
+        }
+        if ($m['de'] > 0 && $m['a'] === 0) {
+            $codigos = $this->codigos($m['id'], $m['de']);
+            if ($codigos !== []) {
+                $avisos[] = '«' . $nombre . '» perderá su código externo (' . implode(', ', $codigos) . '), que es del grupo.';
+            }
+        } elseif ($m['de'] > 0) {
+            [$propio, $equivalencias] = $this->codigos_de($m['id'], $m['de']);
+            if ($propio !== '' && ($equivalencias !== [] || $this->caracteristica($m['de']) === '')) {
+                $avisos[] = '«' . $nombre . '» perderá su código externo (' . $propio . '), que es del grupo.';
+            }
+        }
+
+        return $avisos;
+    }
+
+    /**
+     * @param array{id: int, de: int, a: int} $m
+     * @param list<int> $gruposCfg
+     */
+    private function mover(string $referencia, array $m, int $cfg, array $gruposCfg): void
+    {
+        ['id' => $id, 'de' => $de, 'a' => $a] = $m;
+        $pertenencia = ' WHERE id_grupo = ' . $de . ' AND id_opcional = ' . $id;
+
+        if ($de > 0) {
+            // Bloquea la pertenencia y comprueba que sigue ahí: otro pudo moverla entretanto.
+            $this->exec('UPDATE catalogo_opcional_grupo_rel SET orden = orden' . $pertenencia);
+            if ($this->rows('SELECT id FROM catalogo_opcional_grupo_rel' . $pertenencia) === []) {
+                throw new \RuntimeException(self::CAMBIADO);
+            }
+        }
+        if ($de > 0 && $a > 0) {
+            $this->cambiar_codigos($id, $de, $a);
+            $this->exec('UPDATE catalogo_opcional_grupo_rel SET id_grupo = ' . $a . $pertenencia);
+        } elseif ($a > 0) {
+            $this->exec('INSERT INTO catalogo_opcional_grupo_rel (id_opcional, id_grupo) VALUES (' . $id . ', ' . $a . ')');
+        } else {
+            $this->exec('DELETE FROM catalogo_opcional_grupo_equivalencias' . $pertenencia);
+            $this->exec('DELETE FROM catalogo_opcional_grupo_rel' . $pertenencia);
+            // Sigue saliendo suelto en todos los artículos del configurador o, si el grupo era solo del artículo, en él.
+            if ($cfg > 0 && in_array($de, $gruposCfg, true)) {
+                if ($this->rows('SELECT id FROM catalogo_configurador_opcionales WHERE id_configurador = ' . $cfg . ' AND id_opcional = ' . $id) === []) {
+                    $this->exec('INSERT INTO catalogo_configurador_opcionales (id_configurador, id_opcional, obligatorio) VALUES ('
+                        . $cfg . ', ' . $id . ', FALSE)');
+                }
+            } elseif ($this->rows('SELECT id FROM catalogo_articulo_opcional WHERE referencia = ' . $this->str($referencia) . ' AND id_opcional = ' . $id) === []) {
+                $this->exec('INSERT INTO catalogo_articulo_opcional (referencia, id_opcional, obligatorio, cantidad_max) VALUES ('
+                    . $this->str($referencia) . ', ' . $id . ', FALSE, 1)');
+            }
+        }
+        // En un grupo del configurador deja de ser suelto suyo (OPG-11). La asignación directa del
+        // artículo se queda: el grupo la tapa, y vuelve a verse si el opcional sale del grupo.
+        if ($a > 0 && $cfg > 0 && in_array($a, $gruposCfg, true)) {
+            $this->exec('DELETE FROM catalogo_configurador_opcionales WHERE id_configurador = ' . $cfg . ' AND id_opcional = ' . $id);
+        }
+    }
+
+    /**
+     * El código externo de un miembro es un valor de la característica de SU
+     * grupo. En otro grupo se conserva como equivalencia (CFG-27), que dice de
+     * qué característica es, y al volver al grupo de origen se restaura.
+     */
+    private function cambiar_codigos(int $id, int $de, int $a): void
+    {
+        [$propio, $equivalencias] = $this->codigos_de($id, $de);
+        $externo = $this->caracteristica($de);
+
+        $nuevo = null;
+        // Solo si era su única equivalencia: con varias, mandan todas juntas.
+        if ($propio === '' && count($equivalencias) === 1 && (string) $equivalencias[0]['caracteristica'] === $this->caracteristica($a)
+            && $this->rows('SELECT id FROM catalogo_opcional_grupo_rel WHERE id_grupo = ' . $a . ' AND codigo_externo = '
+                . $this->str((string) $equivalencias[0]['valor'])) === []) {
+            $nuevo = (string) $equivalencias[0]['valor'];
+            $this->exec('DELETE FROM catalogo_opcional_grupo_equivalencias WHERE id = ' . (int) $equivalencias[0]['id']);
+        } elseif ($propio !== '' && $equivalencias === [] && $externo !== '') {
+            $this->exec('INSERT INTO catalogo_opcional_grupo_equivalencias (id_grupo, id_opcional, caracteristica, valor, orden) VALUES ('
+                . $de . ', ' . $id . ', ' . $this->str($externo) . ', ' . $this->str($propio) . ', 1)');
+        }
+        $pertenencia = ' WHERE id_grupo = ' . $de . ' AND id_opcional = ' . $id;
+        $this->exec('UPDATE catalogo_opcional_grupo_equivalencias SET id_grupo = ' . $a . $pertenencia);
+        $this->exec('UPDATE catalogo_opcional_grupo_rel SET codigo_externo = ' . ($nuevo === null ? 'NULL' : $this->str($nuevo)) . $pertenencia);
+    }
+
+    /** Código externo (la característica) de un grupo; '' si no tiene. */
+    private function caracteristica(int $grupo): string
+    {
+        return (string) ($this->rows('SELECT codigo_externo FROM catalogo_opcional_grupos WHERE id = ' . $grupo)[0]['codigo_externo'] ?? '');
+    }
+
+    /** @return array{0: string, 1: list<array<string, mixed>>} código propio de una pertenencia y sus equivalencias */
+    private function codigos_de(int $id, int $grupo): array
+    {
+        $donde = ' WHERE id_grupo = ' . $grupo . ' AND id_opcional = ' . $id;
+
+        return [
+            (string) ($this->rows('SELECT codigo_externo FROM catalogo_opcional_grupo_rel' . $donde)[0]['codigo_externo'] ?? ''),
+            $this->rows('SELECT id, caracteristica, valor FROM catalogo_opcional_grupo_equivalencias' . $donde . ' ORDER BY orden, id'),
+        ];
+    }
+
+    /** @return list<string> códigos externos y equivalencias de una pertenencia */
+    private function codigos(int $id, int $grupo): array
+    {
+        [$propio, $equivalencias] = $this->codigos_de($id, $grupo);
+        $codigos = $propio === '' ? [] : [$propio];
+        foreach ($equivalencias as $e) {
+            $codigos[] = $e['caracteristica'] . '=' . $e['valor'];
+        }
+
+        return $codigos;
+    }
+
+    /**
+     * Posiciones de grupos y sueltos: en el configurador las suyas y en el
+     * artículo las de lo que solo tiene él, con la misma numeración.
+     *
+     * @param list<array{g: int, o: list<array{0: int, 1: int}>}> $enviado
+     * @param list<int> $gruposCfg
+     */
+    private function ordenar_arriba(string $referencia, array $enviado, int $cfg, array $gruposCfg): void
+    {
+        $sueltosCfg = $cfg > 0 ? $this->ids('SELECT id_opcional AS v FROM catalogo_configurador_opcionales WHERE id_configurador = ' . $cfg) : [];
+        foreach ($enviado as $i => $b) {
+            $grupo = $b['g'] > 0;
+            $id = $grupo ? $b['g'] : $b['o'][0][0];
+            $deCfg = in_array($id, $grupo ? $gruposCfg : $sueltosCfg, true);
+            $tabla = match (true) {
+                $deCfg => $grupo ? 'catalogo_configurador_grupos' : 'catalogo_configurador_opcionales',
+                default => $grupo ? 'catalogo_articulo_opcional_grupo' : 'catalogo_articulo_opcional',
+            };
+            $this->exec('UPDATE ' . $tabla . ' SET orden = ' . (($i + 1) * self::PASO)
+                . ' WHERE ' . ($deCfg ? 'id_configurador = ' . $cfg : 'referencia = ' . $this->str($referencia))
+                . ' AND ' . ($grupo ? 'id_grupo' : 'id_opcional') . ' = ' . $id);
+        }
+    }
+
+    /** Configurador activo del artículo; 0 si no tiene. */
+    private function configurador_activo(string $referencia): int
+    {
+        return $this->ids('SELECT c.id AS v FROM catalogo_configuradores c INNER JOIN catalogo_articulo_configurador ac ON ac.id_configurador = c.id'
+            . ' WHERE c.activo = TRUE AND ac.referencia = ' . $this->str($referencia))[0] ?? 0;
+    }
+
+    /**
+     * Artículos a los que llega un opcional por esos grupos, por ser suelto de
+     * esos configuradores o por asignación directa.
+     *
+     * @param array<int> $grupos
+     * @param array<int> $configuradores
+     * @param list<string> $directos
+     * @return list<string>
+     */
+    private function articulos(array $grupos, array $configuradores, array $directos): array
+    {
+        $refs = array_fill_keys($directos, true);
+        $porCfg = 'SELECT ac.referencia FROM catalogo_articulo_configurador ac INNER JOIN catalogo_configuradores c ON c.id = ac.id_configurador'
+            . ' WHERE c.activo = TRUE AND ac.id_configurador IN (';
+        $consultas = [];
+        if ($grupos !== []) {
+            $in = implode(',', array_map('intval', $grupos));
+            $consultas[] = 'SELECT referencia FROM catalogo_articulo_opcional_grupo WHERE id_grupo IN (' . $in . ')';
+            $consultas[] = $porCfg . 'SELECT id_configurador FROM catalogo_configurador_grupos WHERE id_grupo IN (' . $in . '))';
+        }
+        if ($configuradores !== []) {
+            $consultas[] = $porCfg . implode(',', array_map('intval', $configuradores)) . ')';
+        }
+        foreach ($consultas as $sql) {
+            foreach ($this->rows($sql) as $r) {
+                $refs[(string) $r['referencia']] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($refs));
+    }
+
+    /** @param list<string> $refs */
+    private function de_configuradores(array $refs): string
+    {
+        $codigos = [];
+        foreach (array_chunk($refs, 500) as $lote) {
+            foreach ($this->rows('SELECT DISTINCT c.codigo FROM catalogo_configuradores c INNER JOIN catalogo_articulo_configurador ac'
+                . ' ON ac.id_configurador = c.id WHERE ac.referencia IN (' . implode(',', array_map([$this, 'str'], $lote)) . ')') as $r) {
+                $codigos[(string) $r['codigo']] = self::texto($r['codigo']);
+            }
+        }
+        if ($codigos === []) {
+            return '';
+        }
+        sort($codigos);
+        $resto = count($codigos) - 8;
+
+        return ' (configurador ' . implode(', ', array_slice($codigos, 0, 8)) . ($resto > 0 ? ' y ' . $resto . ' más' : '') . ')';
+    }
+
+    /**
+     * @param list<int|string> $valores
+     * @return list<int|string>
+     */
+    private static function ordenado(array $valores): array
+    {
+        sort($valores);
+
+        return $valores;
+    }
+
+    private static function texto(mixed $valor): string
+    {
+        return html_entity_decode((string) $valor, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    private function str(string $valor): string
+    {
+        return (string) $this->db->var2str($valor);
+    }
+
+    private function exec(string $sql): void
+    {
+        if (!$this->db->exec($sql . ';', false)) {
+            throw new \RuntimeException('No se pudo guardar el orden. No se ha cambiado nada.');
+        }
+    }
+
+    /** @return list<int> columna `v` */
+    private function ids(string $sql): array
+    {
+        return array_map('intval', array_column($this->rows($sql), 'v'));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(string $sql): array
+    {
+        $data = $this->db->select($sql . ';');
+
+        return is_array($data) ? array_values($data) : [];
+    }
+}

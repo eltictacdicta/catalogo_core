@@ -112,6 +112,14 @@ final class Init
     /** Chequeos idempotentes de esquema y datos (los que antes corrían en cada petición). */
     private static function runBootChecks(): void
     {
+        // Las tablas ya revisadas se recuerdan 90 minutos: sin olvidarlas, una
+        // columna nueva del XML no se crearía al actualizar, y el código que ya
+        // la lee fallaría hasta que caducara ese recuerdo.
+        require_once FS_FOLDER . '/base/fs_model.php';
+        \fs_model::forgetCheckedTables(array_map(
+            static fn (string $xml): string => basename($xml, '.xml'),
+            glob(__DIR__ . '/model/table/*.xml') ?: []
+        ));
         self::migrateLegacyTables();
         self::migrateOpcionalExtension();
         self::ensureArticuloOpcionalGrupoTable();

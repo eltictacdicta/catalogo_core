@@ -27,6 +27,7 @@ require_once FS_FOLDER . '/plugins/catalogo_core/model/core/fabricante.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_idioma.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/extras/VentasArticulosListTrait.php';
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/ArticuloListActionRegistry.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/ArticuloImagenesActions.php';
 require_once FS_FOLDER . '/model/fs_extension.php';
 require_once FS_FOLDER . '/src/Controller/PageController.php';
 
@@ -36,6 +37,7 @@ use FSFramework\Plugins\catalogo_core\Event\ArticlePermissionFilterEvent;
 use FSFramework\Plugins\catalogo_core\Services\ArticleExcelAccessPolicy;
 use FSFramework\Plugins\catalogo_core\Services\ArticuloExcelExportService;
 use FSFramework\Plugins\catalogo_core\Services\ArticuloExcelImportWizardService;
+use FSFramework\Plugins\catalogo_core\Services\ArticuloImagenesActions;
 use FSFramework\Plugins\catalogo_core\Services\ArticuloListActionRegistry;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Component\HttpFoundation\Request;
@@ -61,6 +63,8 @@ class VentasArticulos extends PageController
     public array $fabricantes = [];
     public bool $allow_delete = false;
     public bool $can_import_export = false;
+    /** Importar imágenes: solo administradores (ALC-09). */
+    public bool $can_import_images = false;
     public string $permissionDenialReason = '';
     public int $price_decimals = 2;
     /** @var array<int, \FSFramework\model\impuesto> */
@@ -160,6 +164,7 @@ class VentasArticulos extends PageController
         // kept for reuse by the per-action denials below.
         $this->excelPolicy = new ArticleExcelAccessPolicy();
         $this->can_import_export = $this->excelPolicy->isAllowed($this->user);
+        $this->can_import_images = (bool) $this->user->admin;
     }
 
     private function loadImpuestos(): void
@@ -187,6 +192,18 @@ class VentasArticulos extends PageController
         $action = (string) $this->request->query->get('action', '');
         if ($action === '') {
             return false;
+        }
+
+        if (in_array($action, ArticuloImagenesActions::ACCIONES, true)) {
+            $this->template = false;
+            (new ArticuloImagenesActions(
+                $this->db,
+                $this->can_import_images,
+                $this->can_import_export,
+                static fn (string $token): bool => $token !== '' && \FSFramework\Security\CsrfManager::isValid($token)
+            ))->atender($action, $this->request)->prepare($this->request)->send();
+
+            return true;
         }
 
         // Actions registered by other plugins keep the seam contract (ALC-05):

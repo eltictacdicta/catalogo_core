@@ -36,16 +36,18 @@
     {% if e.tipo == 'grupo' %}
         {% set g = e.grupo %}
         <div class="cfg-desglose-grupo" style="margin-bottom: 6px;">
+            <div class="cfg-desglose-cabecera">
             <strong>{{ g.nombre }}</strong> <small class="text-muted">{{ g.codigo }}</small>
             <span class="label label-default">{{ (g.exclusivo ? 'catalogo-configurador-desglose-elige-uno' : 'catalogo-configurador-desglose-varios')|trans }}</span>
             {% if g.obligatorio %}<span class="label label-warning">{{ 'optional-required-tpv-yes'|trans }}</span>{% endif %}
             {% if g.origen == 'articulo' %}<span class="label label-info">{{ 'catalogo-configurador-desglose-del-articulo'|trans }}</span>{% endif %}
             {% if acciones_grupo.plantilla %}{% include acciones_grupo.plantilla with acciones_grupo.contexto|merge({grupo: g}) only %}{% endif %}
+            </div>
             {{ _self.opcionales(g.opcionales, con_precios, false, editables_grupos) }}
         </div>
     {% else %}
         <div class="cfg-desglose-sueltos" style="margin-bottom: 6px;">
-            <strong>{{ 'article-optionals-loose'|trans }}</strong>
+            <div class="cfg-desglose-cabecera"><strong>{{ 'article-optionals-loose'|trans }}</strong></div>
             {{ _self.opcionales(e.opcionales, con_precios, true, editables) }}
         </div>
     {% endif %}

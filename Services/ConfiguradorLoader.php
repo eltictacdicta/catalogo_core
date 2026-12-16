@@ -91,10 +91,10 @@ final class ConfiguradorLoader
             }
         }
         foreach ($this->rows(
-            'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo, ag.cantidad_min AS cmin_art, ag.cantidad_max AS cmax_art FROM catalogo_opcional_grupos g'
+            'SELECT g.*, ag.obligatorio AS obligatorio_en_articulo, ag.cantidad_min AS cmin_art, ag.cantidad_max AS cmax_art, ag.orden AS orden_art FROM catalogo_opcional_grupos g'
             . ' INNER JOIN catalogo_articulo_opcional_grupo ag ON g.id = ag.id_grupo'
             . ' WHERE ag.referencia = ' . $ref . ' AND g.activo = TRUE'
-            // shortcut: el enlace no tiene orden propio; el de alta es el del importador. Añadir columna si se ordena a mano.
+            // Sin posición propia (CFG-36), el orden de alta, que es el del importador.
             . ' ORDER BY g.orden ASC, ag.id ASC;'
         ) as $g) {
             $obligatorio = self::bool($g['obligatorio_en_articulo'] ?? false);
@@ -103,6 +103,7 @@ final class ConfiguradorLoader
                 $grupos[(int) $g['id']]['origen'] = 'articulo';
             } else {
                 $grupos[(int) $g['id']] = $this->grupo($g, $obligatorio, 'articulo');
+                $grupos[(int) $g['id']]['orden'] = self::entero($g['orden_art'] ?? null);
             }
             $grupos[(int) $g['id']]['rango_art'] = [self::entero($g['cmin_art'] ?? null), self::entero($g['cmax_art'] ?? null)];
         }
@@ -133,7 +134,7 @@ final class ConfiguradorLoader
             . ' ORDER BY o.nombre ASC;'
         );
         $sueltosArt = $this->rows(
-            'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo, ao.cantidad_min AS cantidad_min_articulo'
+            'SELECT o.*, ao.obligatorio AS obligatorio_en_articulo, ao.cantidad_max AS cantidad_max_articulo, ao.cantidad_min AS cantidad_min_articulo, ao.orden AS orden_art'
             . ' FROM catalogo_opcionales o INNER JOIN catalogo_articulo_opcional ao ON o.id = ao.id_opcional'
             . ' WHERE ao.referencia = ' . $ref . ' AND o.activo = TRUE' . $noEnGrupos
             . ' ORDER BY o.nombre ASC;'
@@ -218,8 +219,9 @@ final class ConfiguradorLoader
         }
         foreach ($sueltosArt as $o) {
             $id = (int) $o['id'];
-            // Solo del artículo: sin orden del configurador, sale después de lo ordenado (CFG-33).
-            $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase) + ['codigo_externo' => null, 'orden' => null];
+            // Solo del artículo: con su propia posición (CFG-36) o, sin ella, después de lo ordenado (CFG-33).
+            $base = $sueltos[$id] ?? $this->opcional($o, $precios, $precioBase)
+                + ['codigo_externo' => null, 'orden' => self::entero($o['orden_art'] ?? null)];
             // El máximo directo (máximo por producto) siempre existe y siempre gana (CFG-23).
             $base['cantidad_max'] = max(1, (int) ($o['cantidad_max_articulo'] ?? $base['cantidad_max']));
             $base['cantidad_min'] = min(self::entero($o['cantidad_min_articulo'] ?? null) ?? $base['cantidad_min'], $base['cantidad_max']);
