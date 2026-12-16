@@ -1,5 +1,6 @@
 {#
- # Alpine (CSP build) component of the edit familia modal (edit_modal.html.twig).
+ # Alpine (CSP build) components of the familia modals fetched with htmx:
+ # familiaEditModal (edit_modal, add_modal) and familiaOrdenModal (orden_modal).
  # Include it once in every host page BEFORE Macro/Alpine boot(): tarif_familias
  # and tarif_catalogo_view, which fetches the modal with htmx and embeds it.
  #
@@ -11,41 +12,145 @@
    [x-cloak] { display: none !important; }
    .familia-alpine-modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1050; overflow-y: auto; outline: 0; }
    .familia-alpine-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1040; background-color: #000; opacity: 0.5; }
+   .orden-familias-arbol { max-height: 60vh; overflow-y: auto; }
+   .orden-familias-lista { list-style: none; margin: 0; padding: 0; }
+   .orden-familias-lista .orden-familias-lista { display: none; margin-left: 26px; }
+   .orden-familias-lista li.desplegada > .orden-familias-lista { display: block; }
+   .orden-familias-fila { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid #eee; background: #fff; }
+   .orden-familias-actual > .orden-familias-fila { background: #fff8e1; }
+   .orden-familias-asa { cursor: move; color: #999; padding: 2px 4px; touch-action: none; }
+   .orden-familias-hueco { width: 22px; }
+   .orden-familias-nombre { flex: 1; min-width: 0; }
+   .orden-familias-lista .sortable-ghost { opacity: 0.4; }
 </style>
 <script {{ csp_nonce_attr() }}>
 (function () {
     if (window.__familiaEditModalBound === true) { return; }
     window.__familiaEditModalBound = true;
 
-    function registrar() {
-        window.Alpine.data('familiaEditModal', function () {
-            var alCerrar = null;
-            var alPulsarTecla = null;
-            return {
-                open: true,
-                init: function () {
-                    alCerrar = this.close.bind(this);
-                    alPulsarTecla = this.onKeydown.bind(this);
-                    window.addEventListener('fs:modal-close', alCerrar);
-                    window.addEventListener('keydown', alPulsarTecla);
-                    document.body.classList.add('modal-open');
-                },
-                destroy: function () {
-                    window.removeEventListener('fs:modal-close', alCerrar);
-                    window.removeEventListener('keydown', alPulsarTecla);
-                    document.body.classList.remove('modal-open');
-                },
-                close: function () {
-                    this.open = false;
-                    document.body.classList.remove('modal-open');
-                },
-                onKeydown: function (e) {
-                    if (e.key === 'Escape' && this.open) {
-                        this.close();
-                    }
+    function modalFamilia() {
+        var alCerrar = null;
+        var alPulsarTecla = null;
+        var abridor = null;
+        return {
+            open: true,
+            init: function () {
+                alCerrar = this.close.bind(this);
+                alPulsarTecla = this.onKeydown.bind(this);
+                window.addEventListener('fs:modal-close', alCerrar);
+                window.addEventListener('keydown', alPulsarTecla);
+                document.body.classList.add('modal-open');
+                // El foco entra en el diálogo al abrir y vuelve a su botón al cerrar.
+                abridor = document.activeElement;
+                var dialogo = this.$el.querySelector('[role="dialog"]');
+                this.$nextTick(function () {
+                    if (!dialogo || dialogo.contains(document.activeElement)) { return; }
+                    (dialogo.querySelector('[autofocus], .modal-body input:not([type="hidden"]), .modal-body select') || dialogo).focus();
+                });
+            },
+            destroy: function () {
+                window.removeEventListener('fs:modal-close', alCerrar);
+                window.removeEventListener('keydown', alPulsarTecla);
+                document.body.classList.remove('modal-open');
+            },
+            close: function () {
+                this.open = false;
+                document.body.classList.remove('modal-open');
+                if (abridor && abridor.isConnected) { abridor.focus(); }
+            },
+            onKeydown: function (e) {
+                if (e.key === 'Escape' && this.open) {
+                    this.close();
                 }
-            };
+            }
+        };
+    }
+
+    function hijasDe(lista) {
+        return Array.prototype.slice.call(lista.children);
+    }
+
+    function desplegar(li, abrir) {
+        li.classList.toggle('desplegada', abrir);
+        var boton = li.querySelector(':scope > .orden-familias-fila [data-orden="plegar"]');
+        if (boton) {
+            boton.setAttribute('aria-expanded', String(abrir));
+            boton.querySelector('i').className = 'fa fa-' + (abrir ? 'minus' : 'plus') + '-square-o';
+        }
+    }
+
+    // Capítulos como los calculará el servidor (TarifaFamiliaReorder::plan).
+    function renumerar(lista, prefijo) {
+        hijasDe(lista).forEach(function (li, i) {
+            var capitulo = prefijo + (i + 1);
+            li.querySelector('.orden-familias-capitulo').textContent = capitulo;
+            var sub = li.querySelector(':scope > .orden-familias-lista');
+            if (sub) { renumerar(sub, capitulo + '.'); }
         });
+    }
+
+    function modalOrden() {
+        var componente = modalFamilia();
+        var iniciar = componente.init;
+        componente.init = function () {
+            iniciar.call(this);
+            var raiz = this.$el;
+            var arbol = raiz.querySelector('.orden-familias-arbol');
+            var campo = raiz.querySelector('input[name="order"]');
+            var guardar = raiz.querySelector('[data-orden-guardar]');
+
+            function alMover() {
+                renumerar(arbol.querySelector('.orden-familias-lista'), '');
+                campo.value = JSON.stringify(Array.prototype.map.call(
+                    arbol.querySelectorAll('li[data-codfamilia]'),
+                    function (li) { return li.dataset.codfamilia; }
+                ));
+                guardar.disabled = false;
+            }
+
+            arbol.addEventListener('click', function (e) {
+                var boton = e.target.closest('[data-orden]');
+                if (!boton) { return; }
+                var li = boton.closest('li');
+                if (boton.dataset.orden === 'plegar') {
+                    desplegar(li, !li.classList.contains('desplegada'));
+                    return;
+                }
+                var subir = boton.dataset.orden === 'subir';
+                var vecina = subir ? li.previousElementSibling : li.nextElementSibling;
+                if (!vecina) { return; }
+                li.parentNode.insertBefore(li, subir ? vecina : vecina.nextElementSibling);
+                boton.focus();
+                alMover();
+            });
+
+            if (window.Sortable) {
+                // Una lista por nivel y sin `group`: nadie sale de su familia madre.
+                arbol.querySelectorAll('.orden-familias-lista').forEach(function (lista) {
+                    window.Sortable.create(lista, {
+                        handle: '.orden-familias-asa',
+                        draggable: '>li',
+                        animation: 150,
+                        onEnd: function (e) { if (e.oldIndex !== e.newIndex) { alMover(); } }
+                    });
+                });
+            }
+
+            var actual = arbol.querySelector('.orden-familias-actual');
+            if (actual) {
+                for (var li = actual.parentNode.closest('li'); li; li = li.parentNode.closest('li')) {
+                    desplegar(li, true);
+                }
+                this.$nextTick(function () { actual.scrollIntoView({ block: 'center' }); });
+            }
+        };
+
+        return componente;
+    }
+
+    function registrar() {
+        window.Alpine.data('familiaEditModal', modalFamilia);
+        window.Alpine.data('familiaOrdenModal', modalOrden);
     }
 
     if (window.Alpine) {

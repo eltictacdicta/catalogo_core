@@ -1,0 +1,76 @@
+{#
+ # Modal «Añadir familia» para otra página (tarif_catalogo_view), traído por htmx
+ # (action=add_form). Con fsc.familia_referencia pregunta si va encima, debajo o
+ # dentro de ella. Se abre solo: componente familiaEditModal de edit_modal_alpine.
+ # Responde solo con eventos (fs:modal-close, familia:guardada).
+ #}
+{% set ref = fsc.familia_referencia %}
+<div x-data="familiaEditModal" x-cloak>
+   <div class="familia-alpine-backdrop" x-show="open" @click="close()"></div>
+   <div class="familia-alpine-modal" id="modal_anadir_familia" x-show="open" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal_anadir_familia_titulo">
+      <div class="modal-dialog" role="document">
+         <div class="modal-content">
+            <div class="modal-header">
+               <button type="button" class="close" @click="close()" aria-label="{{ trans('catalogo-familia-cancelar') }}">&times;</button>
+               <h4 class="modal-title" id="modal_anadir_familia_titulo"><i class="fa fa-plus"></i> {{ trans('catalogo-familia-anadir') }}</h4>
+            </div>
+            <form class="form-horizontal" method="post" action="{{ fsc.url() ~ '&' ~ fsc.source_query() }}"
+                  hx-post="{{ fsc.url() ~ '&' ~ fsc.source_query() }}" hx-swap="none" data-fs-csrf-strip>
+               {{ csrf_field() }}
+               <input type="hidden" name="embebido" value="1"/>
+               <input type="hidden" name="add_familia" value="1"/>
+               <div class="modal-body">
+                  <div class="form-group">
+                     <label class="col-sm-3 control-label" for="anadir_familia_nombre">{{ trans('catalogo-familia-nombre') }}</label>
+                     <div class="col-sm-9">
+                        <input class="form-control" type="text" name="familia_nombre" id="anadir_familia_nombre" required maxlength="100"
+                               list="anadir_familia_disponibles" autocomplete="off" autofocus/>
+                        <datalist id="anadir_familia_disponibles">
+                           {% for disponible in fsc.familias_disponibles %}
+                           <option value="{{ fsc.texto_plano(disponible.descripcion) }}"></option>
+                           {% endfor %}
+                        </datalist>
+                        <p class="help-block text-muted"><small>{{ trans('catalogo-familia-nombre-ayuda') }}</small></p>
+                     </div>
+                  </div>
+                  {% include 'partials/familias/traducciones_alta.html.twig' %}
+                  <div class="form-group">
+                     <label class="col-sm-3 control-label">{{ trans('catalogo-familia-posicion') }}</label>
+                     <div class="col-sm-9">
+                        {% if ref %}
+                        {% set nombre_ref = {'%familia%': ref.capitulo ~ ' ' ~ fsc.texto_plano(ref.descripcion)} %}
+                        <input type="hidden" name="referencia_familia" value="{{ ref.codfamilia }}"/>
+                        {% for posicion in ['encima', 'debajo', 'dentro'] %}
+                        <div class="radio">
+                           <label>
+                              <input type="radio" name="posicion" value="{{ posicion }}"{% if posicion == 'debajo' %} checked{% endif %}/>
+                              {{ trans('catalogo-familia-posicion-' ~ posicion, nombre_ref) }}
+                           </label>
+                        </div>
+                        {% endfor %}
+                        <p class="help-block text-muted"><small>{{ trans('catalogo-familia-posicion-ayuda') }}</small></p>
+                        {% else %}
+                        <p class="form-control-static">{{ trans('catalogo-familia-posicion-final') }}</p>
+                        {% endif %}
+                     </div>
+                  </div>
+                  <div class="form-group">
+                     <label class="col-sm-3 control-label">{{ trans('catalogo-familia-visibilidad') }}</label>
+                     <div class="col-sm-9">
+                        <div class="btn-group" data-toggle="buttons">
+                           <label class="btn btn-sm btn-success active"><input type="checkbox" name="en_catalogo" autocomplete="off" checked/> <i class="fa fa-eye"></i> {{ trans('catalogo-familia-en-catalogo') }}</label>
+                           <label class="btn btn-sm btn-info active"><input type="checkbox" name="en_tarifa" autocomplete="off" checked/> <i class="fa fa-file-text-o"></i> {{ trans('catalogo-familia-en-tarifa') }}</label>
+                           <label class="btn btn-sm btn-success active"><input type="checkbox" name="activa" autocomplete="off" checked/> <i class="fa fa-check"></i> {{ trans('catalogo-familia-activa') }}</label>
+                        </div>
+                     </div>
+                  </div>
+               </div>
+               <div class="modal-footer">
+                  <button type="button" class="btn btn-default" @click="close()">{{ trans('catalogo-familia-cancelar') }}</button>
+                  <button type="submit" class="btn btn-primary"><i class="fa fa-plus"></i> {{ trans('catalogo-familia-anadir') }}</button>
+               </div>
+            </form>
+         </div>
+      </div>
+   </div>
+</div>

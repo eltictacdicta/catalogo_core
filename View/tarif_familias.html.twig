@@ -3,6 +3,7 @@
  # HTMX-first view — fragment endpoints, row swaps, hx-confirm dialogs
  #}
 {% import 'Macro/TarifarioComponents.html.twig' as tarif %}
+{% import 'Macro/TextoGuardado.html.twig' as guardado %}
 {% import 'Macro/HtmxCrud.html.twig' as crud %}
 {% import 'Macro/Htmx.html.twig' as htmx %}
 {% import 'Macro/Alpine.html.twig' as alpine %}
@@ -277,7 +278,7 @@
                             placeholder="Ej: Pernos inoxidable" list="familias_disponibles_dl" autocomplete="off"/>
                      <datalist id="familias_disponibles_dl">
                         {% for fam_disp in fsc.familias_disponibles %}
-                        <option value="{{ fam_disp.descripcion }}"></option>
+                        <option value="{{ guardado.texto(fam_disp.descripcion) }}"></option>
                         {% endfor %}
                      </datalist>
                      <p class="help-block text-muted">
@@ -285,6 +286,7 @@
                      </p>
                   </div>
                </div>
+               {% include 'partials/familias/traducciones_alta.html.twig' %}
                <div class="form-group">
                   <label class="col-sm-3 control-label">Familia madre</label>
                   <div class="col-sm-9">
@@ -295,7 +297,7 @@
                              hx-swap="outerHTML">
                         <option value="">-- Raíz (sin madre) --</option>
                         {% for fam_flat in fsc.get_familias_flat() %}
-                        <option value="{{ fam_flat.codfamilia }}">{{ fam_flat.nivel }}{{ fam_flat.descripcion }}</option>
+                        <option value="{{ fam_flat.codfamilia }}">{{ fam_flat.nivel }}{{ guardado.texto(fam_flat.descripcion) }}</option>
                         {% endfor %}
                      </select>
                   </div>

@@ -41,7 +41,7 @@ final class TarifFamiliasTraduccionesTest extends TestCase
         $this->assertStringContainsString('name="descripcion_idioma[{{ idioma.codidioma }}]"', $modal);
         // Las que faltan se resaltan y muestran la base como referencia.
         $this->assertStringContainsString("{% if traduccion == '' %} falta-traduccion{% endif %}", $modal);
-        $this->assertStringContainsString('placeholder="{{ fsc.editing_familia.descripcion }}"', $modal);
+        $this->assertStringContainsString('placeholder="{{ guardado.texto(fsc.editing_familia.descripcion) }}"', $modal);
     }
 
     public function test_both_save_paths_persist_the_translations(): void
@@ -52,12 +52,24 @@ final class TarifFamiliasTraduccionesTest extends TestCase
         $this->assertSame(2, substr_count($src, 'if (!$this->save_familia_traducciones($codfamilia)) {'));
     }
 
+    public function test_add_saves_the_translations_without_clearing_existing_ones(): void
+    {
+        $src = $this->source('controller/tarif_familias.php');
+
+        // Alta por tarifa y por lista; vacío no borra la traducción de una familia ya existente.
+        $this->assertSame(2, substr_count($src, '$this->save_familia_traducciones((string) $codfamilia, true)'));
+        $this->assertStringContainsString("if (\$ignorar_vacias && trim((string) \$texto) === '') {", $src);
+        foreach (['View/partials/familias/add_modal.html.twig', 'View/tarif_familias.html.twig'] as $modal) {
+            $this->assertStringContainsString("{% include 'partials/familias/traducciones_alta.html.twig' %}", $this->source($modal));
+        }
+    }
+
     public function test_only_active_non_default_languages_are_written(): void
     {
         $src = $this->source('controller/tarif_familias.php');
 
         $this->assertMatchesRegularExpression(
-            '/function save_familia_traducciones\(string \$codfamilia\): bool.*?foreach \(\$this->idiomas_traduccion\(\) as \$idioma\).*?if \(!in_array\(\$codidioma, \$permitidos, true\)\) \{\s*continue;/s',
+            '/function save_familia_traducciones\(string \$codfamilia, bool \$ignorar_vacias = false\): bool.*?foreach \(\$this->idiomas_traduccion\(\) as \$idioma\).*?if \(!in_array\(\$codidioma, \$permitidos, true\)\) \{\s*continue;/s',
             $src
         );
         $this->assertMatchesRegularExpression(

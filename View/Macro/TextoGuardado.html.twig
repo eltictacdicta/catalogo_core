@@ -1,0 +1,2 @@
+{# Texto guardado con no_html() (&quot;, &amp;…): se decodifica y se escapa una sola vez. #}
+{% macro texto(t) %}{{ t|replace({'&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&'})|e('html') }}{% endmacro %}

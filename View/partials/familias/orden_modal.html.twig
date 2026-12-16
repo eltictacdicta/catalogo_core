@@ -1,0 +1,57 @@
+{#
+ # Modal «Ordenar familias» para otra página (tarif_catalogo_view), traído por htmx
+ # (action=orden_form). Árbol de listas anidadas: cada familia se mueve con sus
+ # subfamilias y solo entre sus hermanas. Componente familiaOrdenModal de
+ # edit_modal_alpine; la página carga SortableJS (sin él quedan las flechas).
+ # Guarda con action=reorder, que recibe todos los códigos de arriba abajo.
+ #}
+{% macro rama(fsc, familias, actual) %}
+{% import _self as yo %}
+<ul class="orden-familias-lista">
+   {% for fam in familias %}
+   <li data-codfamilia="{{ fam.codfamilia }}"{% if fam.codfamilia == actual %} class="orden-familias-actual"{% endif %}>
+      <div class="orden-familias-fila">
+         <span class="orden-familias-asa" aria-hidden="true">☰</span>
+         {% if fam.hijas_tree %}
+         <button type="button" class="btn btn-xs btn-link" data-orden="plegar" aria-expanded="false" title="{{ trans('catalogo-familia-ver-subfamilias') }}"><i class="fa fa-plus-square-o"></i></button>
+         {% else %}
+         <span class="orden-familias-hueco"></span>
+         {% endif %}
+         <span class="label label-default orden-familias-capitulo">{{ fam.capitulo }}</span>
+         <span class="orden-familias-nombre">{{ fsc.texto_plano(fam.descripcion) }}{% if not fam.activa or not fam.en_catalogo %} <small class="text-muted">({{ trans('catalogo-familia-oculta') }})</small>{% endif %}</span>
+         <button type="button" class="btn btn-xs btn-default" data-orden="subir" title="{{ trans('catalogo-familia-subir') }}"><i class="fa fa-arrow-up"></i></button>
+         <button type="button" class="btn btn-xs btn-default" data-orden="bajar" title="{{ trans('catalogo-familia-bajar') }}"><i class="fa fa-arrow-down"></i></button>
+      </div>
+      {% if fam.hijas_tree %}{{ yo.rama(fsc, fam.hijas_tree, actual) }}{% endif %}
+   </li>
+   {% endfor %}
+</ul>
+{% endmacro %}
+{% import _self as arbol %}
+<div x-data="familiaOrdenModal" x-cloak>
+   <div class="familia-alpine-backdrop" x-show="open"></div>
+   <div class="familia-alpine-modal" id="modal_ordenar_familias" x-show="open" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal_ordenar_familias_titulo">
+      <div class="modal-dialog modal-lg" role="document">
+         <div class="modal-content">
+            <div class="modal-header">
+               <button type="button" class="close" @click="close()" aria-label="{{ trans('catalogo-familia-cancelar') }}">&times;</button>
+               <h4 class="modal-title" id="modal_ordenar_familias_titulo"><i class="fa fa-sort"></i> {{ trans('catalogo-familia-ordenar') }}</h4>
+            </div>
+            <form method="post" action="{{ fsc.url() ~ '&' ~ fsc.source_query() ~ '&action=reorder' }}"
+                  hx-post="{{ fsc.url() ~ '&' ~ fsc.source_query() ~ '&action=reorder' }}" hx-swap="none" data-fs-csrf-strip>
+               {{ csrf_field() }}
+               <input type="hidden" name="embebido" value="1"/>
+               <input type="hidden" name="order" value=""/>
+               <div class="modal-body">
+                  <p class="text-muted">{{ trans('catalogo-familia-ordenar-ayuda') }}</p>
+                  <div class="orden-familias-arbol">{{ arbol.rama(fsc, fsc.familias_tree, fsc.familia_referencia ? fsc.familia_referencia.codfamilia : '') }}</div>
+               </div>
+               <div class="modal-footer">
+                  <button type="button" class="btn btn-default" @click="close()">{{ trans('catalogo-familia-cancelar') }}</button>
+                  <button type="submit" class="btn btn-primary" disabled data-orden-guardar><i class="fa fa-save"></i> {{ trans('catalogo-familia-ordenar-guardar') }}</button>
+               </div>
+            </form>
+         </div>
+      </div>
+   </div>
+</div>

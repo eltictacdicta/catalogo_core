@@ -29,6 +29,7 @@ use FSFramework\model\tarif_tarifa_etiqueta_familia;
 use FSFramework\model\tarif_tarifa;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaResolver;
 use FSFramework\Plugins\catalogo_core\Services\CaracteristicaValorStore;
+use FSFramework\Plugins\catalogo_core\Services\BorradoFamiliaTarifa;
 use FSFramework\Plugins\catalogo_core\Services\CatalogoOptions;
 use FSFramework\Plugins\catalogo_core\Services\FamiliaEstructuraStore;
 use FSFramework\Plugins\catalogo_core\Services\FamiliaTreeGuard;
@@ -86,6 +87,12 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
      * which has no `#familias-tbody`: the save answers with events only.
      */
     public $embebido = false;
+
+    /** @var object|null Familia desde la que se pulsó «Añadir» u «Ordenar» en otra página. */
+    public $familia_referencia = null;
+
+    /** @var array<string, mixed> Datos del modal «Eliminar familia». */
+    public $borrado = [];
 
     /**
      * Capacidad "estructura de familias por lista" (familias-jerarquia D5).
@@ -498,7 +505,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
      * se aceptan idiomas activos distintos del de por defecto; un texto vacío
      * quita la traducción. Sin el campo en el formulario no se toca nada.
      */
-    private function save_familia_traducciones(string $codfamilia): bool
+    private function save_familia_traducciones(string $codfamilia, bool $ignorar_vacias = false): bool
     {
         if (!isset($_POST['descripcion_idioma']) || !is_array($_POST['descripcion_idioma'])) {
             return true;
@@ -514,6 +521,10 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         foreach ($_POST['descripcion_idioma'] as $codidioma => $texto) {
             $codidioma = \FSFramework\model\catalogo_idioma::normalize_code((string) $codidioma);
             if (!in_array($codidioma, $permitidos, true)) {
+                continue;
+            }
+            // Alta: si la familia ya existía en el catálogo, un campo vacío no borra su traducción.
+            if ($ignorar_vacias && trim((string) $texto) === '') {
                 continue;
             }
             $ok = $model->set_descripcion($codfamilia, $codidioma, mb_substr(trim((string) $texto), 0, 100)) && $ok;
@@ -571,6 +582,13 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
                 break;
             case 'edit_form':
                 $this->action_edit_form();
+                break;
+            case 'add_form':
+            case 'orden_form':
+                $this->action_form_embebido($action);
+                break;
+            case 'delete_form':
+                $this->action_delete_form();
                 break;
             case 'promote':
                 $this->action_promote();
@@ -693,6 +711,11 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         if ($this->recalculate_chapters($result['chapters'])) {
             $this->new_message('Orden guardado correctamente.');
+            if ($this->embebido) {
+                $this->respond_saved('');
+
+                return;
+            }
             // Reload tree and render full tbody with fresh data
             $this->load_familias_tree();
             $this->renderTbodyFragment($this->get_familias_flat());
@@ -744,6 +767,173 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
         }
 
         $this->renderFragment('partials/familias/edit_modal');
+    }
+
+    /**
+     * GET fragment: «Añadir familia» / «Ordenar familias» modal for a page that
+     * embeds it (tarif_catalogo_view). `codfamilia` is the family whose button
+     * was pressed; without it, the new family goes to the end of the root level.
+     */
+    private function action_form_embebido(string $action): void
+    {
+        $this->embebido = true;
+        $codfamilia = trim((string) ($_GET['codfamilia'] ?? ''));
+        if ($codfamilia !== '') {
+            $this->familia_referencia = $this->find_familia_row($codfamilia) ?: null;
+            if ($this->familia_referencia === null) {
+                $this->new_error_msg(FSTranslator::trans('catalogo-familia-referencia-no-esta'));
+                $this->noContentWithFlash();
+
+                return;
+            }
+        }
+
+        if ($action === 'orden_form') {
+            // Todas, también las ocultas: el orden se guarda de la tarifa entera.
+            $this->b_solo_activas = false;
+            $this->load_familias_tree();
+            $this->renderFragment('partials/familias/orden_modal.html.twig');
+
+            return;
+        }
+
+        $this->load_familias_disponibles();
+        $this->renderFragment('partials/familias/add_modal.html.twig');
+    }
+
+    /**
+     * GET fragment: «Eliminar familia» modal. Says what the family holds and
+     * asks where its articles go. Per-list structure keeps the plain delete.
+     */
+    private function action_delete_form(): void
+    {
+        $fam = $this->family_structure ? false : $this->find_familia_row(trim((string) ($_GET['codfamilia'] ?? '')));
+        if (!$fam || !$this->allow_delete) {
+            $this->new_error_msg(FSTranslator::trans($this->allow_delete ? 'catalogo-familia-referencia-no-esta' : 'catalogo-familia-sin-permiso'));
+            $this->noContentWithFlash();
+
+            return;
+        }
+
+        $this->load_familias_tree();
+        $this->familia_referencia = $fam;
+        $this->borrado = [
+            'articulos' => count($this->borrado_familia()->referencias((string) $this->codtarifa, (string) $fam->codfamilia)),
+            'subfamilias' => count($this->tarifa_familia->hijas($this->codtarifa, $fam->codfamilia)),
+        ];
+        $this->renderFragment('partials/familias/borrar_modal.html.twig');
+    }
+
+    protected function borrado_familia(): BorradoFamiliaTarifa
+    {
+        return new BorradoFamiliaTarifa($this->db, $this->tarifa_familia, $this->caracteristica_store());
+    }
+
+    /**
+     * Removes the family from the tariff moving its contents (modal «Eliminar
+     * familia») and, when asked and nothing else uses it, from the catalogue.
+     */
+    private function delete_familia_moviendo(object $fam): void
+    {
+        $destino = trim((string) ($_POST['destino'] ?? ''));
+        $articulos = count($this->borrado_familia()->referencias((string) $this->codtarifa, (string) $fam->codfamilia));
+        if ($articulos > 0 && ($destino === '' || $destino === (string) $fam->codfamilia || !$this->tarifa_familia->get($this->codtarifa, $destino))) {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-borrar-elige-destino'));
+            $this->noContentWithFlash();
+
+            return;
+        }
+        if (!$this->borrado_familia()->ejecutar($fam, $destino, isset($_POST['ocultar']))) {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-borrar-error'));
+            $this->noContentWithFlash();
+
+            return;
+        }
+
+        $mensaje = 'catalogo-familia-quitada-tarifa';
+        if (isset($_POST['borrar_catalogo'])) {
+            require_once 'plugins/catalogo_core/model/core/familia.php';
+            $familia = (new \familia())->get((string) $fam->codfamilia);
+            $motivo = $familia ? $familia->motivo_no_borrable() : 'inexistente';
+            if ($motivo === '' && $familia->delete()) {
+                $mensaje = 'catalogo-familia-borrada';
+            } else {
+                $this->new_advice(FSTranslator::trans($motivo === '' ? 'catalogo-familia-borrar-error' : 'catalogo-familia-no-borrable-' . $motivo));
+            }
+        }
+        $this->new_message(FSTranslator::trans($mensaje, ['%familia%' => $this->texto_plano($fam->descripcion)]));
+
+        if ($this->embebido) {
+            $this->respond_saved((string) $fam->codfamilia);
+
+            return;
+        }
+        $this->load_familias_tree();
+        $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => [], 'fs:familias-changed' => true]]);
+    }
+
+    /** Los textos se guardan escapados (no_html): texto plano, que Twig escapa al pintarlo. */
+    public function texto_plano($texto): string
+    {
+        return fs_fix_html((string) $texto);
+    }
+
+    /**
+     * Where the add form asks to place the new family, relative to another one.
+     *
+     * @return array{ref: string, posicion: string, madre: string}|false|null
+     *         null when no position was sent; false (with its error) when invalid
+     */
+    private function colocacion_pedida()
+    {
+        $ref = trim((string) ($_POST['referencia_familia'] ?? ''));
+        if ($ref === '') {
+            return null;
+        }
+
+        $posicion = (string) ($_POST['posicion'] ?? '');
+        $fila = $this->find_familia_row($ref);
+        if (!$fila || !in_array($posicion, ['encima', 'debajo', 'dentro'], true)) {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-referencia-no-esta'));
+
+            return false;
+        }
+
+        return [
+            'ref' => $ref,
+            'posicion' => $posicion,
+            'madre' => $posicion === 'dentro' ? $ref : (string) $fila->madre,
+        ];
+    }
+
+    /**
+     * Moves a family just added (at the end of its siblings) next to the
+     * requested one and renumbers the chapters. `dentro` already is in place.
+     *
+     * @param array{ref: string, posicion: string, madre: string} $colocacion
+     */
+    private function colocar_familia(string $codfamilia, array $colocacion): void
+    {
+        if ($colocacion['posicion'] === 'dentro') {
+            return;
+        }
+
+        $madres = [];
+        foreach ($this->all_familia_rows() as $fam) {
+            $madres[$fam->codfamilia] = $fam->madre;
+        }
+        $plan = TarifaFamiliaReorder::plan(
+            TarifaFamiliaReorder::colocar(
+                array_map('strval', array_keys($madres)),
+                $codfamilia,
+                $colocacion['ref'],
+                $colocacion['posicion'] === 'encima'
+            ),
+            $madres
+        );
+        if (!$plan['ok'] || !$this->recalculate_chapters($plan['chapters'])) {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-sin-colocar'));
+        }
     }
 
     /**
@@ -1323,6 +1513,13 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         $familia_nombre = isset($_POST['familia_nombre']) ? trim($_POST['familia_nombre']) : '';
         $madre = isset($_POST['madre']) ? trim($_POST['madre']) : '';
+        $colocacion = $this->colocacion_pedida();
+        if ($colocacion === false) {
+            $this->respond_save_failure();
+
+            return;
+        }
+        $madre = $colocacion['madre'] ?? $madre;
 
         if ($familia_nombre === '') {
             $this->new_error_msg('Debe indicar el nombre de la familia.');
@@ -1394,7 +1591,15 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         if ($tf) {
             $this->new_message('Familia añadida a la tarifa correctamente.');
-            if ($this->requireHtmx()) {
+            if (!$this->save_familia_traducciones((string) $codfamilia, true)) {
+                $this->new_error_msg(FSTranslator::trans('catalogo-familia-sin-traducciones'));
+            }
+            if ($colocacion) {
+                $this->colocar_familia((string) $codfamilia, $colocacion);
+            }
+            if ($this->embebido) {
+                $this->respond_saved((string) $codfamilia);
+            } elseif ($this->requireHtmx()) {
                 $this->load_familias_tree();
                 $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => [], 'fs:familias-changed' => true]]);
             } else {
@@ -1420,6 +1625,13 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
     {
         $familia_nombre = isset($_POST['familia_nombre']) ? trim((string) $_POST['familia_nombre']) : '';
         $madre = isset($_POST['madre']) ? trim((string) $_POST['madre']) : '';
+        $colocacion = $this->colocacion_pedida();
+        if ($colocacion === false) {
+            $this->respond_save_failure();
+
+            return;
+        }
+        $madre = $colocacion['madre'] ?? $madre;
 
         if ($familia_nombre === '') {
             $this->new_error_msg('Debe indicar el nombre de la familia.');
@@ -1487,7 +1699,15 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         $this->estructura_por_familia = [];
         $this->new_message('Familia añadida a la lista correctamente.');
-        if ($this->requireHtmx()) {
+        if (!$this->save_familia_traducciones((string) $codfamilia, true)) {
+            $this->new_error_msg(FSTranslator::trans('catalogo-familia-sin-traducciones'));
+        }
+        if ($colocacion) {
+            $this->colocar_familia($codfamilia, $colocacion);
+        }
+        if ($this->embebido) {
+            $this->respond_saved($codfamilia);
+        } elseif ($this->requireHtmx()) {
             $this->load_familias_tree();
             $this->renderTbodyFragment($this->get_familias_flat(), ['events' => ['fs:modal-close' => [], 'fs:familias-changed' => true]]);
         } else {
@@ -1507,7 +1727,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
     {
         $needle = mb_strtolower(trim($nombre), 'UTF-8');
         foreach ($familias as $fam) {
-            if (mb_strtolower(trim((string) $fam->descripcion), 'UTF-8') === $needle) {
+            if (mb_strtolower($this->texto_plano($fam->descripcion), 'UTF-8') === $needle) {
                 return $fam;
             }
         }
@@ -1578,6 +1798,12 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
 
         $codfamilia = $_POST['codfamilia'] ?? '';
         $fam = $this->tarifa_familia->get($this->codtarifa, $codfamilia);
+
+        if ($fam && isset($_POST['mover_contenido'])) {
+            $this->delete_familia_moviendo($fam);
+
+            return;
+        }
 
         if ($fam) {
             $hijas = $this->tarifa_familia->hijas($this->codtarifa, $codfamilia);
@@ -1869,7 +2095,7 @@ class tarif_familias extends \FSFramework\Controller\HtmxCrudController
                 $etiquetas_str = implode(', ', $etiquetas);
 
                 $sheet->setCellValue('A' . $row, $fam->codfamilia);
-                $sheet->setCellValue('B' . $row, $fam->descripcion);
+                $sheet->setCellValue('B' . $row, $this->texto_plano($fam->descripcion));
                 $sheet->setCellValue('C' . $row, $fam->madre ?? '');
                 $sheet->setCellValue('D' . $row, $fam->capitulo);
                 $sheet->setCellValue('E' . $row, $fam->en_catalogo ? 'TRUE' : 'FALSE');

@@ -83,6 +83,10 @@ final class TarifFamiliasAddFamiliaTest extends TestCase
         $result = $ref->invoke($controller, $catalogo, '  pernos inoxidable ');
         $this->assertNotNull($result, 'Trimmed case-insensitive name must match an existing catalog familia');
         $this->assertSame('FAM001', $result->codfamilia);
+
+        // Stored escaped (no_html); typed plain: still the same family.
+        $catalogo[] = (object) ['codfamilia' => 'FAM003', 'descripcion' => 'Mesa 36&quot;'];
+        $this->assertSame('FAM003', $ref->invoke($controller, $catalogo, 'mesa 36"')->codfamilia);
     }
 
     public function test_find_familia_by_descripcion_returns_null_when_missing(): void
@@ -141,5 +145,29 @@ final class TarifFamiliasAddFamiliaTest extends TestCase
             $ref->invoke($controller, 'Pernos Inox M8', static fn (string $candidate) => true),
             'Exhausting every bounded candidate must give up with null'
         );
+    }
+
+    public function test_colocacion_pedida_resuelve_la_madre_segun_la_posicion(): void
+    {
+        $controller = $this->makeController();
+        $controller->codtarifa = 'T1';
+        $controller->tarifa_familia = new class {
+            public function get($codtarifa, $codfamilia)
+            {
+                return $codfamilia === 'A1' ? (object) ['codfamilia' => 'A1', 'madre' => 'A'] : false;
+            }
+        };
+        $ref = new \ReflectionMethod($controller, 'colocacion_pedida');
+        $previo = $_POST;
+        try {
+            $_POST = [];
+            $this->assertNull($ref->invoke($controller));
+            $_POST = ['referencia_familia' => 'A1', 'posicion' => 'encima'];
+            $this->assertSame('A', $ref->invoke($controller)['madre'], 'encima y debajo: hermana');
+            $_POST['posicion'] = 'dentro';
+            $this->assertSame('A1', $ref->invoke($controller)['madre'], 'dentro: subfamilia');
+        } finally {
+            $_POST = $previo;
+        }
     }
 }

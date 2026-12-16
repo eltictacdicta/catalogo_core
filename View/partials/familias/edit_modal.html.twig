@@ -14,6 +14,7 @@
  # (it is also needed when the controller renders this as a fragment).
 #}
 {% import 'Macro/TarifarioComponents.html.twig' as tarif %}
+{% import 'Macro/TextoGuardado.html.twig' as guardado %}
 {% set close_url = fsc.url() ~ "&" ~ fsc.source_query() %}
 <div x-data="familiaEditModal" x-cloak>
    <div class="familia-alpine-backdrop" x-show="open" @click="close()"></div>
@@ -22,7 +23,7 @@
          <div class="modal-content">
             <div class="modal-header">
                <button type="button" class="close" @click="close()">&times;</button>
-               <h4 class="modal-title"><i class="fa fa-folder-open-o"></i> Editar: {{ fsc.editing_familia.descripcion }}</h4>
+               <h4 class="modal-title"><i class="fa fa-folder-open-o"></i> Editar: {{ guardado.texto(fsc.editing_familia.descripcion) }}</h4>
             </div>
             <form class="form-horizontal" role="form" action="{{ close_url }}" method="post"
                   hx-post="{{ fsc.url() ~ '&' ~ fsc.source_query() }}"
@@ -46,7 +47,7 @@
                      <label class="col-sm-3 control-label">Descripción</label>
                      <div class="col-sm-9">
                         <input class="form-control" type="text" name="descripcion"
-                               value="{{ fsc.editing_familia.descripcion }}"
+                               value="{{ guardado.texto(fsc.editing_familia.descripcion) }}"
                                maxlength="100" required/>
                         <p class="help-block text-muted">Este cambio actualiza la descripción de la familia base.</p>
                      </div>
@@ -65,8 +66,8 @@
                            <span class="input-group-addon" style="min-width: 90px;">{{ idioma.nombre }}</span>
                            <input class="form-control{% if traduccion == '' %} falta-traduccion{% endif %}" type="text"
                                   name="descripcion_idioma[{{ idioma.codidioma }}]"
-                                  value="{{ traduccion }}" maxlength="100"
-                                  placeholder="{{ fsc.editing_familia.descripcion }}"
+                                  value="{{ guardado.texto(traduccion) }}" maxlength="100"
+                                  placeholder="{{ guardado.texto(fsc.editing_familia.descripcion) }}"
                                   {% if traduccion == '' %}title="Falta traducción: se muestra la descripción por defecto"{% endif %}
                                   aria-label="Descripción en {{ idioma.nombre }}"/>
                         </div>
@@ -85,7 +86,7 @@
                            <option value="">-- Raíz (sin madre) --</option>
                            {% for posible_madre in fsc.get_posibles_madres(fsc.editing_familia.codfamilia) %}
                            <option value="{{ posible_madre.codfamilia }}" {% if posible_madre.codfamilia == fsc.editing_familia.madre %}selected{% endif %}>
-                              {{ posible_madre.nivel }}{{ posible_madre.descripcion }}
+                              {{ posible_madre.nivel }}{{ guardado.texto(posible_madre.descripcion) }}
                            </option>
                            {% endfor %}
                         </select>

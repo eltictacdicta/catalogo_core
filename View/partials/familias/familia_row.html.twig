@@ -10,6 +10,7 @@
  # row writes to the legacy tarifa (flag off) or to the list in context
  # (flag on) without branching per row.
  #}
+{% import 'Macro/TextoGuardado.html.twig' as guardado %}
 {% set nivel = row.nivel_visual|default(row.nivel_tree|default(0)) %}
 <tr class="familia-row nivel-{{ nivel }} {% if not row.activa %}inactive{% endif %}"
     data-codfamilia="{{ row.codfamilia }}"
@@ -40,7 +41,7 @@
       <a href="{{ fsc.url() }}&{{ fsc.source_query() }}&edit={{ row.codfamilia }}"
          hx-get="{{ fsc.url() }}&{{ fsc.source_query() }}&action=edit_form&codfamilia={{ row.codfamilia }}"
          hx-target="#familia-edit-container" hx-swap="innerHTML">
-         {{ row.descripcion }}
+         {{ guardado.texto(row.descripcion) }}
       </a>
       <small class="text-muted">({{ row.codfamilia }})</small>
    </td>
@@ -125,11 +126,17 @@
          class="btn btn-xs btn-default" title="Editar">
          <i class="fa fa-pencil"></i>
       </a>
-      {% if fsc.allow_delete %}
+      {% if fsc.allow_delete and not fsc.family_structure %}
+      <button type="button" class="btn btn-xs btn-danger" title="Eliminar"
+              hx-get="{{ fsc.url() }}&{{ fsc.source_query() }}&action=delete_form&codfamilia={{ row.codfamilia }}"
+              hx-target="#familia-edit-container" hx-swap="innerHTML">
+         <i class="fa fa-trash"></i>
+      </button>
+      {% elseif fsc.allow_delete %}
       <form method="post"
             action="{{ fsc.url() }}&{{ fsc.source_query() }}&action=delete"
             hx-post="{{ fsc.url() }}&{{ fsc.source_query() }}&action=delete"
-            hx-confirm="¿Eliminar la familia &quot;{{ row.descripcion }}&quot; de esta tarifa?"
+            hx-confirm="¿Eliminar la familia &quot;{{ guardado.texto(row.descripcion) }}&quot; de esta tarifa?"
             hx-target="#familias-tbody" hx-swap="innerHTML"
             data-fs-csrf-strip>
          {{ csrf_field() }}

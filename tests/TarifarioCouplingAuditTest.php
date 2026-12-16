@@ -98,6 +98,9 @@ final class TarifarioCouplingAuditTest extends TestCase
         // Guard before deleting a family for good: a tariff still using it,
         // which has no foreign key for its articles, must block the delete.
         '/model/core/familia.php',
+        // Write side of tarif_familias' per-tariff mode: moves the articles out
+        // of a family before removing it. Never runs with the per-list structure.
+        '/Services/BorradoFamiliaTarifa.php',
     ];
 
     #[Test]

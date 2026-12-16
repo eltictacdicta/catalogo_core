@@ -1,0 +1,60 @@
+{#
+ # Modal «Eliminar familia» (action=delete_form): qué contiene y adónde van sus
+ # artículos. Lo usan tarif_familias y, con embebido=1, tarif_catalogo_view.
+ # Componente familiaEditModal de edit_modal_alpine.
+ #}
+{% import 'Macro/TextoGuardado.html.twig' as guardado %}
+{% set fam = fsc.familia_referencia %}
+{% set destino = fsc.url() ~ '&' ~ fsc.source_query() ~ '&action=delete' %}
+<div x-data="familiaEditModal" x-cloak>
+   <div class="familia-alpine-backdrop" x-show="open" @click="close()"></div>
+   <div class="familia-alpine-modal" id="modal_eliminar_familia" x-show="open" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal_eliminar_familia_titulo">
+      <div class="modal-dialog" role="document">
+         <div class="modal-content">
+            <div class="modal-header">
+               <button type="button" class="close" @click="close()" aria-label="{{ trans('catalogo-familia-cancelar') }}">&times;</button>
+               <h4 class="modal-title" id="modal_eliminar_familia_titulo"><i class="fa fa-trash"></i> {{ trans('catalogo-familia-eliminar') }}: {{ fam.capitulo }} {{ guardado.texto(fam.descripcion) }}</h4>
+            </div>
+            <form method="post" action="{{ destino }}" hx-post="{{ destino }}"
+                  {% if fsc.embebido %}hx-swap="none"{% else %}hx-target="#familias-tbody" hx-swap="innerHTML"{% endif %}
+                  data-fs-csrf-strip>
+               {{ csrf_field() }}
+               {% if fsc.embebido %}<input type="hidden" name="embebido" value="1"/>{% endif %}
+               <input type="hidden" name="mover_contenido" value="1"/>
+               <input type="hidden" name="codfamilia" value="{{ fam.codfamilia }}"/>
+               <div class="modal-body">
+                  {% if fsc.borrado.articulos > 0 %}
+                  <p>{{ trans('catalogo-familia-borrar-articulos', {'%total%': fsc.borrado.articulos}) }}</p>
+                  <div class="form-group">
+                     <label for="eliminar_familia_destino">{{ trans('catalogo-familia-borrar-destino') }}</label>
+                     <select class="form-control" name="destino" id="eliminar_familia_destino" required>
+                        <option value="">{{ trans('catalogo-familia-borrar-elige') }}</option>
+                        {% for opcion in fsc.get_familias_flat()|filter(o => o.codfamilia != fam.codfamilia) %}
+                        <option value="{{ opcion.codfamilia }}"{% if opcion.codfamilia == fam.madre %} selected{% endif %}>{{ opcion.capitulo }} - {{ guardado.texto(opcion.descripcion) }}</option>
+                        {% endfor %}
+                     </select>
+                  </div>
+                  <div class="checkbox">
+                     <label><input type="checkbox" name="ocultar" value="1"/> {{ trans('catalogo-familia-borrar-ocultar') }}</label>
+                  </div>
+                  {% endif %}
+                  {% if fsc.borrado.subfamilias > 0 %}
+                  <p>{{ trans('catalogo-familia-borrar-subfamilias', {'%total%': fsc.borrado.subfamilias}) }}</p>
+                  {% endif %}
+                  {% if fsc.borrado.articulos == 0 and fsc.borrado.subfamilias == 0 %}
+                  <p>{{ trans('catalogo-familia-borrar-vacia') }}</p>
+                  {% endif %}
+                  <div class="checkbox">
+                     <label><input type="checkbox" name="borrar_catalogo" value="1" checked/> {{ trans('catalogo-familia-borrar-tambien-catalogo') }}</label>
+                  </div>
+                  <p class="help-block text-muted"><small>{{ trans('catalogo-familia-borrar-capitulos') }}</small></p>
+               </div>
+               <div class="modal-footer">
+                  <button type="button" class="btn btn-default" @click="close()">{{ trans('catalogo-familia-cancelar') }}</button>
+                  <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> {{ trans('catalogo-familia-eliminar') }}</button>
+               </div>
+            </form>
+         </div>
+      </div>
+   </div>
+</div>

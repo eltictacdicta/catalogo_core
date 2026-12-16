@@ -179,4 +179,24 @@ final class TarifaFamiliaReorder
 
         return ['ok' => true, 'error' => null, 'chapters' => $chapters];
     }
+
+    /**
+     * Flat order with `$codigo` placed right before or after `$referencia`.
+     * The result goes to plan(): only the order among siblings matters, so the
+     * subtree of `$referencia` stays with its mother.
+     *
+     * @param list<string> $flatCodes
+     * @return list<string>
+     */
+    public static function colocar(array $flatCodes, string $codigo, string $referencia, bool $encima): array
+    {
+        $flat = array_values(array_filter(
+            array_map('strval', $flatCodes),
+            static fn (string $cod): bool => $cod !== $codigo
+        ));
+        $indice = array_search($referencia, $flat, true);
+        array_splice($flat, $indice === false ? count($flat) : $indice + ($encima ? 0 : 1), 0, [$codigo]);
+
+        return $flat;
+    }
 }

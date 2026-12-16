@@ -379,4 +379,24 @@ final class TarifaFamiliaReorderTest extends TestCase
         $this->assertSame('1.1.1', $result['chapters']['A1a']);
         $this->assertSame('1.1.1.1', $result['chapters']['A1a1']);
     }
+
+    public function testColocarJuntoAUnaHermanaRenumeraLosCapitulos(): void
+    {
+        // 1 A (1.1 A1, 1.2 A2), 2 B (2.1 '123'), 3 NUEVA recién añadida al final
+        $madres = ['A' => null, 'A1' => 'A', 'A2' => 'A', 'B' => null, '123' => 'B', 'NUEVA' => null];
+        $plan = static fn (array $madres, string $ref, bool $encima): array => TarifaFamiliaReorder::plan(
+            TarifaFamiliaReorder::colocar(array_keys($madres), 'NUEVA', $ref, $encima),
+            $madres
+        )['chapters'];
+
+        $encima = $plan($madres, 'A', true);
+        $this->assertSame(['1', '2', '2.1', '3', '3.1'], [$encima['NUEVA'], $encima['A'], $encima['A1'], $encima['B'], $encima['123']]);
+
+        $debajo = $plan($madres, 'A', false);
+        $this->assertSame(['1', '1.2', '2', '3', '3.1'], [$debajo['A'], $debajo['A2'], $debajo['NUEVA'], $debajo['B'], $debajo['123']]);
+
+        $madres['NUEVA'] = 'A';
+        $hija = $plan($madres, 'A2', true);
+        $this->assertSame(['1.1', '1.2', '1.3', '2'], [$hija['A1'], $hija['NUEVA'], $hija['A2'], $hija['B']]);
+    }
 }
