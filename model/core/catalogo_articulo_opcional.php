@@ -449,6 +449,32 @@ class catalogo_articulo_opcional extends \fs_model
         return $list;
     }
 
+    /**
+     * Opcionales de los artículos dados, asignados directamente o por un grupo
+     * de opcionales: la misma regla que get_opcionales_from_familia(), por
+     * referencia en lugar de por familia. Cada opcional una vez.
+     *
+     * @param list<string> $referencias
+     * @return array<int, tarif_opcional>
+     */
+    public function get_opcionales_from_referencias(array $referencias): array
+    {
+        $list = [];
+        foreach (self::lotes_referencias($referencias, $this) as $in) {
+            $data = $this->db->select('SELECT o.* FROM ' . catalogo_opcional::TABLE . ' o'
+                . ' WHERE o.id IN (SELECT ao.id_opcional FROM ' . self::TABLE . ' ao WHERE ao.referencia IN (' . $in . ')'
+                . ' UNION SELECT gr.id_opcional FROM catalogo_articulo_opcional_grupo ag'
+                . ' INNER JOIN catalogo_opcional_grupo_rel gr ON gr.id_grupo = ag.id_grupo'
+                . ' WHERE ag.referencia IN (' . $in . '))'
+                . ' ORDER BY o.nombre ASC;');
+            foreach ($data ?: [] as $d) {
+                $list[(int) $d['id']] = new tarif_opcional($d);
+            }
+        }
+
+        return array_values($list);
+    }
+
     public function delete_all_from_articulo($referencia)
     {
         return $this->db->exec('DELETE FROM ' . $this->table_name

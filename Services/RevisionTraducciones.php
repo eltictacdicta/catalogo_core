@@ -158,8 +158,12 @@ class RevisionTraducciones
      */
     public function validar(string $idioma, string $tipo, string $clave, string $texto): string
     {
+        return $this->publicar($this->revision($idioma, $tipo, $clave), $idioma, $tipo, $clave, $texto);
+    }
+
+    private function publicar(?catalogo_traduccion_revision $revision, string $idioma, string $tipo, string $clave, string $texto): string
+    {
         $texto = trim($texto);
-        $revision = $this->revision($idioma, $tipo, $clave);
         if ($revision === null) {
             return 'no-existe';
         }
@@ -175,6 +179,32 @@ class RevisionTraducciones
         $revision->estado = catalogo_traduccion_revision::VALIDADA;
 
         return $revision->save() ? '' : 'guardar';
+    }
+
+    /**
+     * Valida de golpe todas las traducciones pendientes de un idioma, tal y
+     * como se importaron. Las que no se pueden publicar (vacía, demasiado larga,
+     * ya fuera del catálogo…) se quedan pendientes para revisarlas una a una.
+     *
+     * @return array{validadas: int, omitidas: int}
+     */
+    public function validar_pendientes(string $idioma): array
+    {
+        $informe = ['validadas' => 0, 'omitidas' => 0];
+        foreach ($this->revisiones->all_from_idioma($idioma) as $tipo => $revisiones) {
+            foreach ($revisiones as $clave => $revision) {
+                if ($revision->estado !== catalogo_traduccion_revision::PENDIENTE) {
+                    continue;
+                }
+                if ($this->publicar($revision, $idioma, (string) $tipo, (string) $clave, (string) $revision->propuesta) === '') {
+                    $informe['validadas']++;
+                } else {
+                    $informe['omitidas']++;
+                }
+            }
+        }
+
+        return $informe;
     }
 
     /**

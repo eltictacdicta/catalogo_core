@@ -44,7 +44,11 @@
    {% if fsc.informe %}{% include 'partials/traducciones/informe.html.twig' with {informe: fsc.informe} only %}{% endif %}
    {% for codigo, n in fsc.por_revisar|filter(n => n > 0) %}
    <div class="callout callout-warning">
-      <a href="{{ fsc.url() }}&idioma={{ codigo|url_encode }}&action=review" class="btn btn-sm btn-default pull-right" style="color: #333; text-decoration: none;"><i class="fa fa-check-square-o"></i> {{ trans('catalogo-traducciones-revisar-una') }}</a>
+      <div class="pull-right">
+         <button type="button" class="btn btn-sm btn-success" hx-post="{{ fsc.url() }}&idioma={{ codigo|url_encode }}&action=review_all&volver=inicio" hx-swap="none"
+                 hx-confirm="{{ trans('catalogo-traducciones-validar-todas-confirmar', {'%count%': n, '%idioma%': fsc.idiomas[codigo]}) }}"><i class="fa fa-check-circle"></i> {{ trans('catalogo-traducciones-validar-todas') }}</button>
+         <a href="{{ fsc.url() }}&idioma={{ codigo|url_encode }}&action=review" class="btn btn-sm btn-default" style="color: #333; text-decoration: none;"><i class="fa fa-check-square-o"></i> {{ trans('catalogo-traducciones-revisar-una') }}</a>
+      </div>
       <strong>{{ fsc.idiomas[codigo] }}:</strong> {{ trans('catalogo-traducciones-por-revisar', {'%count%': n}) }}
    </div>
    {% endfor %}

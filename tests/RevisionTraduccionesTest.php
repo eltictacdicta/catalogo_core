@@ -193,6 +193,26 @@ class RevisionTraduccionesTest extends TestCase
         $this->assertSame('Couleur', $this->catalogo->textos['grupos']['C_COLOR'][1]);
     }
 
+    public function test_validating_all_publishes_what_fits_and_keeps_the_rest_pending(): void
+    {
+        $this->importar([
+            'articulos|A/1' => 'Vitrine 90', 'grupos|C_COLOR' => str_repeat('x', 101), 'grupos|C_OTRO' => 'Autre',
+            'grupos|C_PUERTA' => 'Portail',
+        ]);
+        $this->servicio->descartar('fr_FR', 'grupos', 'C_PUERTA');
+
+        $this->assertSame(['validadas' => 2, 'omitidas' => 1], $this->servicio->validar_pendientes('fr_FR'));
+        $this->assertSame(['Vitrine 90', 'Autre', 'Porte'], [
+            $this->catalogo->textos['articulos']['A/1'][1],
+            $this->catalogo->textos['grupos']['C_OTRO'][1],
+            $this->catalogo->textos['grupos']['C_PUERTA'][1],
+        ], 'discarded texts are not published');
+        $this->assertSame('', $this->catalogo->textos['grupos']['C_COLOR'][1]);
+        $this->assertSame(['grupos|C_COLOR'], $this->ids('pendiente'));
+        $this->assertSame(['articulos|A/1', 'grupos|C_OTRO'], $this->ids('validada'));
+        $this->assertSame(['validadas' => 0, 'omitidas' => 1], $this->servicio->validar_pendientes('fr_FR'));
+    }
+
     public function test_discarding_does_not_touch_the_catalogue(): void
     {
         $this->importar(['grupos|C_PUERTA' => 'Portail', 'grupos|C_COLOR' => 'Couleur']);

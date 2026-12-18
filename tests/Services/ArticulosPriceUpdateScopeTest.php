@@ -174,6 +174,55 @@ final class ArticulosPriceUpdateScopeTest extends TestCase
         $this->assertSame(['B1', 'B2'], array_column($rows, 'key'));
     }
 
+    // ---- several families / several groups ----
+
+    public function testSeveralFamiliesAddUp(): void
+    {
+        $scope = $this->makeScope(
+            ['F' => ['A2'], 'G' => ['A1', 'A2'], 'H' => ['A9']],
+            [],
+        );
+
+        $rows = $scope->match(['codfamilia' => ['G', 'F']]);
+
+        $this->assertSame(['A1', 'A2'], array_column($rows, 'key'), 'Union of the families, each reference once, ordered');
+    }
+
+    public function testSubfamiliesApplyToEveryChosenFamily(): void
+    {
+        $scope = $this->makeScope(
+            ['F' => ['A1'], 'F1' => ['A2'], 'G' => ['B1'], 'G1' => ['B2']],
+            ['F' => ['F1'], 'G' => ['G1']],
+        );
+
+        $this->assertSame(['A1', 'A2', 'B1', 'B2'], array_column($scope->match(['codfamilia' => ['F', 'G'], 'incluir_subfamilias' => true]), 'key'));
+        $this->assertSame(['A1', 'B1'], array_column($scope->match(['codfamilia' => ['F', 'G']]), 'key'));
+    }
+
+    public function testSeveralGroupsAddUpAndAndWithTheFamilies(): void
+    {
+        $scope = $this->makeScope(
+            ['F' => ['A1', 'A2', 'A3'], 'G' => ['A4']],
+            [],
+            [5 => ['A1'], 7 => ['A3', 'A4', 'AX']],
+        );
+
+        $this->assertSame(['A1', 'A3', 'A4', 'AX'], array_column($scope->match(['codgrupo' => ['5', '7']]), 'key'));
+        $this->assertSame(
+            ['A1', 'A3', 'A4'],
+            array_column($scope->match(['codfamilia' => ['F', 'G'], 'codgrupo' => ['5', '7']]), 'key'),
+            'Families (union) AND groups (union)'
+        );
+    }
+
+    public function testBlankAndNonNumericGroupsAreIgnored(): void
+    {
+        $scope = $this->makeScope([], [], [5 => ['A1']]);
+
+        $this->assertSame([], $scope->match(['codgrupo' => ['', 'x']]), 'Nothing valid chosen: nothing selected');
+        $this->assertSame(['A1'], array_column($scope->match(['codgrupo' => ['x', '5']]), 'key'));
+    }
+
     public function testLabelUsesDescriptionWhenKnownAndFallsBackToReferencia(): void
     {
         $scope = $this->makeScope(['F' => ['A1']], [], [5 => ['A1', 'G9']], ['A1' => 'Tornillo']);

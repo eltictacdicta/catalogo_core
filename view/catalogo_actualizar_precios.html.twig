@@ -7,7 +7,8 @@
  * Dos fases, cada una POST con CSRF: preview (sin escritura) y apply con casilla
  * de confirmación. El destino (target) y el ámbito (scope) se eligen con un
  * formulario GET; el campo de clave del destino (lista, tarifa...) lo declara el
- * propio destino. Los filtros opcionales se combinan con AND. El formulario de
+ * propio destino. Se pueden elegir varias familias y varios grupos: dentro de
+ * un filtro se suman (unión) y los filtros entre sí se combinan con AND. El formulario de
  * apply repostea el destino, el ámbito, la clave, el porcentaje y todos los
  * filtros (también las claves que declaran los filtros registrados, nunca claves
  * arbitrarias): el servidor recalcula las mismas filas del preview.
@@ -16,6 +17,20 @@
  */
 #}
 {% include 'header.html.twig' %}
+
+<style>
+.precio-filtro-lista {
+   max-height: 220px;
+   overflow-y: auto;
+   border: 1px solid #ddd;
+   border-radius: 3px;
+   padding: 4px 10px;
+}
+.precio-filtro-lista .checkbox {
+   margin-top: 2px;
+   margin-bottom: 2px;
+}
+</style>
 
 <div class="container">
    {% if fsc.notice is defined and fsc.notice %}
@@ -85,28 +100,55 @@
                   {% endfor %}
                </select>
             </div>
-            <div class="form-group">
-               <label for="codfamilia">Familia</label>
-               <select name="codfamilia" id="codfamilia" class="form-control">
-                  <option value="">-- todas --</option>
-                  {% for familia in fsc.familias %}
-                  <option value="{{ familia.codfamilia }}"{% if familia.codfamilia == fsc.form.codfamilia %} selected{% endif %}>{{ familia.descripcion }}</option>
-                  {% endfor %}
-               </select>
-            </div>
-            <div class="checkbox">
-               <label>
-                  <input type="checkbox" name="incluir_subfamilias" value="TRUE"{% if fsc.form.incluir_subfamilias %} checked{% endif %} /> Incluir subfamilias
-               </label>
-            </div>
-            <div class="form-group">
-               <label for="codgrupo">Grupo de artículos</label>
-               <select name="codgrupo" id="codgrupo" class="form-control">
-                  <option value="">-- ninguno --</option>
-                  {% for grupo in fsc.grupos %}
-                  <option value="{{ grupo.id }}"{% if grupo.id ~ '' == fsc.form.codgrupo %} selected{% endif %}>{{ grupo.nombre }}</option>
-                  {% endfor %}
-               </select>
+            <p class="help-block">
+               Elige una o varias familias y/o uno o varios grupos. Varias familias
+               (o varios grupos) se suman; si eliges familias y grupos, solo entran
+               los {{ fsc.selected_scope == 'opcionales' ? 'opcionales de los productos' : 'productos' }} que cumplen ambos.
+            </p>
+            <div class="row">
+               <div class="col-sm-6">
+                  <fieldset class="form-group">
+                     <legend style="font-size: 14px; font-weight: bold; border: 0; margin-bottom: 5px;">
+                        Familias <small class="text-muted">({{ fsc.form.codfamilia|length }} elegidas)</small>
+                     </legend>
+                     <div class="precio-filtro-lista">
+                        {% for familia in fsc.familias %}
+                        <div class="checkbox">
+                           <label>
+                              <input type="checkbox" name="codfamilia[]" value="{{ familia.codfamilia }}"{% if (familia.codfamilia ~ '') in fsc.form.codfamilia %} checked{% endif %} />
+                              {{ familia.descripcion }}
+                           </label>
+                        </div>
+                        {% else %}
+                        <p class="text-muted">No hay familias.</p>
+                        {% endfor %}
+                     </div>
+                  </fieldset>
+                  <div class="checkbox">
+                     <label>
+                        <input type="checkbox" name="incluir_subfamilias" value="TRUE"{% if fsc.form.incluir_subfamilias %} checked{% endif %} /> Incluir subfamilias
+                     </label>
+                  </div>
+               </div>
+               <div class="col-sm-6">
+                  <fieldset class="form-group">
+                     <legend style="font-size: 14px; font-weight: bold; border: 0; margin-bottom: 5px;">
+                        Grupos de artículos <small class="text-muted">({{ fsc.form.codgrupo|length }} elegidos)</small>
+                     </legend>
+                     <div class="precio-filtro-lista">
+                        {% for grupo in fsc.grupos %}
+                        <div class="checkbox">
+                           <label>
+                              <input type="checkbox" name="codgrupo[]" value="{{ grupo.id }}"{% if (grupo.id ~ '') in fsc.form.codgrupo %} checked{% endif %} />
+                              {{ grupo.nombre }}
+                           </label>
+                        </div>
+                        {% else %}
+                        <p class="text-muted">No hay grupos de artículos.</p>
+                        {% endfor %}
+                     </div>
+                  </fieldset>
+               </div>
             </div>
             <div class="form-group">
                <label for="pct">Porcentaje (%)</label>
@@ -155,11 +197,21 @@
             <input type="hidden" name="scope" value="{{ fsc.selected_scope }}" />
             <input type="hidden" name="{{ fsc.target_key_field }}" value="{{ fsc.form.key }}" />
             <input type="hidden" name="pct" value="{{ fsc.form.pct }}" />
-            <input type="hidden" name="codfamilia" value="{{ fsc.form.codfamilia }}" />
+            {% for codfamilia in fsc.form.codfamilia %}
+            <input type="hidden" name="codfamilia[]" value="{{ codfamilia }}" />
+            {% endfor %}
             <input type="hidden" name="incluir_subfamilias" value="{{ fsc.form.incluir_subfamilias ? 'TRUE' : 'FALSE' }}" />
-            <input type="hidden" name="codgrupo" value="{{ fsc.form.codgrupo }}" />
+            {% for codgrupo in fsc.form.codgrupo %}
+            <input type="hidden" name="codgrupo[]" value="{{ codgrupo }}" />
+            {% endfor %}
             {% for extra_key, extra_value in fsc.filter_extra %}
+            {% if extra_value is iterable %}
+            {% for value in extra_value %}
+            <input type="hidden" name="{{ extra_key }}[]" value="{{ value }}" />
+            {% endfor %}
+            {% else %}
             <input type="hidden" name="{{ extra_key }}" value="{{ extra_value }}" />
+            {% endif %}
             {% endfor %}
             <div class="checkbox">
                <label>

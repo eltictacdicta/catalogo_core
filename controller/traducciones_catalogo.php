@@ -239,6 +239,9 @@ class traducciones_catalogo extends fs_controller
                 }
                 $this->noContentWithFlash();
                 break;
+            case 'review_all':
+                $this->validar_todas($servicio);
+                break;
             case 'review_summary':
                 $this->renderFragment('partials/traducciones/revision_resumen.html.twig', [
                     'recuentos' => $servicio->recuentos($this->idioma),
@@ -265,6 +268,36 @@ class traducciones_catalogo extends fs_controller
                     'url' => $this->url_revision($this->idioma),
                 ];
         }
+    }
+
+    /**
+     * POST htmx: valida todas las pendientes de un idioma. Con `volver=inicio`
+     * se vuelve al resumen (botón de la portada) y si no, al panel de revisión.
+     */
+    private function validar_todas(RevisionTraducciones $servicio): void
+    {
+        if (!$this->getRequest()->isMethod('POST') || !$this->isCsrfValid()) {
+            $this->new_error_msg(FSTranslator::trans('translations-save-error'));
+            $this->noContentWithFlash();
+
+            return;
+        }
+
+        set_time_limit(300);
+        $informe = $servicio->validar_pendientes($this->idioma);
+        if ($informe['omitidas'] > 0) {
+            $this->new_advice(FSTranslator::trans('catalogo-traducciones-validar-todas-omitidas', [
+                '%validadas%' => $informe['validadas'],
+                '%omitidas%' => $informe['omitidas'],
+            ]));
+        } else {
+            $this->new_message(FSTranslator::trans('catalogo-traducciones-validar-todas-hecho', ['%validadas%' => $informe['validadas']]));
+        }
+
+        header('HX-Redirect: ' . ($this->getRequest()->query->get('volver') === 'inicio'
+            ? $this->url()
+            : $this->url_revision($this->idioma)));
+        $this->noContentWithFlash();
     }
 
     /** POST htmx: valida o descarta un texto importado y devuelve su fila. */

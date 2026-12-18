@@ -19,8 +19,12 @@
 <div class="clearfix" style="margin-bottom: 10px;">
    <a href="{{ fsc.url() }}" class="btn btn-sm btn-default"><i class="fa fa-arrow-left"></i> {{ trans('catalogo-traducciones-titulo') }}</a>
    {% if r.recuentos.pendiente > 0 %}
-   <button type="button" class="btn btn-sm btn-default pull-right" hx-post="{{ r.url }}_clear" hx-swap="none"
-           hx-confirm="{{ trans('catalogo-traducciones-descartar-todas-confirmar', {'%idioma%': fsc.idiomas[fsc.idioma]}) }}"><i class="fa fa-times"></i> {{ trans('catalogo-traducciones-descartar-todas') }}</button>
+   <div class="pull-right">
+      <button type="button" class="btn btn-sm btn-success" hx-post="{{ r.url }}_all" hx-swap="none"
+              hx-confirm="{{ trans('catalogo-traducciones-validar-todas-confirmar', {'%count%': r.recuentos.pendiente, '%idioma%': fsc.idiomas[fsc.idioma]}) }}"><i class="fa fa-check-circle"></i> {{ trans('catalogo-traducciones-validar-todas') }}</button>
+      <button type="button" class="btn btn-sm btn-default" hx-post="{{ r.url }}_clear" hx-swap="none"
+              hx-confirm="{{ trans('catalogo-traducciones-descartar-todas-confirmar', {'%idioma%': fsc.idiomas[fsc.idioma]}) }}"><i class="fa fa-times"></i> {{ trans('catalogo-traducciones-descartar-todas') }}</button>
+   </div>
    {% endif %}
 </div>
 <h3 style="margin-top: 0;">{{ trans('catalogo-traducciones-revision', {'%idioma%': fsc.idiomas[fsc.idioma]}) }}</h3>

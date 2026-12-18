@@ -21,6 +21,7 @@ declare(strict_types=1);
 namespace FSFramework\Plugins\catalogo_core\Services;
 
 require_once FS_FOLDER . '/plugins/catalogo_core/Services/CanonicalPriceBooks.php';
+require_once FS_FOLDER . '/plugins/catalogo_core/Services/PriceUpdateFilterRegistry.php';
 
 /**
  * A price update scope: WHICH rows a batch update touches (articles, ...).
@@ -89,6 +90,27 @@ trait FamilyTreeSelection
         }
     }
 
+    /**
+     * Every family of the selection, each with its tree when recursive, once
+     * and in selection order.
+     *
+     * @param list<string> $codfamilias
+     * @return list<string>
+     */
+    private function familyTreesCodes(array $codfamilias, bool $recursive): array
+    {
+        $codes = [];
+        foreach ($codfamilias as $codfamilia) {
+            foreach ($this->familyTreeCodes($codfamilia, $recursive) as $code) {
+                if (!in_array($code, $codes, true)) {
+                    $codes[] = $code;
+                }
+            }
+        }
+
+        return $codes;
+    }
+
     private function familiaModel(): \FSFramework\model\familia
     {
         if ($this->familiaModel === null) {
@@ -107,21 +129,67 @@ trait FamilyTreeSelection
 }
 
 /**
- * Scope "articulos": articles selected by family (+ recursive subfamilies)
- * and/or article group, AND-combined. Storage depends on the target, so there
- * is no canonical book.
+ * Article group selection shared by the scopes: the references that belong to
+ * any of the chosen canonical article groups (catalogo_grupo).
+ */
+trait ArticleGroupSelection
+{
+    /** @var \FSFramework\model\catalogo_grupo_articulo|null */
+    private $grupoArticuloModel = null;
+
+    /**
+     * Members of any of the groups (union).
+     *
+     * @param list<string> $codgrupos
+     * @return list<string>
+     */
+    private function articlesFromGroups(array $codgrupos): array
+    {
+        $refs = [];
+        foreach ($codgrupos as $codgrupo) {
+            if (!ctype_digit($codgrupo)) {
+                continue;
+            }
+            foreach ($this->grupoArticuloModel()->all_from_grupo((int) $codgrupo) as $member) {
+                $refs[(string) $member->referencia] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($refs));
+    }
+
+    private function grupoArticuloModel(): \FSFramework\model\catalogo_grupo_articulo
+    {
+        if ($this->grupoArticuloModel === null) {
+            require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_grupo_articulo.php';
+            $this->grupoArticuloModel = new \FSFramework\model\catalogo_grupo_articulo();
+        }
+
+        return $this->grupoArticuloModel;
+    }
+
+    /** @internal testing-only */
+    public function setGrupoArticuloModel(\FSFramework\model\catalogo_grupo_articulo $model): void
+    {
+        $this->grupoArticuloModel = $model;
+    }
+}
+
+/**
+ * Scope "articulos": articles selected by families (+ recursive subfamilies)
+ * and/or article groups. Several families or several groups add up (union);
+ * the family selection and the group selection are AND-combined. Storage
+ * depends on the target, so there is no canonical book.
  */
 final class ArticulosPriceScope implements PriceUpdateScopeInterface
 {
     use FamilyTreeSelection;
+    use ArticleGroupSelection;
 
     private const PAGE_FALLBACK = 50;
 
     /** @var \FSFramework\model\articulo|null */
     private $articuloModel = null;
-
-    /** @var \FSFramework\model\catalogo_grupo_articulo|null */
-    private $grupoArticuloModel = null;
 
     public function code(): string
     {
@@ -144,8 +212,9 @@ final class ArticulosPriceScope implements PriceUpdateScopeInterface
     }
 
     /**
-     * Filter keys: codfamilia (optional), incluir_subfamilias (optional bool),
-     * codgrupo (optional int id). Any other key is ignored.
+     * Filter keys: codfamilia (optional, one code or a list),
+     * incluir_subfamilias (optional bool, applies to every family), codgrupo
+     * (optional, one id or a list). Any other key is ignored.
      *
      * @param array<string, mixed> $filters
      * @return list<array{key: string, label: string}>
@@ -155,19 +224,15 @@ final class ArticulosPriceScope implements PriceUpdateScopeInterface
         $labels = [];
         $sets = [];
 
-        $codfamilia = trim((string) ($filters['codfamilia'] ?? ''));
-        if ($codfamilia !== '') {
+        $codfamilias = PriceUpdateFilterRegistry::values($filters['codfamilia'] ?? null);
+        if ($codfamilias !== []) {
             $recursive = (bool) ($filters['incluir_subfamilias'] ?? false);
-            $sets[] = $this->articlesFromFamilies($this->familyTreeCodes($codfamilia, $recursive), $labels);
+            $sets[] = $this->articlesFromFamilies($this->familyTreesCodes($codfamilias, $recursive), $labels);
         }
 
-        $codgrupo = $filters['codgrupo'] ?? null;
-        if ($codgrupo !== null && (string) $codgrupo !== '') {
-            $groupRefs = [];
-            foreach ($this->grupoArticuloModel()->all_from_grupo((int) $codgrupo) as $member) {
-                $groupRefs[] = (string) $member->referencia;
-            }
-            $sets[] = $groupRefs;
+        $codgrupos = PriceUpdateFilterRegistry::values($filters['codgrupo'] ?? null);
+        if ($codgrupos !== []) {
+            $sets[] = $this->articlesFromGroups($codgrupos);
         }
 
         if ($sets === []) {
@@ -238,33 +303,19 @@ final class ArticulosPriceScope implements PriceUpdateScopeInterface
         return $this->articuloModel;
     }
 
-    private function grupoArticuloModel(): \FSFramework\model\catalogo_grupo_articulo
-    {
-        if ($this->grupoArticuloModel === null) {
-            require_once FS_FOLDER . '/plugins/catalogo_core/model/core/catalogo_grupo_articulo.php';
-            $this->grupoArticuloModel = new \FSFramework\model\catalogo_grupo_articulo();
-        }
-
-        return $this->grupoArticuloModel;
-    }
-
     /** @internal testing-only */
     public function setArticuloModel(\FSFramework\model\articulo $model): void
     {
         $this->articuloModel = $model;
     }
-
-    /** @internal testing-only */
-    public function setGrupoArticuloModel(\FSFramework\model\catalogo_grupo_articulo $model): void
-    {
-        $this->grupoArticuloModel = $model;
-    }
 }
 
 /**
- * Scope "opcionales": the opcionales assigned (directly or through a group) to
- * the articles of a family (+ recursive subfamilies). The article group filter
- * does not apply.
+ * Scope "opcionales": the opcionales assigned (directly or through a group of
+ * opcionales) to the articles of the chosen families (+ recursive
+ * subfamilies) and/or of the chosen article groups. Several families or
+ * several groups add up (union); the family selection and the group selection
+ * are AND-combined, like in the "articulos" scope.
  * The storage is always the canonical opcional book (catalogo_opcional_precios
  * keyed by (id_opcional, codlista)), so the target is never consulted (D1).
  *
@@ -274,6 +325,7 @@ final class ArticulosPriceScope implements PriceUpdateScopeInterface
 final class OpcionalesPriceScope implements PriceUpdateScopeInterface
 {
     use FamilyTreeSelection;
+    use ArticleGroupSelection;
 
     /** @var \FSFramework\model\catalogo_articulo_opcional|null */
     private $articuloOpcionalModel = null;
@@ -301,34 +353,51 @@ final class OpcionalesPriceScope implements PriceUpdateScopeInterface
     }
 
     /**
-     * Filter keys: codfamilia (required), incluir_subfamilias (optional bool).
-     * Any other key (including codgrupo) is ignored. Without a family nothing
-     * is selected (fail closed).
+     * Filter keys: codfamilia (one code or a list), incluir_subfamilias
+     * (optional bool), codgrupo (one id or a list). At least a family or a
+     * group is required: without both nothing is selected (fail closed). Any
+     * other key is ignored.
      *
      * @param array<string, mixed> $filters
      * @return list<array{key: string, label: string}>
      */
     public function match(array $filters): array
     {
-        $codfamilia = trim((string) ($filters['codfamilia'] ?? ''));
-        if ($codfamilia === '') {
+        /** @var list<array<int, array{id: int, codigo: string, nombre: string}>> $sets */
+        $sets = [];
+
+        $codfamilias = PriceUpdateFilterRegistry::values($filters['codfamilia'] ?? null);
+        if ($codfamilias !== []) {
+            $recursive = (bool) ($filters['incluir_subfamilias'] ?? false);
+            $set = [];
+            foreach ($this->familyTreesCodes($codfamilias, $recursive) as $code) {
+                $this->collectOpcionales($this->articuloOpcionalModel()->get_opcionales_from_familia($code), $set);
+            }
+            $sets[] = $set;
+        }
+
+        $codgrupos = PriceUpdateFilterRegistry::values($filters['codgrupo'] ?? null);
+        if ($codgrupos !== []) {
+            $set = [];
+            $referencias = $this->articlesFromGroups($codgrupos);
+            if ($referencias !== []) {
+                $this->collectOpcionales($this->articuloOpcionalModel()->get_opcionales_from_referencias($referencias), $set);
+            }
+            $sets[] = $set;
+        }
+
+        if ($sets === []) {
             return [];
         }
 
-        $recursive = (bool) ($filters['incluir_subfamilias'] ?? false);
-        $selected = [];
-        foreach ($this->familyTreeCodes($codfamilia, $recursive) as $code) {
-            foreach ($this->articuloOpcionalModel()->get_opcionales_from_familia($code) as $opcional) {
-                $id = (int) $opcional->id;
-                $selected[$id] = [
-                    'id' => $id,
-                    'codigo' => trim((string) ($opcional->codigo ?? '')),
-                    'nombre' => trim((string) ($opcional->nombre ?? '')),
-                ];
-            }
+        // AND-combine the family and the group selections (intersection by id).
+        $selected = $sets[0];
+        foreach (array_slice($sets, 1) as $set) {
+            $selected = array_intersect_key($selected, $set);
         }
 
         // Deterministic order, independent of how the families were walked.
+        $selected = array_values($selected);
         usort($selected, static function (array $a, array $b): int {
             return [$a['codigo'], $a['id']] <=> [$b['codigo'], $b['id']];
         });
@@ -344,6 +413,22 @@ final class OpcionalesPriceScope implements PriceUpdateScopeInterface
         }
 
         return $rows;
+    }
+
+    /**
+     * @param iterable<object> $opcionales
+     * @param array<int, array{id: int, codigo: string, nombre: string}> $set
+     */
+    private function collectOpcionales(iterable $opcionales, array &$set): void
+    {
+        foreach ($opcionales as $opcional) {
+            $id = (int) $opcional->id;
+            $set[$id] = [
+                'id' => $id,
+                'codigo' => trim((string) ($opcional->codigo ?? '')),
+                'nombre' => trim((string) ($opcional->nombre ?? '')),
+            ];
+        }
     }
 
     private function articuloOpcionalModel(): \FSFramework\model\catalogo_articulo_opcional

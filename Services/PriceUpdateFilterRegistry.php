@@ -96,6 +96,30 @@ final class PriceUpdateFilterRegistry
     }
 
     /**
+     * A filter value as a list of non-empty trimmed strings, without
+     * duplicates, in the order given. Multi-value filters (several families,
+     * several groups) post an array; a preselection link or an older form
+     * posts a scalar. Anything that is not a string or a number is dropped.
+     *
+     * @return list<string>
+     */
+    public static function values(mixed $value): array
+    {
+        $out = [];
+        foreach (is_array($value) ? $value : [$value] as $item) {
+            if (!is_string($item) && !is_int($item)) {
+                continue;
+            }
+            $item = trim((string) $item);
+            if ($item !== '' && !in_array($item, $out, true)) {
+                $out[] = $item;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Request keys declared by the filters that support the scope, in
      * registration order, without duplicates.
      *

@@ -213,9 +213,9 @@ final class CatalogoActualizarPreciosControllerTest extends TestCase
 
         foreach ([
             'name="{{ fsc.target_key_field }}"',
-            'name="codfamilia"',
+            'name="codfamilia[]"',
             'name="incluir_subfamilias"',
-            'name="codgrupo"',
+            'name="codgrupo[]"',
             'name="confirm"',
             'name="pct"',
         ] as $field) {
@@ -279,7 +279,7 @@ final class CatalogoActualizarPreciosControllerTest extends TestCase
         $this->assertNotFalse($start, 'The apply form must exist');
         $applyForm = substr($content, $start, (int) strpos($content, '</form>', $start) - $start);
 
-        foreach (['target', 'scope', '{{ fsc.target_key_field }}', 'pct', 'codfamilia', 'incluir_subfamilias', 'codgrupo'] as $field) {
+        foreach (['target', 'scope', '{{ fsc.target_key_field }}', 'pct', 'codfamilia[]', 'incluir_subfamilias', 'codgrupo[]'] as $field) {
             $this->assertMatchesRegularExpression(
                 '/type="hidden"\s+name="' . preg_quote($field, '/') . '"/',
                 $applyForm,
@@ -313,11 +313,35 @@ final class CatalogoActualizarPreciosControllerTest extends TestCase
         $this->assertSame([], $controller->errors);
         $this->assertSame([['A', 11.0], ['B', 22.0]], $book->persisted, 'Exactly the previewed rows, with the reposted percent');
         $this->assertSame(
-            ['codfamilia' => 'F', 'incluir_subfamilias' => true, 'codgrupo' => 5],
+            ['codfamilia' => ['F'], 'incluir_subfamilias' => true, 'codgrupo' => ['5']],
             array_intersect_key($scope->lastFilters, array_flip(['codfamilia', 'incluir_subfamilias', 'codgrupo'])),
-            'Reposted filters reach the scope'
+            'Reposted filters reach the scope; a single value (older form, link) becomes a list'
         );
         $this->assertStringContainsString('2 precios actualizados', implode(' ', $controller->messages), 'R-BU-005 summary is unchanged');
+    }
+
+    public function testSeveralFamiliesAndGroupsReachTheScopeAsLists(): void
+    {
+        $book = $this->fakeBook(['A' => 10.0]);
+        $scope = $this->fakeScope([['A', 'Uno']]);
+        $this->registerTarget('fake', $book);
+
+        $controller = $this->makeController(['articulos' => $scope]);
+        $_POST = [
+            'action' => 'preview',
+            'target' => 'fake',
+            'scope' => 'articulos',
+            'clave' => 'K',
+            'pct' => '10',
+            'codfamilia' => ['F1', ' F2 ', '', 'F1'],
+            'codgrupo' => ['5', '7', 'x', ''],
+        ];
+
+        $controller->callHandlePost();
+
+        $this->assertSame([], $controller->errors);
+        $this->assertSame(['F1', 'F2'], $scope->lastFilters['codfamilia'], 'Trimmed, without blanks nor duplicates, in order');
+        $this->assertSame(['5', '7'], $scope->lastFilters['codgrupo'], 'Only numeric group ids reach the scope');
     }
 
     public function testPreviewNeverPersists(): void
@@ -473,8 +497,8 @@ final class CatalogoActualizarPreciosControllerTest extends TestCase
             public string $target_key_label = 'lista de precio';
             public array $target_key_options = [['value' => 'L1', 'label' => 'Lista uno']];
             public string $scope_key_label = 'Referencia';
-            public array $filter_extra = ['grupo_x' => '7"><b>'];
-            public array $form = ['key' => 'L1', 'pct' => '7,5', 'codfamilia' => '"><script>x</script>', 'incluir_subfamilias' => true, 'codgrupo' => '5'];
+            public array $filter_extra = ['grupo_x' => '7"><b>', 'grupo_y' => ['a', 'b"']];
+            public array $form = ['key' => 'L1', 'pct' => '7,5', 'codfamilia' => ['"><script>x</script>', 'F2'], 'incluir_subfamilias' => true, 'codgrupo' => ['5', '9']];
             public array $familias = [];
             public array $grupos = [];
             public array $preview_rows = [['key' => 'A1', 'label' => 'Uno', 'precio_actual' => 10.0, 'precio_nuevo' => 11.0]];
@@ -493,7 +517,11 @@ final class CatalogoActualizarPreciosControllerTest extends TestCase
         $this->assertStringContainsString('<input type="hidden" name="codlista" value="L1" />', $html);
         $this->assertStringContainsString('<input type="hidden" name="pct" value="7,5" />', $html);
         $this->assertStringContainsString('<input type="hidden" name="incluir_subfamilias" value="TRUE" />', $html);
-        $this->assertStringContainsString('<input type="hidden" name="codgrupo" value="5" />', $html);
+        $this->assertStringContainsString('<input type="hidden" name="codgrupo[]" value="5" />', $html);
+        $this->assertStringContainsString('<input type="hidden" name="codgrupo[]" value="9" />', $html, 'Every chosen group is reposted');
+        $this->assertStringContainsString('<input type="hidden" name="grupo_y[]" value="a" />', $html, 'A consumer key with several values is reposted as a list');
+        $this->assertStringContainsString('<input type="hidden" name="grupo_y[]" value="b&quot;" />', $html);
+        $this->assertStringContainsString('<input type="hidden" name="codfamilia[]" value="F2" />', $html, 'Every chosen family is reposted');
         $this->assertStringNotContainsString('<script>x</script>', $html, 'Echoed values must be escaped');
         $this->assertStringContainsString('&quot;&gt;&lt;script&gt;', $html);
     }

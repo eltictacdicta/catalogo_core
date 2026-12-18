@@ -93,22 +93,26 @@ class catalogo_actualizar_precios extends fs_controller
     /**
      * Values echoed back into the filter and apply forms.
      *
-     * @var array{key: string, pct: string, codfamilia: string, incluir_subfamilias: bool, codgrupo: string}
+     * Families and groups are lists: several of them add up (union), and
+     * the family and group selections are AND-combined.
+     *
+     * @var array{key: string, pct: string, codfamilia: list<string>, incluir_subfamilias: bool, codgrupo: list<string>}
      */
     public array $form = [
         'key' => '',
         'pct' => '0',
-        'codfamilia' => '',
+        'codfamilia' => [],
         'incluir_subfamilias' => false,
-        'codgrupo' => '',
+        'codgrupo' => [],
     ];
 
     /**
      * Posted values of the request keys declared by the registered consumer
      * filters (PriceUpdateFilterRegistry::keys()). Only declared keys are ever
      * here: the apply form reposts them and the hook template echoes them.
+     * A key posted as several values (a multiple choice) is a list.
      *
-     * @var array<string, string>
+     * @var array<string, string|list<string>>
      */
     public array $filter_extra = [];
 
@@ -233,7 +237,31 @@ class catalogo_actualizar_precios extends fs_controller
     /** POST value first, then GET (preselection links), as a trimmed string. */
     private function requestValue(string $name): string
     {
-        return trim((string) ($_POST[$name] ?? $_GET[$name] ?? ''));
+        $value = $_POST[$name] ?? $_GET[$name] ?? '';
+
+        return is_array($value) ? '' : trim((string) $value);
+    }
+
+    /**
+     * POST value first, then GET, as a list (a multiple choice posts an array,
+     * a preselection link a single value).
+     *
+     * @return list<string>
+     */
+    private function requestValues(string $name): array
+    {
+        return PriceUpdateFilterRegistry::values($_POST[$name] ?? $_GET[$name] ?? null);
+    }
+
+    /**
+     * Value of a consumer filter key: a list when it was posted as several
+     * values, a trimmed string otherwise.
+     *
+     * @return string|list<string>
+     */
+    private static function extraValue(mixed $value): string|array
+    {
+        return is_array($value) ? PriceUpdateFilterRegistry::values($value) : trim((string) ($value ?? ''));
     }
 
     /**
@@ -250,16 +278,22 @@ class catalogo_actualizar_precios extends fs_controller
         // Consumer filters: ONLY the keys the registry declares for this scope.
         $extra = [];
         foreach (PriceUpdateFilterRegistry::keys($scope->code()) as $key) {
-            $extra[$key] = trim((string) ($_POST[$key] ?? ''));
+            $extra[$key] = self::extraValue($_POST[$key] ?? null);
         }
 
+        $keyValue = $_POST[$keyField] ?? '';
+
         return $extra + [
-            $keyField => trim((string) ($_POST[$keyField] ?? '')),
-            'codfamilia' => trim((string) ($_POST['codfamilia'] ?? '')),
+            $keyField => is_array($keyValue) ? '' : trim((string) $keyValue),
+            // Several families or groups add up; the two selections AND-combine.
+            'codfamilia' => PriceUpdateFilterRegistry::values($_POST['codfamilia'] ?? null),
             // Checkbox posts 'TRUE'; fs_model::str2bool() is model-only and
             // does not understand form values (only DB truthy 't'/'1').
             'incluir_subfamilias' => ($_POST['incluir_subfamilias'] ?? 'FALSE') === 'TRUE',
-            'codgrupo' => ($_POST['codgrupo'] ?? '') !== '' ? (int) $_POST['codgrupo'] : null,
+            'codgrupo' => array_values(array_filter(
+                PriceUpdateFilterRegistry::values($_POST['codgrupo'] ?? null),
+                static fn (string $id): bool => ctype_digit($id)
+            )),
         ];
     }
 
@@ -380,9 +414,9 @@ class catalogo_actualizar_precios extends fs_controller
         $this->form = [
             'key' => $this->requestValue($this->target_key_field),
             'pct' => $pct !== '' ? $pct : '0',
-            'codfamilia' => $this->requestValue('codfamilia'),
+            'codfamilia' => $this->requestValues('codfamilia'),
             'incluir_subfamilias' => $this->requestValue('incluir_subfamilias') === 'TRUE',
-            'codgrupo' => $this->requestValue('codgrupo'),
+            'codgrupo' => $this->requestValues('codgrupo'),
         ];
     }
 
@@ -395,7 +429,7 @@ class catalogo_actualizar_precios extends fs_controller
         $this->filter_scope = $scopeCode;
         $this->filter_extra = [];
         foreach (PriceUpdateFilterRegistry::keys($scopeCode) as $key) {
-            $this->filter_extra[$key] = $this->requestValue($key);
+            $this->filter_extra[$key] = self::extraValue($_POST[$key] ?? $_GET[$key] ?? null);
         }
     }
 
